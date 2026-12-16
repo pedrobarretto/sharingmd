@@ -30,6 +30,8 @@ base64 -i /caminho/privado/AuthKey.p8 | tr -d '\n' | gh secret set APPLE_API_KEY
 
 O runner macOS testa o app, os binários Intel e Apple Silicon e uma imagem de desenvolvimento antes de importar a identidade. A etapa de assinatura cria um chaveiro temporário, assina o framework, o auxiliar e o app, submete o app e o DMG à Apple e valida os tickets com stapler e Gatekeeper. O script limpa os arquivos de credenciais ao sair.
 
+No GitHub Actions, [notary.mjs](../macos/notary.mjs) usa a [API de notarização da Apple](https://developer.apple.com/documentation/notaryapi/submitting-software-for-notarization-over-the-web) com Node.js e a AWS CLI do runner. A Apple fornece credenciais temporárias para cada envio ao S3. Não é preciso configurar uma conta AWS. O job registra o identificador de cada submissão para consulta privada em caso de falha. A assinatura manual no Mac continua usando o perfil do chaveiro com `notarytool`.
+
 ### Atualizações pelo Sparkle
 
 Depois da notarização, [appcast.sh](../macos/appcast.sh) assina o DMG final e o catálogo de atualizações. O catálogo usa o número crescente da execução do workflow como `CFBundleVersion`. Preserve a sequência ao migrar o workflow. O app exige assinatura do catálogo e do download antes de extrair o instalador. O empacotamento confere ambas com a chave pública do app.
