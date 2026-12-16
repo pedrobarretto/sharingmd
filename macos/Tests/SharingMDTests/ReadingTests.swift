@@ -1,9 +1,29 @@
 import XCTest
 import SwiftUI
+import ScreenCaptureKit
 import SharingCore
 @testable import SharingMD
 
 final class ReadingTests: XCTestCase {
+    @MainActor
+    func testProviderResources() async {
+        XCTAssertEqual(Set(Provider.images.keys), Set(Provider.allCases))
+        XCTAssertEqual(Provider.server("https://mcp.cloudflare.com/mcp"), .cloudflare)
+        XCTAssertEqual(Provider.server("https://api.wisprflow.ai/connect/mcp"), .wisprflow)
+        XCTAssertEqual(Provider.server("https://MCP.VERCEL.COM"), .vercel)
+        XCTAssertNil(Provider.server("https://mcp.cloudflare.com.example.com/mcp"))
+        XCTAssertNil(Provider.server("https://unknown.example/mcp"))
+        XCTAssertNil(Provider.server("http://mcp.vercel.com"))
+        XCTAssertNil(Provider.server("npx"))
+    }
+
+    @MainActor
+    func testSystemAppearanceRemovesOverride() async {
+        XCTAssertEqual(Appearance.light.appAppearance?.name, .aqua)
+        XCTAssertEqual(Appearance.dark.appAppearance?.name, .darkAqua)
+        XCTAssertNil(Appearance.system.appAppearance)
+    }
+
     func testBlocks() {
         let blocks = MarkdownReader.parse("# Hello\n\n- **One**\n- Two\n\n```swift\nlet a = 1\n```")
         XCTAssertEqual(blocks.first?.heading, 1)
@@ -16,25 +36,58 @@ final class ReadingTests: XCTestCase {
         guard let output = ProcessInfo.processInfo.environment["SHARINGMD_SCREENSHOTS"] else {
             throw XCTSkip("Set SHARINGMD_SCREENSHOTS to export previews")
         }
-        _ = NSApplication.shared
+        let app = NSApplication.shared
+        let originalIcon = app.applicationIconImage
+        defer { app.applicationIconImage = originalIcon }
+        let assets = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .appendingPathComponent("../../../assets").standardizedFileURL
         let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: home) }
         let library = Library(home: home, user: home)
-        func capture<V: View>(_ view: V, _ name: String, _ width: CGFloat, _ height: CGFloat) async throws {
-            let frame = CGRect(x: 0, y: 0, width: width, height: height)
-            let window = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
-            let host = NSHostingView(rootView: view.frame(width: width, height: height)
-                .background(Color.paper).tint(Color.actionInk).environment(\.locale, Locale(identifier: "pt_BR")))
-            window.contentView = host
-            window.appearance = NSAppearance(named: .aqua)
-            window.orderFrontRegardless()
-            try await Task.sleep(for: .seconds(1))
-            host.layoutSubtreeIfNeeded()
+        // A view bitmap omits composited layers such as the sidebar and glass buttons.
+        // Restrict the capture to this test process and the exact fixture window.
+        func snapshot(_ window: NSWindow, host: NSView) async throws -> NSBitmapImageRep {
+            if #available(macOS 14.4, *),
+               let content = try? await SCShareableContent.currentProcess,
+               let target = content.windows.first(where: { Int($0.windowID) == window.windowNumber }) {
+                let config = SCStreamConfiguration()
+                config.width = Int(target.frame.width)
+                config.height = Int(target.frame.height)
+                config.showsCursor = false
+                config.ignoreShadowsSingleWindow = true
+                let filter = SCContentFilter(desktopIndependentWindow: target)
+                if let image = try? await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config) {
+                    return NSBitmapImageRep(cgImage: image)
+                }
+            }
+            print("Composited window unavailable. Exporting a view bitmap for this preview.")
             let image = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
             host.cacheDisplay(in: host.bounds, to: image)
+            return image
+        }
+
+        func capture<V: View>(_ view: V, _ name: String, _ width: CGFloat, _ height: CGFloat,
+                              dark: Bool = false, titled: Bool = false) async throws {
+            let frame = CGRect(x: 0, y: 0, width: width, height: height)
+            let style: NSWindow.StyleMask = titled ? [.titled, .closable, .miniaturizable, .resizable] : [.borderless]
+            let window = NSWindow(contentRect: frame, styleMask: style, backing: .buffered, defer: false)
+            defer { window.orderOut(nil) }
+            if titled {
+                let icon = assets.appendingPathComponent(dark ? "sharingmd-dark.png" : "sharingmd-avatar.png")
+                app.applicationIconImage = try XCTUnwrap(NSImage(contentsOf: icon))
+            }
+            let host = NSHostingView(rootView: view.frame(width: width, height: height, alignment: .topLeading)
+                .background(Color.paper).tint(Color.actionInk).environment(\.locale, Locale(identifier: "pt_BR")))
+            window.contentView = host
+            window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+            window.center()
+            app.activate()
+            window.makeKeyAndOrderFront(nil)
+            try await Task.sleep(for: .seconds(1))
+            host.layoutSubtreeIfNeeded()
+            let image = try await snapshot(window, host: host)
             let data = try XCTUnwrap(image.representation(using: .png, properties: [:]))
             try data.write(to: URL(fileURLWithPath: output).appendingPathComponent(name + ".png"))
-            window.orderOut(nil)
         }
         try await capture(Marketplace(library: library, kind: .skills, installed: ["figma"], added: { _ in }), "skills", 650, 540)
         try await capture(Marketplace(library: library, kind: .mcps, installed: [], added: { _ in }), "mcps", 650, 540)
@@ -46,23 +99,33 @@ final class ReadingTests: XCTestCase {
             try await capture(Marketplace(library: library, kind: .skills, installed: [], added: { _ in },
                                     tab: .github, input: source.repository, result: repo, selected: [0, 1]), "github", 650, 540)
         }
-        let servers = try ["figma", "linear", "notion"].map { name in
-            try library.save(.mcps, name: name, body: ServerDefinition(input: name == "linear" ? "https://mcp.linear.app/mcp" : "https://mcp." + name + ".com/mcp").json)
+        let endpoints = [
+            ("cloudflare", "https://mcp.cloudflare.com/mcp"),
+            ("wispr-flow", "https://api.wisprflow.ai/connect/mcp"),
+            ("vercel", "https://mcp.vercel.com")
+        ]
+        let servers = try endpoints.map { name, url in
+            try library.save(.mcps, name: name, body: ServerDefinition(input: url).json)
         }
         let bin = home.appendingPathComponent(".local/bin")
         try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
         let fixture = """
         #!/bin/sh
         echo '[
-          {"name":"figma","transport":{"url":"https://mcp.figma.com/mcp"},"auth_status":"oauth"},
-          {"name":"linear","transport":{"url":"https://mcp.linear.app/mcp"},"auth_status":"not_logged_in"}
+          {"name":"cloudflare","transport":{"url":"https://mcp.cloudflare.com/mcp"},"auth_status":"oauth"},
+          {"name":"wispr-flow","transport":{"url":"https://api.wisprflow.ai/connect/mcp"},"auth_status":"not_logged_in"}
         ]'
         """
         try Data(fixture.utf8).write(to: bin.appendingPathComponent("codex"))
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: bin.appendingPathComponent("codex").path)
         try Data("{}".utf8).write(to: home.appendingPathComponent("codex.json"))
-        try await capture(AuthenticationView(library: library, servers: servers), "logins", 615, 515)
-        try await capture(SyncView(library: library, lastChecked: Date(), issue: nil, didSync: {}), "sync", 540, 500)
+        try await capture(AuthenticationView(library: library, servers: servers,
+                                             agent: .constant(.codex), working: .constant(false), configure: { _ in })
+            .padding(24), "logins", 780, 515)
+        try await capture(AgentView(library: library, busy: .constant(false), hasChanges: .constant(false),
+                                    requestedAgent: .constant(nil)).padding(24), "agentes", 780, 515, dark: true)
+        try await capture(UsageView(library: library, items: servers).padding(24), "uso", 780, 515)
+        try await capture(SyncView(library: library, lastChecked: Date(), issue: nil, busy: .constant(false), didSync: {}).padding(24), "sync", 780, 515)
         let item = try library.save(.skills, name: "guia-de-revisao", body: """
         ---
         name: guia-de-revisao
@@ -84,6 +147,19 @@ final class ReadingTests: XCTestCase {
         swift test
         ```
         """)
+        try await capture(DocumentView(item: servers[1], items: servers, navigate: { _ in }, edit: {}, reveal: {}, delete: {}),
+                          "servidor-http", 520, 555)
+        let local = try library.save(.mcps, name: "playwright",
+                                     body: ServerDefinition(input: "npx -y @playwright/mcp@latest").json)
+        try await capture(DocumentView(item: local, items: [local], navigate: { _ in }, edit: {}, reveal: {}, delete: {}),
+                          "servidor-local", 520, 555)
+        let updates = AppUpdates()
+        try await capture(LibraryView(appearance: .constant(.light), library: library, initialKind: .skills)
+            .environmentObject(updates), "biblioteca", 1180, 750, titled: true)
+        try await capture(LibraryView(appearance: .constant(.dark), library: library, initialKind: .mcps)
+            .environmentObject(updates), "servidores", 960, 555, dark: true, titled: true)
         try await capture(DocumentView(item: item, items: [item], navigate: { _ in }, edit: {}, reveal: {}, delete: {}), "leitura", 680, 720)
+        try await capture(DocumentView(item: item, items: [item], navigate: { _ in }, edit: {}, reveal: {}, delete: {}),
+                          "leitura-compacta", 390, 555, dark: true)
     }
 }

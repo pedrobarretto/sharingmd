@@ -12,7 +12,7 @@ A consulta usa HTTPS e não envia suas notas, skills, servidores ou sessões. O 
 
 ## Primeiro teste no seu Mac
 
-Instale o Xcode com Swift 6.1 ou posterior. Abra o Xcode uma vez para instalar os componentes. Na pasta raiz deste checkout, execute os comandos abaixo no Terminal.
+Instale o Xcode 26 ou posterior (Swift 6.2 ou mais recente). O SDK do macOS 26 habilita a aparência nativa da janela e da barra lateral no Tahoe. O app continua rodando a partir do macOS 14. Abra o Xcode uma vez para instalar os componentes. Na pasta raiz deste checkout, execute os comandos abaixo no Terminal.
 
 ```sh
 cd macos
@@ -26,17 +26,17 @@ O build local tem assinatura ad hoc e serve somente para desenvolvimento no Mac 
 No app, comece em **Memórias → Nova memória**. O app lê os arquivos de `~/.sharingmd/library`, com os mesmos formatos e bloqueio de escrita da CLI. Para separar bibliotecas, defina `SHARINGMD_HOME` antes de iniciar o executável. Isso não muda os perfis pessoais dos agentes.
 
 - Em **Skills → Adicionar skills**, escolha um item do catálogo ou abra **GitHub**. Cole `autor/repositório`, um link HTTPS do repositório ou um comando como `npx skills add anthropics/skills --skill pdf`. O Git baixa a branch padrão de um repositório público em uma pasta temporária. Escolha as skills para copiar com seus arquivos de apoio. O nome vem do cabeçalho do SKILL.md. Confira a origem e os scripts antes de ativar. Alterne entre **Leitura** e **Markdown** para conferir o arquivo original.
-- Em **Servidores MCP → Adicionar MCP**, escolha um servidor do catálogo ou cole uma URL HTTP ou um comando como `npx -y @playwright/mcp@latest`. A prévia mostra a configuração antes de salvar. A aba **GitHub** reconhece definições compatíveis em `.mcp.json`, `mcp.json` e `server.json`. Quando um servidor exigir opções adicionais, confira o README do projeto. Informe apenas nomes de variáveis de ambiente. O app não executa comandos colados. Servidores locais precisam do executável correspondente no agente.
-- **⌘O** importa pastas e arquivos locais. Para criar manualmente, use o menu ao lado do **+**.
+- Em **Servidores MCP → Adicionar MCP**, escolha um servidor do catálogo ou cole uma URL HTTP ou um comando como `npx -y @playwright/mcp@latest`. Depois de adicionar, alterne entre **Resumo** e **JSON** para conferir os detalhes da conexão e o arquivo original. A aba **GitHub** reconhece definições compatíveis em `.mcp.json`, `mcp.json` e `server.json`. Quando um servidor exigir opções adicionais, confira o README do projeto. Informe apenas nomes de variáveis de ambiente. O app não executa comandos colados. Servidores locais precisam do executável correspondente no agente.
+- **⌘O** importa pastas e arquivos locais. Use **⌘F** para buscar na lista e **⌘R** para recarregar a biblioteca. Para criar manualmente, use o menu ao lado do **+**.
 - Em **Uso**, selecione período e agente e clique em **Analisar uso**. A leitura opcional das sessões ocorre no Mac. Consulte [como as métricas são calculadas](../docs/guide.md#uso-de-skills-e-mcps).
 - Em **Memórias**, escreva `[[identificador]]` no texto para vincular outra memória. Em **Leitura**, confira os links e as menções recebidas abaixo do texto.
-- Em **Agentes**, escolha as skills e os servidores de cada agente. No modo direto, o app registra o caminho absoluto do MCP nativo. Instale o app em Aplicativos antes de conectar os agentes e repita a revisão se mudar o caminho. A CLI e o app usam o mesmo manifesto por agente. Reaplicar pela CLI escolhe de novo o servidor MCP da CLI. O app mantém backups em `~/.sharingmd/backups`.
+- Em **Agentes**, use **Atividade** para ver chamadas do gateway. O menu **…** permite revisar a desconexão antes de confirmar. Em **Acesso**, escolha as skills e os servidores de cada agente. No modo direto, o app registra o caminho absoluto do MCP nativo. Instale o app em Aplicativos antes de conectar os agentes e repita a revisão se mudar o caminho. A CLI e o app usam o mesmo manifesto por agente. Reaplicar pela CLI escolhe de novo o servidor MCP da CLI. O app mantém backups em `~/.sharingmd/backups`.
 - No modo direto, em **Logins MCP**, selecione **Claude Code** ou **Codex** e use **Entrar** ou **Renovar login** para autorizar um servidor HTTP com OAuth no navegador. Instale uma versão da CLI com `mcp login` e aplique o servidor em **Agentes**. O app atualiza o estado após a autorização. O Codex informa a configuração OAuth e o Claude Code testa a conexão. Alguns servidores são públicos. Servidores com token e comandos locais usam as variáveis do agente. Cada agente mantém suas credenciais neste Mac. Faça login separadamente em cada dispositivo. Para servidores do gateway, siga o [guia OAuth da CLI](../docs/oauth.md).
 - Em **Sincronização**, use o endereço do repositório Git **privado da biblioteca**, por exemplo `usuario@servidor:sharingmd.git`. Faça a primeira sincronização em cada máquina. Com **Sincronizar automaticamente** ativado, enquanto o app estiver aberto, ele verifica a biblioteca e o remoto a cada minuto e sincroniza poucos segundos após salvar, importar ou excluir. Isso inclui exclusões e também vale para remotos já configurados. Desative **Sincronizar automaticamente** para voltar ao modo manual. Se houver erro, abra **Sincronização** para ver o motivo e tentar novamente. A ativação das mudanças nos agentes continua exigindo revisão. O portal com Clerk usa uma biblioteca independente.
 
 ## Gateway local opcional
 
-Em **Agentes**, abra **Conectar** ou **Ajustes e atividade**. Ative **Gateway local** e informe o caminho absoluto de uma instalação de confiança do executável `sharingmd` fora da biblioteca. Use `command -v sharingmd` para localizar a CLI. O agente deve conseguir encontrar o Node.js 22.16 ou superior no seu ambiente. O app verifica o caminho sem executar a CLI.
+Em **Agentes**, abra **Configurar acesso…** ou **Acesso**. Ative **Gateway local** e informe o caminho absoluto de uma instalação de confiança do executável `sharingmd` fora da biblioteca. Use `command -v sharingmd` para localizar a CLI. O agente deve conseguir encontrar o Node.js 22.16 ou superior no seu ambiente. O app verifica o caminho sem executar a CLI.
 
 Escolha os servidores e as skills, indique os nomes originais das ferramentas que deseja bloquear e defina o cache de leituras elegíveis. O cache começa desativado. Revise as configurações, aplique e reinicie o agente. As regras do gateway valem apenas para as chamadas que passam por ele. Servidores equivalentes já configurados pelo agente seguem sob controle dele. Alterações sincronizadas precisam de nova revisão antes que o gateway possa usar a nova configuração.
 
@@ -66,11 +66,11 @@ A CI de pull requests usa assinatura ad hoc e valida o app, as duas arquiteturas
 
 ## Aparência no build de desenvolvimento
 
-O seletor no rodapé da barra lateral oferece **Claro**, **Escuro** e **Sistema**. A primeira abertura usa o modo claro. A escolha fica nas preferências locais do Mac. Com o app aberto, a imagem do Dock acompanha o tema da janela. O Finder e o app fechado usam o ícone claro do pacote.
+O seletor no rodapé da barra lateral oferece **Claro**, **Escuro** e **Sistema**. A primeira abertura usa **Sistema** e preserva as preferências de quem já escolheu outro modo. A escolha fica nas preferências locais do Mac. Com o app aberto, a imagem do Dock acompanha o tema da janela. O Finder e o app fechado usam o ícone claro do pacote.
 
 Para conferir o visual, alterne os três modos com uma memória aberta. Teste **Leitura** e **Markdown**, copie o conteúdo e abra o editor com ⌘E. Com **Reduzir Movimento** ativo no macOS, confira a confirmação de cópia e a revisão de alterações em **Agentes**.
 
-Para exportar as capturas das telas SwiftUI com dados de exemplo, execute na pasta `macos` em uma sessão gráfica do Mac. Os logins usam uma CLI simulada. A variável `SHARINGMD_LIVE` habilita a consulta de um repositório público para a imagem da seleção do GitHub. Omita essa variável para gerar as demais imagens sem consultar o GitHub.
+O CI dos pull requests disponibiliza capturas com dados fictícios no artefato **macos-previews** por sete dias. Para exportar as capturas das telas SwiftUI com dados de exemplo, execute na pasta `macos` em uma sessão gráfica do Mac. Os logins usam uma CLI simulada. A variável `SHARINGMD_LIVE` habilita a consulta de um repositório público para a imagem da seleção do GitHub. Omita essa variável para gerar as demais imagens sem consultar o GitHub.
 
 ```sh
 mkdir -p out/previews

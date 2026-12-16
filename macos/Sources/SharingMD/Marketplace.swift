@@ -126,9 +126,13 @@ struct Marketplace: View {
             LazyVStack(spacing: 9) {
                 ForEach(entries) { listing in
                     HStack(spacing: 14) {
-                        Image(systemName: listing.symbol).font(.title2).foregroundStyle(Color.actionInk)
-                            .frame(width: 40, height: 40)
-                            .background(Color.vermilion.opacity(0.09), in: RoundedRectangle(cornerRadius: 10))
+                        if !skills, Provider.server(listing.source) != nil {
+                            ProviderIcon(endpoint: listing.source)
+                        } else {
+                            Image(systemName: listing.symbol).font(.title2).foregroundStyle(Color.actionInk)
+                                .frame(width: 40, height: 40)
+                                .background(Color.vermilion.opacity(0.09), in: RoundedRectangle(cornerRadius: 10))
+                        }
                         VStack(alignment: .leading, spacing: 4) {
                             Text(listing.title).font(.headline)
                             Text(listing.description).foregroundStyle(Color.muted)

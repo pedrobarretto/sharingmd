@@ -4,6 +4,7 @@ import SwiftUI
 struct ActivityView: View {
     let library: Library
     let agent: Agent
+    @Environment(\.accessibilityReduceMotion) private var reduced
     @State private var calls: [GatewayCall] = []
     @State private var revision = 0
     @State private var busy = true
@@ -16,12 +17,12 @@ struct ActivityView: View {
     var body: some View {
         VStack(spacing: 12) {
             HStack {
-                Text("Até 100 chamadas recentes · 7 dias (UTC)")
+                Text("Últimos 7 dias (UTC) · até 100 chamadas")
                     .foregroundStyle(Color.muted).font(.callout)
                 Spacer()
                 if busy { ProgressView().controlSize(.small) }
                 Button("Atualizar", systemImage: "arrow.clockwise") { revision += 1 }
-                    .buttonStyle(.borderless).disabled(busy)
+                    .controlSize(.large).disabled(busy)
             }
             if let problem {
                 Notice(text: problem)
@@ -50,10 +51,11 @@ struct ActivityView: View {
                 ContentUnavailableView {
                     Label("Nenhuma chamada recente", systemImage: "waveform.path.ecg")
                 } description: {
-                    Text("Ative o gateway, aplique as alterações e reinicie \(agent.title). As chamadas diretas não aparecem aqui.")
+                    Text("Apenas chamadas pelo gateway aparecem aqui. Em Acesso, confira se o gateway está ativo e reinicie \(agent.title) após aplicar alterações.")
                 }
             }
         }
+        .animation(reduced ? nil : .easeOut(duration: 0.16), value: busy)
         .task(id: revision) {
             busy = true
             problem = nil
@@ -66,7 +68,7 @@ struct ActivityView: View {
 
     private func metric(_ title: String, _ value: String) -> some View {
         VStack(spacing: 4) {
-            Text(value).font(.title2.weight(.semibold)).monospacedDigit()
+            Text(value).font(.title2.weight(.semibold)).monospacedDigit().contentTransition(.numericText())
             Text(title).font(.callout).foregroundStyle(Color.muted)
         }.frame(maxWidth: .infinity)
     }

@@ -12,6 +12,7 @@ struct DocumentView: View {
     var authenticate: () -> Void = {}
 
     @State private var copied = false
+    @AppStorage("showServerSource") private var serverSource = false
     @AppStorage("showMemorySource") private var memorySource = false
     @AppStorage("showSkillSource") private var skillSource = false
     @Environment(\.accessibilityReduceMotion) private var reduced
@@ -20,13 +21,29 @@ struct DocumentView: View {
         item.kind == .skills ? item.name + "/SKILL.md" : item.name + item.kind.suffix
     }
 
+    private var source: Binding<Bool> {
+        switch item.kind {
+        case .skills: $skillSource
+        case .memories: $memorySource
+        case .mcps: $serverSource
+        }
+    }
+
+    private var displayMode: some View {
+        ChoiceBar(values: [false, true], selection: source) { raw in
+            if item.kind == .mcps {
+                Label(raw ? "JSON" : "Resumo", systemImage: raw ? "curlybraces" : "list.bullet")
+            } else {
+                Label(raw ? "Markdown" : "Leitura", systemImage: raw ? "chevron.left.forwardslash.chevron.right" : "book")
+            }
+        }
+        .fixedSize()
+    }
+
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 12) {
-                Label(fileName, systemImage: item.kind.symbol)
-                    .font(.system(.callout, design: .monospaced))
-                    .foregroundStyle(Color.muted)
-                    .lineLimit(1).truncationMode(.middle).help(fileName)
+            HStack(spacing: 10) {
+                displayMode
                 Spacer(minLength: 0)
                 Button {
                     let pasteboard = NSPasteboard.general
@@ -58,33 +75,42 @@ struct DocumentView: View {
                 }
                 .labelStyle(.iconOnly).menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
                 .help("Mais ações")
-                Button(action: edit) { Label("Editar", systemImage: "pencil") }
-                    .buttonStyle(ActionStyle(prominent: true)).keyboardShortcut("e")
-                    .help("Editar (⌘E)")
+                Button(action: edit) {
+                    ViewThatFits(in: .horizontal) {
+                        Label("Editar", systemImage: "pencil").fixedSize()
+                        Image(systemName: "pencil").accessibilityLabel("Editar")
+                    }
+                }
+                .primaryActionStyle().keyboardShortcut("e")
+                .help("Editar (⌘E)")
             }
-            .padding(.horizontal, 22).padding(.vertical, 16)
+            .padding(.horizontal, 14).frame(height: 62)
+            Divider()
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
-                    VStack(alignment: .leading, spacing: 12) {
-                        Capsule().fill(Color.vermilion).frame(width: 32, height: 4)
-                            .accessibilityHidden(true)
-                        Text(item.title)
-                            .font(.system(size: 28, weight: .semibold, design: .serif))
-                            .fixedSize(horizontal: false, vertical: true)
-                            .accessibilityAddTraits(.isHeader)
-                        HStack(spacing: 6) {
-                            Image(systemName: "clock")
-                            Text(item.modified, format: .dateTime.day().month(.abbreviated).year().hour().minute())
+                    HStack(spacing: 14) {
+                        if item.kind == .mcps {
+                            ProviderIcon(endpoint: item.summary, size: 46)
                         }
-                        .font(.callout).foregroundStyle(Color.muted)
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(item.title)
+                                .font(.system(size: 25, weight: .semibold)).tracking(-0.5)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .accessibilityAddTraits(.isHeader)
+                            Text(fileName)
+                                .font(.callout.monospaced()).lineLimit(1)
+                                .truncationMode(.middle).help(fileName)
+                                .foregroundStyle(Color.muted)
+                            Text(item.modified, format: .dateTime.day().month(.abbreviated).year().hour().minute())
+                                .font(.callout).foregroundStyle(Color.muted)
+                        }
                     }
                     Divider()
-                    if item.oauthEndpoint != nil {
-                        Button(action: authenticate) { Label("Gerenciar logins", systemImage: "key") }
-                            .buttonStyle(ActionStyle())
-                    }
-                    if item.kind == .skills && !skillSource, let skill = try? SkillDocument(item.body) {
+                    if item.kind == .mcps && !serverSource,
+                       let config = try? JSONDecoder().decode(ServerSummary.Configuration.self, from: Data(item.body.utf8)) {
+                        ServerSummary(config: config, authenticate: authenticate)
+                    } else if item.kind == .skills && !skillSource, let skill = try? SkillDocument(item.body) {
                         Text(verbatim: skill.description).foregroundStyle(Color.muted).lineSpacing(4)
                         MarkdownReader(source: skill.markdown)
                     } else if item.kind == .memories && !memorySource {
@@ -103,19 +129,11 @@ struct DocumentView: View {
                 .textSelection(.enabled)
                 .padding(28)
                 .frame(maxWidth: 760, alignment: .leading)
-                .raisedSurface(radius: 16)
-                .padding(.horizontal, 20).padding(.top, 2).padding(.bottom, 20)
+                .animation(reduced ? nil : .easeOut(duration: 0.15), value: source.wrappedValue)
                 .frame(maxWidth: .infinity)
             }
-            if item.kind != .mcps {
-                Picker("Exibição", selection: item.kind == .skills ? $skillSource : $memorySource) {
-                    Text("Leitura").tag(false)
-                    Text("Markdown").tag(true)
-                }
-                .pickerStyle(.segmented).labelsHidden().fixedSize()
-                .padding(.top, 8).padding(.bottom, 16)
-            }
         }
+        .background(Color.surface)
         .foregroundStyle(Color.ink)
     }
 
@@ -154,5 +172,49 @@ struct DocumentView: View {
                 Image(systemName: "chevron.right").font(.caption)
             }.contentShape(Rectangle())
         }.buttonStyle(.link).help(target.title)
+    }
+}
+
+private struct ServerSummary: View {
+    struct Configuration: Decodable {
+        let url: String?
+        let tokenEnv: String?
+        let command: String?
+        let args: [String]?
+        let env: [String]?
+    }
+
+    let config: Configuration
+    let authenticate: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            if let url = config.url {
+                field("Endereço HTTP", value: url)
+                if let token = config.tokenEnv {
+                    field("Variável do token", value: token)
+                } else {
+                    Button("Gerenciar logins", systemImage: "person.badge.key", action: authenticate)
+                        .controlSize(.large).textSelection(.disabled)
+                }
+            } else if let command = config.command {
+                field("Comando local · stdio", value: command)
+                if let args = config.args, !args.isEmpty {
+                    field("Argumentos", value: args.joined(separator: "\n"))
+                }
+                if let variables = config.env, !variables.isEmpty {
+                    field("Variáveis de ambiente", value: variables.joined(separator: "\n"))
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func field(_ title: String, value: String) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title).font(.callout.weight(.medium)).foregroundStyle(Color.muted)
+            Text(verbatim: value).font(.body.monospaced()).lineSpacing(4)
+                .fixedSize(horizontal: false, vertical: true)
+        }
     }
 }

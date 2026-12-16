@@ -6,7 +6,7 @@ import SharingCore
 @main
 struct SharingMDApp: App {
     @StateObject private var updates = AppUpdates()
-    @AppStorage("appearance") private var appearance = Appearance.light
+    @AppStorage("appearance") private var appearance = Appearance.system
 
     var body: some Scene {
         Window("SharingMD", id: "library") {
@@ -14,7 +14,7 @@ struct SharingMDApp: App {
                 .environmentObject(updates)
                 .frame(minWidth: 960, minHeight: 555)
                 .tint(Color.actionInk)
-                .preferredColorScheme(appearance.scheme)
+                .onChange(of: appearance, initial: true) { _, mode in NSApp.appearance = mode.appAppearance }
                 .environment(\.locale, Locale(identifier: "pt_BR"))
         }
         .defaultSize(width: 1180, height: 750)
@@ -48,23 +48,36 @@ extension Kind {
         case .mcps: return "Novo servidor MCP"
         }
     }
+    var addTitle: String {
+        switch self {
+        case .memories: "Nova memória"
+        case .skills: "Adicionar skills"
+        case .mcps: "Adicionar MCP"
+        }
+    }
 }
 
 private enum Panel: Identifiable {
     case editor(Draft)
-    case authentication
     case marketplace
-    case agents
-    case sync
-    case usage
     var id: String {
         switch self {
-        case .editor: return "editor"
-        case .authentication: return "authentication"
-        case .marketplace: return "marketplace"
-        case .agents: return "agents"
-        case .usage: return "usage"
-        case .sync: return "sync"
+        case .editor: "editor"
+        case .marketplace: "marketplace"
+        }
+    }
+}
+
+private enum Page: Equatable {
+    case library(Kind), usage, authentication, agents, sync
+
+    var title: String {
+        switch self {
+        case .library(let kind): kind.title
+        case .usage: "Uso"
+        case .authentication: "Logins MCP"
+        case .agents: "Agentes"
+        case .sync: "Sincronização"
         }
     }
 }
@@ -74,9 +87,16 @@ struct LibraryView: View {
     @Binding var appearance: Appearance
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduced
-    private let library = Library()
+    private let library: Library
     @Environment(\.scenePhase) private var phase
-    @State private var category: Kind? = .memories
+    @State private var kind: Kind
+    @State private var page: Page
+    @State private var pending: Page?
+    @State private var hasChanges = false
+    @State private var working = false
+    @State private var loginAgent: Agent = .codex
+    @State private var requestedAgent: Agent?
+    @FocusState private var searchFocused: Bool
     @State private var items: [Item] = []
     @State private var selection: String?
     @State private var filter = ""
@@ -92,7 +112,13 @@ struct LibraryView: View {
     @State private var syncIssue: String?
     @State private var lastChecked: Date?
 
-    private var kind: Kind { category ?? .memories }
+    init(appearance: Binding<Appearance>, library: Library = Library(), initialKind: Kind = .memories) {
+        _appearance = appearance
+        self.library = library
+        _kind = State(initialValue: initialKind)
+        _page = State(initialValue: .library(initialKind))
+    }
+
     private var visible: [Item] {
         items.filter {
             $0.kind == kind && (filter.isEmpty || [$0.name, $0.title, $0.body].contains { $0.localizedCaseInsensitiveContains(filter) })
@@ -104,7 +130,8 @@ struct LibraryView: View {
         columns
         .task {
             while !Task.isCancelled {
-                if automaticSync && !loading && !importing && panel == nil && deletion == nil && Date() >= nextSync {
+                if automaticSync && page != .sync && page != .agents && !working &&
+                    !loading && !importing && panel == nil && deletion == nil && Date() >= nextSync {
                     await checkForChanges()
                 }
                 do { try await Task.sleep(for: .seconds(2)) } catch { return }
@@ -117,26 +144,16 @@ struct LibraryView: View {
                 Editor(library: library, draft: draft) { item in
                     items.removeAll { $0.id == item.id }
                     items.insert(item, at: 0)
-                    category = item.kind
+                    navigate(to: .library(item.kind))
                     filter = ""
                     selection = item.id
                     scheduleSync()
                 }
-            case .authentication:
-                AuthenticationView(library: library, servers: items.filter { $0.oauthEndpoint != nil })
             case .marketplace:
                 Marketplace(library: library, kind: kind, installed: Set(items.filter { $0.kind == kind }.map(\.name))) { id in
                     filter = ""
                     selection = id
                     scheduleSync()
-                }
-            case .agents: AgentView(library: library)
-            case .usage: UsageView(library: library, items: items)
-            case .sync:
-                SyncView(library: library, lastChecked: lastChecked, issue: syncIssue) {
-                    syncIssue = nil
-                    lastChecked = Date()
-                    nextSync = Date().addingTimeInterval(60)
                 }
             }
         }
@@ -155,7 +172,7 @@ struct LibraryView: View {
         )) {
             Button("OK") { problem = nil }
         } message: { Text(problem ?? "") }
-        .onChange(of: category) { _, value in
+        .onChange(of: kind) { _, value in
             filter = ""
             if !items.contains(where: { $0.id == selection && $0.kind == value }) {
                 selection = items.first { $0.kind == value }?.id
@@ -175,39 +192,28 @@ struct LibraryView: View {
         panel = kind == .memories ? .editor(Draft(kind)) : .marketplace
     }
 
+    private func navigate(to destination: Page) {
+        guard destination != page, !working else { return }
+        if hasChanges {
+            pending = destination
+            return
+        }
+        page = destination
+        if case .library(let category) = destination { kind = category }
+    }
+
     private var columns: some View {
         NavigationSplitView {
             sidebar
-                .navigationSplitViewColumnWidth(min: 212, ideal: 224, max: 290)
-        } content: {
-            list
-                .navigationSplitViewColumnWidth(min: 230, ideal: 288, max: 400)
+                .navigationSplitViewColumnWidth(min: 216, ideal: 224, max: 276)
         } detail: {
-            detail.frame(minWidth: 405, maxWidth: .infinity, maxHeight: .infinity)
+            workspace
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Color.paper)
-                .animation(.timingCurve(0.23, 1, 0.32, 1, duration: reduced ? 0.12 : 0.26), value: initialized)
+                .navigationTitle(page.title)
+                .animation(reduced ? nil : .easeOut(duration: 0.16), value: page)
         }
         .navigationSplitViewStyle(.balanced)
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                Menu {
-                    ForEach(Kind.allCases) { value in
-                        Button(value.action, systemImage: value.symbol) { panel = .editor(Draft(value)) }
-                    }
-                } label: { Label(kind.action, systemImage: "plus") }
-                primaryAction: { add() }
-                .keyboardShortcut("n")
-                .help(kind.action + " (⌘N)")
-            }
-            ToolbarItemGroup {
-                Button("Importar", systemImage: "square.and.arrow.down", action: importFile)
-                    .keyboardShortcut("o").help("Importar (⌘O)").disabled(loading)
-                Button("Atualizar", systemImage: "arrow.clockwise") { refresh() }
-                    .keyboardShortcut("r").help("Atualizar biblioteca (⌘R)")
-                Button("Sincronizar", systemImage: "arrow.triangle.2.circlepath") { panel = .sync }
-                    .help("Sincronização por Git").disabled(syncing)
-            }
-        }
         .disabled(importing)
         .overlay {
             if importing {
@@ -218,88 +224,218 @@ struct LibraryView: View {
                 .padding(18).raisedSurface()
             }
         }
+        .confirmationDialog("Descartar alterações de acesso?", isPresented: Binding(
+            get: { pending != nil }, set: { if !$0 { pending = nil } }
+        ), titleVisibility: .visible, presenting: pending) { destination in
+            Button("Descartar e sair", role: .destructive) {
+                hasChanges = false
+                navigate(to: destination)
+            }
+            Button("Continuar editando", role: .cancel) {}
+        } message: { _ in
+            Text("As alterações ainda não foram aplicadas ao agente.")
+        }
+    }
+
+    @ViewBuilder private var workspace: some View {
+        if case .library = page {
+            GeometryReader { available in
+                let minList: CGFloat = 262
+                let minPreview: CGFloat = 390
+                let width = available.size.width - 1 // Split divider
+                let maxList = min(410, max(minList, width - minPreview))
+                HSplitView {
+                    list.frame(minWidth: minList, idealWidth: min(302, maxList), maxWidth: maxList)
+                    // The document's ideal width must not push its controls past the window.
+                    GeometryReader { pane in
+                        detail.frame(width: pane.size.width, height: pane.size.height)
+                    }
+                    .frame(minWidth: minPreview, maxWidth: max(minPreview, width - minList))
+                }
+            }
+        } else {
+            integration
+                .frame(maxWidth: 924, maxHeight: .infinity, alignment: .topLeading)
+                .padding(.horizontal, 32).padding(.vertical, 24)
+                .foregroundStyle(Color.ink)
+                .transition(.opacity)
+        }
+    }
+
+    @ViewBuilder private var integration: some View {
+        switch page {
+        case .library: EmptyView()
+        case .usage: UsageView(library: library, items: items)
+        case .authentication:
+            AuthenticationView(library: library, servers: items.filter { $0.oauthEndpoint != nil },
+                               agent: $loginAgent, working: $working) { agent in
+                requestedAgent = agent
+                navigate(to: .agents)
+            }
+        case .agents:
+            AgentView(library: library, busy: $working, hasChanges: $hasChanges, requestedAgent: $requestedAgent)
+        case .sync:
+            SyncView(library: library, lastChecked: lastChecked, issue: syncIssue, busy: $working) {
+                syncIssue = nil
+                lastChecked = Date()
+                nextSync = Date().addingTimeInterval(60)
+                refresh()
+            }
+        }
     }
 
     private var sidebar: some View {
-        List(selection: $category) {
-            Section("Biblioteca") {
-                ForEach(Kind.allCases) { value in
-                    Label(value.title, systemImage: value.symbol)
-                        .badge(items.filter { $0.kind == value }.count)
-                        .padding(.vertical, 4)
-                        .tag(value)
-                }
-            }
-            Section("Integrações") {
-                sidebarAction("Uso", symbol: "chart.bar", destination: .usage)
-                sidebarAction("Logins MCP", symbol: "key", destination: .authentication)
-                sidebarAction("Agentes", symbol: "person.2", destination: .agents)
-                sidebarAction(syncing ? "Sincronizando…" : syncIssue == nil ? "Sincronização" : "Falha ao sincronizar",
-                              symbol: syncIssue == nil ? "arrow.triangle.2.circlepath" : "exclamationmark.triangle", destination: .sync)
-                    .disabled(syncing)
-            }
-        }
-        .listStyle(.sidebar)
-        .safeAreaInset(edge: .top) {
-            HStack(spacing: 8) {
-                BrandMark(size: 36)
-                Text("SharingMD").font(.system(size: 17, weight: .semibold)).tracking(-0.45)
-                Spacer()
-            }
-            .padding(.horizontal, 15).padding(.vertical, 12)
-        }
-        .safeAreaInset(edge: .bottom) {
-            VStack(alignment: .leading, spacing: 14) {
-                if let version = updates.availableVersion {
-                    Button { updates.check() } label: {
-                        Label("Atualizar para \(version)", systemImage: "arrow.down.circle.fill")
-                            .font(.callout.weight(.semibold))
-                            .frame(maxWidth: .infinity)
+        VStack(spacing: 0) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 8) {
+                        BrandMark(size: 32)
+                        Text("SharingMD").font(.system(size: 16, weight: .semibold)).tracking(-0.4)
                     }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
-                    .disabled(!updates.canCheck || panel != nil || syncing || importing)
-                    .help("Revisar a atualização do SharingMD antes de instalar")
-                }
-                Button { NSWorkspace.shared.open(library.root) } label: {
-                    HStack {
-                        Image(systemName: "folder").foregroundStyle(Color.actionInk)
-                        Text("Biblioteca local")
-                        Spacer()
-                        Image(systemName: "arrow.up.right").font(.caption).foregroundStyle(.secondary)
+                    .padding(.horizontal, 6).padding(.vertical, 12)
+                    sectionTitle("Biblioteca")
+                    ForEach(Kind.allCases) { value in
+                        sidebarRow(.library(value), symbol: value.symbol,
+                                   count: items.filter { $0.kind == value }.count)
                     }
-                    .contentShape(Rectangle())
+                    sectionTitle("Integrações")
+                    sidebarRow(.usage, symbol: "chart.xyaxis.line")
+                    sidebarRow(.authentication, symbol: "person.badge.key")
+                    sidebarRow(.agents, symbol: "person.2")
+                    sidebarRow(.sync, symbol: syncIssue == nil ? "arrow.triangle.2.circlepath" : "exclamationmark.triangle")
+                        .disabled(syncing)
                 }
-                .buttonStyle(.plain)
-                .help("Mostrar no Finder — " + library.root.path)
-                Divider()
-                Picker("Aparência", selection: $appearance) {
-                    ForEach(Appearance.allCases, id: \.self) { mode in Text(mode.title).tag(mode) }
-                }
-                .labelsHidden().pickerStyle(.segmented).controlSize(.small)
-                .help("Aparência do SharingMD e do ícone no Dock")
+                .disabled(working)
+                .padding(.horizontal, 12)
             }
-            .padding(16)
+            sidebarFooter
         }
     }
 
-    private func sidebarAction(_ title: String, symbol: String, destination: Panel) -> some View {
-        Button { panel = destination } label: {
-            HStack {
-                Label(title, systemImage: symbol)
-                Spacer()
-                Image(systemName: "chevron.right").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+    private func sectionTitle(_ title: String) -> some View {
+        Text(title).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            .padding(.leading, 10).padding(.top, 14).padding(.bottom, 4)
+    }
+
+    private func sidebarRow(_ destination: Page, symbol: String, count: Int? = nil) -> some View {
+        let active = page == destination
+        return Button { navigate(to: destination) } label: {
+            HStack(spacing: 9) {
+                Image(systemName: symbol).frame(width: 18)
+                    .foregroundStyle(active || (destination == .sync && syncIssue != nil) ? Color.actionInk : Color.secondary)
+                Text(destination.title).fontWeight(active ? .semibold : .regular).lineLimit(1)
+                Spacer(minLength: 0)
+                if let count, count > 0 {
+                    Text(count, format: .number).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                }
+                if destination == .sync && syncing { ProgressView().controlSize(.mini) }
             }
-            .padding(.vertical, 4)
+            .padding(.horizontal, 10).frame(height: 34)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(SidebarStyle(selected: active))
+        .accessibilityAddTraits(active ? .isSelected : [])
+        .help(destination == .sync ? syncIssue ?? destination.title : destination.title)
+    }
+
+    private var sidebarFooter: some View {
+        VStack(spacing: 12) {
+            if let version = updates.availableVersion {
+                Button { updates.check() } label: {
+                    Label("Atualizar para \(version)", systemImage: "arrow.down.circle.fill")
+                        .font(.callout.weight(.semibold))
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .disabled(!updates.canCheck || panel != nil || syncing || importing || working || hasChanges)
+                .help("Revisar a atualização do SharingMD antes de instalar")
+            }
+            Button { NSWorkspace.shared.open(library.root) } label: {
+                HStack {
+                    Image(systemName: "folder").foregroundStyle(Color.actionInk)
+                    Text("Biblioteca local")
+                    Spacer()
+                    Image(systemName: "arrow.up.right").font(.caption).foregroundStyle(.secondary)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("Mostrar no Finder — " + library.root.path)
+            Divider()
+            HStack(spacing: 2) {
+                Text("Aparência").font(.callout).foregroundStyle(.secondary)
+                Spacer(minLength: 4)
+                ChoiceBar(values: Appearance.allCases, selection: $appearance) { mode in
+                    Image(systemName: mode.symbol).frame(width: 14)
+                        .accessibilityLabel(mode.title).help(mode.title)
+                }
+            }
+        }
+        .padding(16)
+    }
+
+    private var listHeader: some View {
+        HStack(spacing: 6) {
+            Menu {
+                ForEach(Kind.allCases) { value in
+                    Button(value.action, systemImage: value.symbol) { panel = .editor(Draft(value)) }
+                }
+            } label: {
+                Label(kind == .memories ? "Criar" : "Adicionar", systemImage: "plus")
+                    .labelStyle(.titleAndIcon).fixedSize()
+            } primaryAction: { add() }
+            .menuStyle(.button).fixedSize().keyboardShortcut("n")
+            .accessibilityLabel(kind.addTitle)
+            .help(kind.addTitle + " (⌘N)")
+            Spacer(minLength: 0)
+            Button("Importar", systemImage: "square.and.arrow.down", action: importFile)
+                .keyboardShortcut("o").help("Importar (⌘O)")
+            Button("Atualizar", systemImage: "arrow.clockwise") { refresh() }
+                .keyboardShortcut("r").help("Atualizar biblioteca (⌘R)")
+        }
+        .labelStyle(.iconOnly)
+        .controlSize(.regular)
+        .disabled(loading)
+    }
+
+    private var searchField: some View {
+        HStack(spacing: 7) {
+            Button { searchFocused = true } label: {
+                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+            }
+            .buttonStyle(.plain).keyboardShortcut("f")
+            .accessibilityLabel("Buscar").help("Buscar (⌘F)")
+            TextField("Buscar em " + kind.title, text: $filter)
+                .textFieldStyle(.plain).focused($searchFocused)
+                .onExitCommand { filter = ""; searchFocused = false }
+            if !filter.isEmpty {
+                Button("Limpar busca", systemImage: "xmark.circle.fill") { filter = "" }
+                    .labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(.secondary)
+            }
+        }
+        .padding(.horizontal, 10).frame(height: 32)
+        .background(Color.ink.opacity(0.055), in: Capsule())
+        .overlay(Capsule().strokeBorder(searchFocused ? Color.actionInk : Color.clear, lineWidth: 1.5))
     }
 
     private var list: some View {
+        VStack(spacing: 0) {
+            listHeader.padding(.horizontal, 12).frame(height: 62)
+            Divider()
+            searchField.padding(.horizontal, 12).padding(.top, 12).padding(.bottom, 6)
+            results
+        }
+        .background(Color.surface)
+    }
+
+    private var results: some View {
         List(visible, selection: $selection) { item in
             VStack(alignment: .leading, spacing: 6) {
-                Text(item.title).font(.system(size: 14, weight: .semibold)).lineLimit(1)
+                HStack(spacing: 7) {
+                    if item.kind == .mcps { ProviderIcon(endpoint: item.summary, size: 22) }
+                    Text(item.title).font(.system(size: 14, weight: .semibold)).lineLimit(1)
+                }
                 Text(item.summary).font(.body).foregroundStyle(.secondary).lineSpacing(2).lineLimit(2)
                 Text(item.modified, format: .dateTime.day().month(.abbreviated).hour().minute())
                     .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
@@ -317,17 +453,6 @@ struct LibraryView: View {
         .listStyle(.inset)
         .scrollContentBackground(.hidden)
         .background(Color.surface)
-        .safeAreaInset(edge: .bottom) {
-            if kind != .memories {
-                Button(action: add) {
-                    Label(kind == .skills ? "Adicionar skills" : "Adicionar MCP", systemImage: "plus")
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(ActionStyle(prominent: true)).padding(12)
-            }
-        }
-        .navigationTitle(kind.title)
-        .searchable(text: $filter, placement: .toolbar, prompt: "Buscar em " + kind.title)
         .overlay {
             if loading && items.isEmpty {
                 ProgressView().controlSize(.small)
@@ -343,27 +468,27 @@ struct LibraryView: View {
                 filter = ""
                 selection = target.id
             }, edit: { panel = .editor(Draft(item)) },
-                         reveal: { reveal(item) }, delete: { deletion = item }, authenticate: { panel = .authentication })
+                         reveal: { reveal(item) }, delete: { deletion = item }, authenticate: { navigate(to: .authentication) })
                 .id(item.id)
         } else if !initialized || (loading && items.isEmpty) {
             Color.clear
         } else if visible.isEmpty && filter.isEmpty {
             VStack(spacing: 16) {
-                BrandMark(size: 96)
-                Text(kind.title).font(.system(size: 29, weight: .semibold, design: .serif))
+                Image(systemName: kind.symbol).font(.system(size: 36, weight: .light))
+                    .foregroundStyle(Color.actionInk).accessibilityHidden(true)
+                Text(kind.title).font(.title.weight(.semibold))
                 Text(emptyMessage)
                     .font(.system(size: 14)).lineSpacing(4).foregroundStyle(Color.muted)
                     .multilineTextAlignment(.center).frame(maxWidth: 340)
                 HStack(spacing: 10) {
-                    Button(action: add) { Label(kind.action, systemImage: "plus") }
-                        .buttonStyle(ActionStyle(prominent: true))
-                    if kind != .memories {
-                        Button("Criar manualmente") { panel = .editor(Draft(kind)) }.buttonStyle(ActionStyle())
-                    }
-                    Button("Arquivo…", action: importFile).buttonStyle(ActionStyle()).disabled(loading)
+                    Button(action: add) { Label(kind.addTitle, systemImage: "plus") }
+                        .primaryActionStyle()
+                    Button("Importar…", action: importFile).controlSize(.large).disabled(loading)
                 }
-                .padding(.top, 6)
-                Button("Conectar Claude Code e Codex") { panel = .agents }.buttonStyle(.link)
+                if kind != .memories {
+                    Button("Criar manualmente…") { panel = .editor(Draft(kind)) }.buttonStyle(.link)
+                }
+                Button("Configurar Claude Code e Codex") { navigate(to: .agents) }.buttonStyle(.link)
             }
             .padding(26).foregroundStyle(Color.ink)
             .transition(reduced ? .opacity : .opacity.combined(with: .offset(y: 8)))
