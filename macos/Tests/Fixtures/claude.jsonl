@@ -1,0 +1,3 @@
+{"timestamp":"2026-12-10T12:00:00.000Z","type":"assistant","message":{"content":[{"type":"tool_use","id":"skill-secret","name":"Skill","input":{"skill":"build","args":"secret"}},{"type":"tool_use","id":"shared-id","name":"mcp__docs__search","input":{"query":"secret"}}]}}
+{"timestamp":"2026-12-10T12:00:01.000Z","type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"skill-secret","content":"secret"},{"type":"tool_result","tool_use_id":"shared-id","is_error":true,"content":"secret"}]}}
+{"timestamp":"2026-12-10T12:01:00.000Z","type":"assistant","message":{"content":[{"type":"text","text":"mcp__secret__example"},{"type":"tool_use","id":"bad","name":"Skill","input":{"skill":"../secret"}}]}}

@@ -1,0 +1,7 @@
+{"timestamp":"2026-12-10T12:02:00.000Z","type":"response_item","payload":{"type":"function_call","name":"mcp__docs__search","call_id":"shared-id","arguments":"secret"}}
+{"timestamp":"2026-12-10T12:03:00.000Z","type":"event_msg","payload":{"type":"mcp_tool_call_end","call_id":"shared-id","invocation":{"server":"docs","tool":"search","arguments":{"q":"secret"}},"result":{"Ok":{"content":"secret"}}}}
+{"timestamp":"2026-12-10T12:04:00.000Z","type":"response_item","payload":{"type":"function_call","name":"exec_command","call_id":"read","arguments":"{\"cmd\":\"cat /secret/skills/build/SKILL.md\"}"}}
+{"timestamp":"2026-12-10T12:05:00.000Z","type":"event_msg","payload":{"type":"item_completed","item":{"type":"McpToolCall","id":"other","server":"sharingmd","tool":"read_memory","status":"completed","result":{"isError":true}}}}
+{"timestamp":"2026-12-10T12:06:00.000Z","type":"response_item","payload":{"type":"function_call","namespace":"mcp__sharingmd","name":"docs__list","call_id":"pending","arguments":"secret"}}
+{"timestamp":"2026-12-10T12:07:00.000Z","type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"<skill>\n<name>review</name>\n<path>/secret/skills/review/SKILL.md</path>\nsecret\n</skill>"}]}}
+{"timestamp":"2026-12-10T12:08:00.000Z","type":"response_item","payload":{"type":"function_call","name":"exec_command","call_id":"ignore","arguments":"{\"cmd\":\"echo /skills/secret/SKILL.md\"}"}}

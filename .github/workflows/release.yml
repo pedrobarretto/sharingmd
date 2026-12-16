@@ -1,0 +1,150 @@
+name: Release SharingMD
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publicar no GitHub Releases e na Cloudflare após verificar os pacotes
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+concurrency:
+  group: sharingmd-production
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    if: github.repository == 'pedrobarretto/sharingmd' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    outputs:
+      sign: ${{ steps.versions.outputs.sign }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - id: versions
+        run: node scripts/release-assets.js plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - run: npm ci --ignore-scripts
+      - run: npm test
+      - run: npm audit --audit-level=high
+
+  sign:
+    needs: plan
+    if: needs.plan.outputs.sign == 'true'
+    runs-on: macos-15
+    timeout-minutes: 60
+    environment: macos-signing
+    defaults:
+      run:
+        working-directory: macos
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: swift test && ./build.sh && ./check-app.sh
+        env:
+          BUILD_NUMBER: ${{ github.run_number }}
+      - name: Sign, notarize and validate app and disk image
+        run: ./ci-sign.sh
+        env:
+          SIGNING_IDENTITY: ${{ vars.SIGNING_IDENTITY }}
+          APPLE_CERTIFICATE_BASE64: ${{ secrets.APPLE_CERTIFICATE_BASE64 }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_API_KEY_BASE64: ${{ secrets.APPLE_API_KEY_BASE64 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: signed-mac
+          if-no-files-found: error
+          retention-days: 2
+          path: |
+            macos/out/SharingMD-*.dmg
+            macos/out/SharingMD-*.dmg.sha256
+
+  package:
+    needs: [plan, sign]
+    if: >-
+      ${{ !cancelled() && needs.plan.result == 'success' &&
+      (needs.sign.result == 'success' || (needs.plan.outputs.sign == 'false' && needs.sign.result == 'skipped')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - if: needs.plan.outputs.sign == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: signed-mac
+          path: macos/out
+      - name: Verify the DMG and restore prior downloads
+        run: node scripts/release-assets.js stage
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - run: npm ci --ignore-scripts
+      - run: npm run deploy:check
+        env:
+          RELEASE_BUILD: 'true'
+          WRANGLER_SEND_METRICS: 'false'
+      - run: cat dist/downloads/SHA256SUMS >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: verified-site
+          path: dist/
+          retention-days: 2
+          if-no-files-found: error
+
+  publish:
+    needs: package
+    if: ${{ !cancelled() && inputs.publish && needs.package.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    environment:
+      name: cloudflare-production
+      url: https://sharingmd.com
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: verified-site
+          path: dist
+      - run: npm ci --ignore-scripts
+      - name: Require Cloudflare configuration before creating GitHub releases
+        env:
+          CONFIGURED: ${{ secrets.CLOUDFLARE_API_TOKEN != '' && vars.CLOUDFLARE_ACCOUNT_ID != '' && vars.CLERK_PUBLISHABLE_KEY != '' }}
+        run: test "$CONFIGURED" = true
+      - name: Archive new versions on GitHub without overwriting prior releases
+        run: node scripts/release-assets.js archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Publish the Worker and verified assets
+        run: node scripts/publish.js
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLERK_PUBLISHABLE_KEY: ${{ vars.CLERK_PUBLISHABLE_KEY }}
+          WRANGLER_SEND_METRICS: 'false'
+      - name: Verify deployed checksums and downloads
+        run: node scripts/check-deploy.js

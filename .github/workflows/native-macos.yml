@@ -1,0 +1,36 @@
+name: SharingMD native macOS
+on:
+  push:
+    branches: [native/macos-swiftui, main]
+    paths: ['macos/**', '!macos/**.md', 'assets/sharingmd-avatar.png', 'assets/sharingmd-dark.png', '.github/workflows/native-macos.yml']
+  pull_request:
+    paths: ['macos/**', '!macos/**.md', 'assets/sharingmd-avatar.png', 'assets/sharingmd-dark.png', 'LICENSE', '.github/workflows/native-macos.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: native-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: macos-15
+    timeout-minutes: 16
+    defaults:
+      run:
+        working-directory: macos
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: xcodebuild -version && swift --version
+      - run: bash Tests/signing.sh
+      - run: swift test
+      - run: ./build.sh
+      - name: Reject single-architecture binaries
+        run: |
+          for arch in arm64 x86_64; do
+            binary="out/SharingMD-$arch"
+            xcrun lipo -archs "$binary" | grep -Ex "[[:space:]]*${arch}[[:space:]]*"
+            if ./check-universal.sh "$binary"; then exit 1; fi
+          done
+      - run: ./check-app.sh

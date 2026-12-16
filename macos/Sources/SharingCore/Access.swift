@@ -1,0 +1,71 @@
+import Foundation
+
+public struct AgentAccess: Codable, Equatable, Sendable {
+    public var gateway = false
+    public var disabledSkills: [String] = []
+    public var disabledServers: [String] = []
+    public var denied: [String: [String]] = [:]
+    public var cacheSeconds = 0
+
+    public init() {}
+
+    public static func validTool(_ name: String) -> Bool {
+        matches(name, "^[A-Za-z0-9_.-]{1,128}$")
+    }
+
+    func validate() throws {
+        for name in disabledSkills + Array(denied.keys) { try validateName(name, kind: .memories) }
+        for name in disabledServers { try validateName(name, kind: .mcps) }
+        guard [0, 60, 300].contains(cacheSeconds), denied.values.allSatisfy({ $0.allSatisfy(Self.validTool) }) else {
+            throw Failure("Confira os nomes das ferramentas e a duração do cache.")
+        }
+    }
+}
+
+public struct AccessDraft: Sendable {
+    public let agent: Agent
+    public var settings: AgentAccess
+    let original: AgentAccess
+}
+
+extension Library {
+    var accessFile: URL { home.appendingPathComponent("access.json") }
+
+    func profiles(_ bytes: Data?) throws -> [String: AgentAccess] {
+        guard let bytes else { return [:] }
+        do {
+            let saved = try JSONDecoder().decode([String: AgentAccess].self, from: bytes)
+            // Reject unknown keys just like the CLI. Never drop a policy we don't understand.
+            let fields: Set<String> = ["gateway", "disabledSkills", "disabledServers", "denied", "cacheSeconds"]
+            guard let raw = try JSONSerialization.jsonObject(with: bytes) as? [String: Object],
+                  saved.keys.allSatisfy({ Agent(rawValue: $0) != nil }),
+                  raw.values.allSatisfy({ Set($0.keys) == fields }) else { throw Failure("Formato inválido.") }
+            for profile in saved.values { try profile.validate() }
+            return saved
+        } catch { throw Failure("Preferências inválidas. Confira o arquivo access.json.") }
+    }
+
+    public func access(_ agent: Agent) throws -> AccessDraft {
+        try locked {
+            let saved = try profiles(readFile(accessFile))[agent.id] ?? AgentAccess()
+            return AccessDraft(agent: agent, settings: saved, original: saved)
+        }
+    }
+
+    // npm installs a symlink to cli.js. Check both the chosen path and its target.
+    func gatewayDigest(_ path: String) throws -> String {
+        let invalid = Failure("Escolha o executável sharingmd instalado fora da biblioteca local.")
+        guard path.hasPrefix("/"), !path.split(separator: "/").contains(".."),
+              !path.contains(where: { $0.isNewline || $0 == "\0" }) else { throw invalid }
+        let url = URL(fileURLWithPath: path)
+        let target = url.resolvingSymlinksInPath()
+        let folder = root.resolvingSymlinksInPath().path.lowercased() + "/"
+        let parent = url.deletingLastPathComponent().resolvingSymlinksInPath().path.lowercased() + "/"
+        guard url.lastPathComponent == "sharingmd",
+              !url.standardizedFileURL.path.lowercased().hasPrefix(root.standardizedFileURL.path.lowercased() + "/"),
+              !parent.hasPrefix(folder), !target.path.lowercased().hasPrefix(folder),
+              fm.isExecutableFile(atPath: path),
+              let data = try readFile(target) else { throw invalid }
+        return digest(data)
+    }
+}

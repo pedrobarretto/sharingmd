@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "https://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleName</key><string>SharingMD</string>
+  <key>CFBundleDisplayName</key><string>SharingMD</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+  <key>CFBundleIdentifier</key><string>com.sharingmd.mac</string>
+  <key>CFBundleExecutable</key><string>SharingMD</string>
+  <key>CFBundleIconFile</key><string>SharingMD.icns</string>
+  <key>CFBundleDevelopmentRegion</key><string>pt_BR</string>
+  <key>CFBundleShortVersionString</key><string>APP_VERSION</string>
+  <key>CFBundleVersion</key><string>BUILD_NUMBER</string>
+  <key>LSMinimumSystemVersion</key><string>14.0</string>
+  <key>LSApplicationCategoryType</key><string>public.app-category.developer-tools</string>
+  <key>NSHighResolutionCapable</key><true/>
+  <key>NSPrincipalClass</key><string>NSApplication</string>
+</dict>
+</plist>

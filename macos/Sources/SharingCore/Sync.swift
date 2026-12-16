@@ -1,0 +1,137 @@
+import Foundation
+
+private struct SyncState: Codable {
+    let remote: String
+    let lastSync: String
+    let revision: String
+}
+
+extension Library {
+    private var settings: URL { home.appendingPathComponent("sync.json") }
+    public func remote() throws -> String {
+        guard let data = try readFile(settings) else { return "" }
+        return try JSONDecoder().decode(SyncState.self, from: data).remote
+    }
+
+    // Never invoke a shell with user input. Match the private Git remote used by the CLI.
+    @discardableResult
+    private func git(_ args: String...) throws -> String {
+        let task = Process()
+        task.executableURL = URL(fileURLWithPath: "/usr/bin/git")
+        task.currentDirectoryURL = root
+        task.arguments = ["-c", "user.name=SharingMD", "-c", "user.email=local@sharingmd",
+                          "-c", "commit.gpgSign=false", "-c", "core.hooksPath=/dev/null"] + args
+        var env = ProcessInfo.processInfo.environment.filter { !$0.key.hasPrefix("GIT_") }
+        env["GIT_TERMINAL_PROMPT"] = "0"
+        env["GIT_ALLOW_PROTOCOL"] = "file:ssh:https"
+        env["GIT_SSH_COMMAND"] = "ssh -o BatchMode=yes -o ConnectTimeout=15"
+        task.environment = env
+        let log = home.appendingPathComponent(".sync-" + UUID().uuidString)
+        try writeFile(Data(), to: log)
+        defer { try? fm.removeItem(at: log) }
+        let errors = try FileHandle(forWritingTo: log)
+        defer { try? errors.close() }
+        let output = Pipe()
+        task.standardInput = FileHandle.nullDevice
+        task.standardOutput = output
+        task.standardError = errors
+        try task.run()
+        let timeout = DispatchWorkItem { if task.isRunning { task.terminate() } }
+        DispatchQueue.global().asyncAfter(deadline: .now() + 90, execute: timeout)
+        defer { timeout.cancel() }
+        let data = output.fileHandleForReading.readDataToEndOfFile()
+        task.waitUntilExit()
+        guard task.terminationStatus == 0 else {
+            let text = try String(contentsOf: log, encoding: .utf8)
+            throw Failure(text.isEmpty ? "Git indisponível. Confira as ferramentas de linha de comando do Xcode." : trim(text))
+        }
+        return String(decoding: data, as: UTF8.self).trimmingCharacters(in: .newlines)
+    }
+
+    private func validateTree(_ revision: String) throws {
+        for entry in try git("ls-tree", "-r", "-z", revision).split(separator: "\0") {
+            let fields = entry.split(separator: "\t")
+            guard fields.count == 2, fields[0].hasPrefix("100644 blob ") || fields[0].hasPrefix("100755 blob "),
+                  matches(String(fields[1]), "^(memories/[^/]+[.]md|mcps/[^/]+[.]json|skills/[^/]+/.+)$"),
+                  !fields[1].split(separator: "/").contains(where: { [".git", ".gitattributes", ".gitmodules"].contains($0.lowercased()) })
+            else { throw Failure("Use um repositório exclusivo do SharingMD, sem links ou arquivos externos.") }
+        }
+    }
+
+    private func validateRemote(_ remote: String) throws {
+        let address = URLComponents(string: remote)
+        let web = ["https", "ssh"].contains(address?.scheme ?? "") && !(address?.host ?? "").isEmpty
+            && address?.password == nil && (address?.scheme == "ssh" || address?.user == nil)
+            && address?.query == nil && address?.fragment == nil
+        guard !remote.contains(where: { $0.isWhitespace || $0 == "\0" }),
+              web || remote.hasPrefix("/") || (matches(remote, "^([a-zA-Z0-9_][a-zA-Z0-9_.-]*@)?[a-zA-Z0-9_][a-zA-Z0-9_.-]*:[a-zA-Z0-9_./~+-]+$") && !remote.contains("://"))
+        else { throw Failure("Use um endereço SSH, HTTPS sem credenciais ou caminho absoluto.") }
+    }
+
+    // Poll the remote without holding the library lock during an idle network round trip.
+    public func syncIfNeeded() throws -> Bool {
+        let target = try remote()
+        guard !target.isEmpty else { return false }
+        try validateRemote(target)
+        let heads = try git("ls-remote", "--heads", target, "refs/heads/main")
+        let revision = heads.split(separator: "\t").first.map(String.init)
+        return try locked {
+            guard try remote() == target else { return false }
+            let status = try git("status", "--porcelain", "--ignored", "--", "memories", "skills", "mcps")
+            if status.isEmpty, try git("rev-parse", "HEAD") == revision { return false }
+            try synchronize(target)
+            return true
+        }
+    }
+
+    public func sync(_ remote: String) throws {
+        try validateRemote(remote)
+        try locked { try synchronize(remote) }
+    }
+
+    private func synchronize(_ remote: String) throws {
+        _ = try catalog()
+        let repo = root.appendingPathComponent(".git")
+        if try fileType(repo) == nil {
+            try git("init", "-b", "main")
+            try git("commit", "--allow-empty", "-m", "SharingMD")
+        }
+        guard try fileType(repo) == .typeDirectory, try git("branch", "--show-current") == "main",
+              try fileType(repo.appendingPathComponent("MERGE_HEAD")) == nil
+        else { throw Failure("Conclua a operação Git pendente e volte à branch main em " + root.path) }
+        try git("add", "-f", "-A", "--", "memories", "skills", "mcps")
+        try validateTree(git("write-tree"))
+        if try !git("diff", "--cached", "--name-only").isEmpty {
+            try git("commit", "-m", "SharingMD · sincronização")
+        }
+        let heads = try git("ls-remote", "--heads", remote)
+        if !heads.isEmpty {
+            guard heads.split(separator: "\n").contains(where: { $0.hasSuffix("refs/heads/main") })
+            else { throw Failure("O remoto precisa ter a branch main ou estar vazio.") }
+            try git("fetch", "--no-tags", remote, "refs/heads/main")
+            try validateTree("FETCH_HEAD")
+            do {
+                try git("merge", "--allow-unrelated-histories", "--no-ff", "--no-commit", "FETCH_HEAD")
+                try initialize()
+                _ = try catalog()
+                if try fileType(repo.appendingPathComponent("MERGE_HEAD")) != nil {
+                    if try git("rev-list", "--count", "FETCH_HEAD..HEAD") == "0" {
+                        try git("merge", "--abort")
+                        try git("merge", "--ff-only", "FETCH_HEAD")
+                        try initialize()
+                    } else { try git("commit", "-m", "SharingMD · sincronização") }
+                }
+            } catch {
+                if try fileType(repo.appendingPathComponent("MERGE_HEAD")) != nil {
+                    try git("merge", "--abort")
+                    try initialize()
+                }
+                throw error
+            }
+        }
+        try git("push", remote, "HEAD:refs/heads/main")
+        let state = SyncState(remote: remote, lastSync: ISO8601DateFormatter().string(from: Date()),
+                              revision: try git("rev-parse", "HEAD"))
+        try writeFile(JSONEncoder().encode(state), to: settings)
+    }
+}

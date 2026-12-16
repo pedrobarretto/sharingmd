@@ -1,0 +1,310 @@
+.memory-graph {
+  container-type: inline-size;
+  --mg-height: clamp(440px, 56vh, 590px);
+  --mg-grid: color-mix(in srgb, var(--edge) 62%, transparent);
+}
+.mg-tools,
+.mg-nav,
+.mg-key,
+.mg-key > span {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.mg-tools {
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--line);
+}
+#workspace .memory-graph .mg-tools select {
+  width: auto;
+  flex: none;
+  cursor: pointer;
+}
+.mg-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(254px, 30%, 312px);
+}
+.mg-body:has(.mg-info[hidden]) {
+  grid-template-columns: minmax(0, 1fr);
+}
+.mg-view {
+  display: flex;
+  flex-direction: column;
+  min-height: var(--mg-height);
+  background: var(--paper);
+}
+.mg-nav {
+  flex-wrap: wrap;
+  padding: 10px 15px 0;
+  min-height: 46px;
+  font-size: 13px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.mg-nav [role='status'] {
+  margin-right: auto;
+}
+.mg-nav button {
+  background: var(--surface);
+  color: var(--ink);
+  height: 36px;
+  min-width: 36px;
+  font-size: 20px;
+  border: 1px solid var(--edge);
+  box-shadow: var(--shadow);
+}
+.mg-nav button[data-back] {
+  padding-inline: 8px;
+  font-size: 13px;
+}
+.mg-nav button:disabled {
+  opacity: 0.46;
+  cursor: default;
+}
+.mg-key {
+  padding: 13px;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  font-size: 12px;
+  color: var(--text);
+}
+.mg-key > span {
+  gap: 6px;
+}
+.mg-map {
+  position: relative;
+  flex: 1;
+  display: grid;
+  grid-template: repeat(3, 1fr) / repeat(3, minmax(0, 1fr));
+  background: radial-gradient(var(--mg-grid) 0.9px, transparent 1px) center / 18px 18px;
+  margin-bottom: 18px;
+}
+.mg-map > svg {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: var(--muted);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+.mg-map path {
+  stroke-width: 1.4;
+  vector-effect: non-scaling-stroke;
+}
+.mg-map .mg-active {
+  stroke: var(--accent);
+}
+.mg-map .mg-broken {
+  stroke: var(--red);
+}
+.mg-map .mg-broken path:first-child {
+  stroke-dasharray: 4 5;
+}
+.mg-node[data-x='1'] {
+  grid-column: 1;
+}
+.mg-node[data-x='3'] {
+  grid-column: 2;
+}
+.mg-node[data-x='5'] {
+  grid-column: 3;
+}
+.mg-node[data-y='1'] {
+  grid-row: 1;
+}
+.mg-node[data-y='3'] {
+  grid-row: 2;
+}
+.mg-node[data-y='5'] {
+  grid-row: 3;
+}
+
+.mg-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--green);
+}
+.mg-alone .mg-dot {
+  background: var(--paper);
+  border: 2px solid var(--muted);
+}
+.mg-missing .mg-dot {
+  background: var(--paper);
+  border: 2px dashed var(--red);
+  border-radius: 3px;
+}
+.mg-map button.mg-node {
+  place-self: center;
+  position: relative;
+  width: 100%;
+  height: 46px;
+  white-space: normal;
+  font-size: 13px;
+  border-radius: 50%;
+}
+.mg-node .mg-dot {
+  width: 19px;
+  height: 19px;
+  box-shadow: 0 0 0 4px var(--paper);
+  transition: transform 140ms var(--ease-out);
+}
+.mg-node .mg-label {
+  position: absolute;
+  top: calc(100% - 3px);
+  max-width: 95%;
+  padding: 2px 6px;
+  line-height: 1.3;
+  background: var(--paper);
+  color: var(--text);
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.mg-node[aria-pressed='true'] .mg-dot {
+  width: 26px;
+  height: 26px;
+  box-shadow:
+    0 0 0 4px var(--paper),
+    0 0 0 6px var(--accent),
+    0 0 0 11px var(--peach);
+}
+.mg-node[aria-pressed='true'] .mg-label {
+  background: var(--peach);
+  color: var(--ink);
+  font-weight: 650;
+}
+.memory-graph .mg-node:focus-visible {
+  outline: none;
+}
+.mg-node:focus-visible .mg-label {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+.mg-info {
+  border-left: 1px solid var(--line);
+  overflow: auto;
+  max-height: var(--mg-height);
+}
+.mg-inspector {
+  padding: 20px;
+  overflow-wrap: anywhere;
+}
+.mg-inspector h2 {
+  font-size: 18px;
+}
+.mg-slug {
+  margin: 5px 0 17px;
+  font: 12px/1.5 var(--mono);
+  color: var(--muted);
+}
+.mg-inspector :is(.primary, .secondary) {
+  width: 100%;
+  margin-bottom: 8px;
+}
+.mg-inspector p {
+  margin-block: 8px;
+  font-size: 13px;
+}
+.mg-inspector h3 {
+  display: flex;
+  justify-content: space-between;
+  margin: 16px 0 4px;
+  border-top: 1px solid var(--line);
+  padding-top: 15px;
+  color: var(--text);
+  font-size: 13px;
+}
+.mg-inspector h3 span {
+  color: var(--muted);
+  font-weight: 480;
+}
+.mg-inspector .mg-ref {
+  width: calc(100% + 16px);
+  margin-inline: -8px;
+  padding: 9px 8px;
+  text-align: left;
+  white-space: normal;
+  gap: 10px;
+  font-size: 13px;
+}
+.mg-ref small {
+  font-size: 12px;
+  font-weight: 420;
+}
+.mg-ref > :last-child {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 20px;
+}
+.mg-empty {
+  grid-area: 1 / 1 / -1 / -1;
+  place-self: center;
+  text-align: center;
+  max-width: 430px;
+  margin: auto;
+  padding: 48px 20px;
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+}
+.mg-empty .art {
+  position: static;
+  width: 106px;
+  color: var(--ink);
+}
+@media (hover: hover) and (pointer: fine) {
+  .mg-node:hover .mg-dot {
+    transform: scale(1.16);
+  }
+  .mg-node:hover .mg-label,
+  .mg-nav button:enabled:hover,
+  .mg-ref:hover {
+    background: var(--well);
+    color: var(--ink);
+  }
+}
+@container (max-width: 715px) {
+  .mg-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .mg-info {
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+  .mg-tools {
+    flex-wrap: wrap;
+    justify-content: space-between;
+    padding: 12px;
+  }
+  .mg-view {
+    min-height: 448px;
+  }
+  .mg-key {
+    gap: 8px 12px;
+    padding-inline: 5px;
+  }
+  .mg-map button.mg-node {
+    font-size: 12px;
+  }
+  .mg-nav {
+    gap: 6px;
+    padding-inline: 9px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .memory-graph button,
+  .memory-graph .mg-dot {
+    transition: none;
+  }
+  .memory-graph .mg-node:hover .mg-dot {
+    transform: none;
+  }
+}

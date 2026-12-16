@@ -1,0 +1,32 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"
+app="$PWD/out/SharingMD.app"
+helper="$app/Contents/Helpers/SharingMCP"
+codesign --verify --deep --strict "$app"
+for theme in Light Dark; do
+    test -s "$app/Contents/Resources/SharingMD-$theme.png"
+done
+for file in "$app/Contents/MacOS/SharingMD" "$helper"; do
+    ./check-universal.sh "$file"
+    file "$file" | grep -q 'Mach-O'
+    if otool -L "$file" | grep -Eq 'WebKit|Electron|libnode'; then exit 1; fi
+done
+scratch=$(mktemp -d)
+pid=""
+cleanup() {
+    if [[ -n "$pid" ]]; then kill "$pid" 2>/dev/null || true; fi
+    rm -rf "$scratch"
+}
+trap cleanup EXIT
+export SHARINGMD_HOME="$scratch/library-home"
+"$helper" < Tests/requests.jsonl > "$scratch/response.jsonl"
+grep -q 'Português' "$scratch/response.jsonl"
+test -f "$SHARINGMD_HOME/library/memories/idioma.md"
+# A launch from the app bundle must keep running without a browser or Node.
+"$app/Contents/MacOS/SharingMD" >"$scratch/app.log" 2>&1 &
+pid=$!
+sleep 4
+if ! kill -0 "$pid" 2>/dev/null; then cat "$scratch/app.log"; exit 1; fi
+echo 'SharingMD e SharingMCP executados com sucesso.'
+./create-dmg.sh "$scratch/check.dmg"

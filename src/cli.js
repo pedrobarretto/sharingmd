@@ -1,0 +1,155 @@
+#!/usr/bin/env node
+import { parseArgs } from 'node:util'
+import { tmpdir } from 'node:os'
+import { resolve } from 'node:path'
+import { execFile } from 'node:child_process'
+import { readFileSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs'
+
+process.umask(0o077)
+const {
+  values,
+  positionals: [command = 'web', arg, id, file],
+} = parseArgs({
+  allowPositionals: true,
+  options: {
+    home: { type: 'string' },
+    port: { type: 'string' },
+    'dry-run': { type: 'boolean' },
+    help: { type: 'boolean', short: 'h' },
+  },
+})
+if (values.home) process.env.SHARINGMD_HOME = resolve(values.home)
+const { catalog, getItem, library, locked, save, search } = await import('./store.js')
+const { agents, apply, discoverSkills, discoverServers, previewServer, importSkill, status } =
+  await import('./agents.js')
+const { sync, syncInfo } = await import('./sync.js')
+
+async function execute() {
+  if (values.help || command === 'help')
+    return `SharingMD · Claude Code + Codex
+
+  sharingmd app                       Iniciar e abrir no navegador
+  sharingmd web [--port 4317]        Abrir o painel local (padrão)
+  sharingmd usage [7|30] [all|claude|codex] [MCP]  Analisar sessões locais
+  sharingmd activity [7|30] [all|claude|codex] [MCP]  Ver chamadas do gateway
+  sharingmd access claude|codex [direct|gateway]  Ver ou escolher o modo de conexão
+  sharingmd gateway claude|codex      Servir MCPs aprovados por stdio
+  sharingmd oauth login|logout|status ID [ORIGEM]  Autorizar um MCP HTTP
+  sharingmd status                    Ver biblioteca e agentes
+  sharingmd discover                  Listar skills locais disponíveis
+  sharingmd import claude|codex ID    Copiar uma skill para a biblioteca
+  sharingmd servers                   Listar MCPs pessoais disponíveis
+  sharingmd import-mcp claude|codex ID  Importar MCP (prévia com --dry-run)
+  sharingmd add memories ID ARQUIVO   Importar uma memória Markdown
+  sharingmd add mcps ID ARQUIVO       Importar uma definição JSON
+  sharingmd add skills ID ARQUIVO     Adicionar um SKILL.md
+  sharingmd search [TEXTO]            Buscar memórias
+  sharingmd read ID                   Ler uma memória
+  sharingmd apply claude|codex|all    Instalar ou atualizar integrações
+  sharingmd disconnect claude|codex|all
+  sharingmd sync [REMOTO]             Sincronizar com Git
+  sharingmd mcp                       Servir memórias por stdio
+
+Use --dry-run em apply e disconnect. Use --home PASTA para isolar os dados.
+Biblioteca: ${library}`
+  if (command === 'web' || command === 'app') {
+    const { start } = await import('./web.js')
+    const desktop = command === 'app'
+    const server = await start(Number(values.port ?? (desktop ? 0 : 4317)), desktop)
+    const url = 'http://127.0.0.1:' + server.address().port + '/#key=' + server.sessionToken
+    if (desktop) {
+      // Keep the private link out of process arguments on shared machines.
+      const temp = mkdtempSync(resolve(tmpdir(), 'sharingmd-'))
+      const link = resolve(temp, 'open.html')
+      writeFileSync(link, `<meta http-equiv="refresh" content="0;url=${url}">`)
+      const cleanup = () => rmSync(temp, { force: true, recursive: true })
+      server.once('close', cleanup)
+      setTimeout(cleanup, 30000).unref()
+      execFile(process.platform === 'darwin' ? 'open' : 'xdg-open', [link], (error) => {
+        if (error) console.error('Abra manualmente o endereço acima no navegador.')
+      })
+    }
+    return 'SharingMD · ' + url
+  }
+  if (command === 'gateway') {
+    const { gatewayAccess } = await import('./access.js')
+    gatewayAccess(arg)
+    return (await import('./gateway.js')).serveGateway(arg)
+  }
+  if (command === 'oauth') return (await import('./oauth.js')).oauthCommand(arg, id, file)
+  if (command === 'activity')
+    return (await import('./activity.js')).activity({ days: Number(arg ?? 7), agent: id, server: file })
+  if (command === 'usage') {
+    const { usage } = await import('./usage.js')
+    return usage({ days: Number(arg ?? 7), agent: id, server: file })
+  }
+  if (command === 'mcp') return (await import('./mcp.js')).serveMcp()
+  return locked(async () => {
+    switch (command) {
+      case 'access': {
+        const { access, agentId, saveAccess } = await import('./access.js')
+        const previous = access()[agentId.parse(arg)]
+        if (!id) return previous
+        if (!['direct', 'gateway'].includes(id)) throw Error('Escolha direct ou gateway.')
+        const settings = { ...previous, gateway: id === 'gateway' }
+        if (!values['dry-run']) saveAccess({ key: arg, settings, previous })
+        return { settings, next: 'sharingmd apply ' + arg + ' --dry-run' }
+      }
+      case 'status': {
+        const items = catalog()
+        return {
+          library,
+          counts: Object.fromEntries(Object.entries(items).map(([k, v]) => [k, v.length])),
+          agents: Object.keys(agents).map((key) => status(key, items)),
+          sync: await syncInfo(),
+        }
+      }
+      case 'discover':
+        return discoverSkills()
+      case 'servers':
+        return discoverServers()
+      case 'import-mcp': {
+        const data = previewServer(arg, id)
+        return values['dry-run'] ? data : save({ kind: 'mcps', id, data }).id
+      }
+      case 'import':
+        return importSkill(arg, id).id
+      case 'add': {
+        const source = readFileSync(file, 'utf8')
+        const title = /^# ([^\r\n]+)\r?\n/.exec(source)
+        const data =
+          arg === 'memories'
+            ? { title: title?.[1] || id, body: source.slice(title?.[0].length || 0) }
+            : arg === 'mcps'
+              ? JSON.parse(source)
+              : source
+        return save({ kind: arg, id, data }).id
+      }
+      case 'search':
+        return search(arg)
+      case 'read':
+        return getItem('memories', arg) ?? 'Memória não encontrada.'
+      case 'apply':
+      case 'disconnect': {
+        const keys = arg === 'all' ? Object.keys(agents) : [arg]
+        if (keys.length > 1 && !values['dry-run']) {
+          for (const key of keys) apply(key, command === 'disconnect', true)
+        }
+        return Object.fromEntries(
+          keys.map((key) => [key, apply(key, command === 'disconnect', values['dry-run'])]),
+        )
+      }
+      case 'sync':
+        return sync(arg)
+      default:
+        throw Error('Comando desconhecido. Veja sharingmd --help.')
+    }
+  })
+}
+try {
+  const result = await execute()
+  if (result !== undefined) console.log(typeof result === 'string' ? result : JSON.stringify(result, null, 2))
+} catch (error) {
+  console.error(error.message)
+  process.exitCode = 1
+}

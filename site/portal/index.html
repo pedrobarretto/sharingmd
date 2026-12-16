@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Portal web · SharingMD</title>
+    <link rel="icon" href="/icon.svg" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta name="theme-color" content="#faf9f6" />
+    <script src="/theme.js"></script>
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="stylesheet" href="/site.css" id="landingStyle" />
+    <link rel="stylesheet" href="/cloud.css" />
+    <script defer src="/icons.js"></script>
+    <script type="module" src="/portal.js"></script>
+  </head>
+  <body data-portal>
+    <header id="landingHeader">
+      <div class="wrap bar">
+        <a class="brand" href="/"><img src="/icon.svg" width="36" height="36" alt="" />SharingMD</a>
+        <div class="appearance" role="group" aria-label="Tema">
+          <button data-appearance-choice="light" title="Claro" aria-label="Claro">
+            <i data-lucide="sun"></i>
+          </button>
+          <button data-appearance-choice="dark" title="Escuro" aria-label="Escuro">
+            <i data-lucide="moon"></i>
+          </button>
+          <button data-appearance-choice="system" title="Sistema" aria-label="Sistema">
+            <i data-lucide="monitor"></i>
+          </button>
+        </div>
+        <a class="button portal" href="/"><i data-lucide="arrow-left"></i> Voltar</a>
+      </div>
+    </header>
+    <main id="login" class="wrap gateway">
+      <section class="signin">
+        <img class="light" src="/app-light.png" width="88" height="88" alt="" />
+        <img class="dark" src="/app-dark.png" width="88" height="88" alt="" />
+        <h1>Sua <em>biblioteca.</em></h1>
+        <p id="status" role="status">Abrindo sua biblioteca…</p>
+        <div id="signin"></div>
+        <a class="subtle" download href="/downloads/SharingMD-MAC_VERSION.dmg">
+          <i data-lucide="download"></i> Baixar para Mac · vMAC_VERSION</a
+        >
+        <div><a class="subtle" href="/#downloads">Linux e CLI ↗</a></div>
+      </section>
+    </main>
+    <template id="dashboard">
+      <aside id="sidebar"></aside>
+      <button id="shade" data-action="menu" aria-label="Fechar menu"></button>
+      <div id="workspace">
+        <div class="topbar">
+          <header></header>
+          <button id="openCloud" aria-label="SharingMD Cloud" title="SharingMD Cloud">
+            <i data-lucide="cloud"></i><span>Cloud</span>
+          </button>
+          <div id="user"></div>
+        </div>
+        <main aria-live="polite"></main>
+      </div>
+      <dialog id="modal"></dialog>
+      <dialog id="cloud" aria-labelledby="cloudTitle">
+        <div class="cloud-head">
+          <h2 id="cloudTitle">SharingMD Cloud</h2>
+          <button id="closeCloud" aria-label="Fechar"><i data-lucide="x"></i></button>
+        </div>
+        <div class="cloud-body">
+          <section id="cloudList">
+            <p>Conecte um agente à biblioteca online, mesmo com o computador desligado. Crie uma chave por agente ou pessoa da equipe.</p>
+            <div class="cloud-row">
+              <h3>Acessos ativos</h3>
+              <button id="refreshCloud"><i data-lucide="refresh-cw"></i>Atualizar</button>
+            </div>
+            <div id="cloudGrants"></div>
+            <section id="cloudConnections" hidden>
+              <h3>Conectores HTTPS</h3>
+              <small>Autorize um servidor e selecione-o ao criar uma chave de edição. Alterar a configuração do servidor revoga esse acesso.</small>
+              <div id="cloudConnectors"></div>
+            </section>
+            <button id="newGrant" class="cloud-primary"><i data-lucide="plus"></i>Criar acesso</button>
+          </section>
+          <form id="cloudForm" autocomplete="off" hidden>
+            <label>Agente ou pessoa<input name="label" required maxlength="64" placeholder="Ex. Ana · Codex" /></label>
+            <label>Permissão<select name="role">
+              <option value="reader">Somente leitura</option>
+              <option value="editor">Leitura e edição</option>
+            </select></label>
+            <p id="cloudWarning" hidden>Quem tiver a chave poderá substituir o conteúdo dos itens selecionados, inclusive instruções de skills. Selecionar um MCP libera ações na conta conectada, inclusive alterações e exclusões. Escolha até seis servidores.</p>
+            <fieldset>
+              <legend>Itens compartilhados</legend>
+              <p>Inclui futuras edições destes itens. Novos itens ficam privados.</p>
+              <div id="cloudItems"></div>
+            </fieldset>
+            <div class="cloud-row">
+              <button type="button" id="cancelGrant">Voltar</button>
+              <button class="cloud-primary" id="issueGrant" disabled>Gerar chave</button>
+            </div>
+          </form>
+          <section id="cloudIssued" hidden>
+            <h3>Guarde a chave agora</h3>
+            <p>Ela só aparece nesta tela. Use um gerenciador de segredos. Se perder a chave, revogue o acesso e crie outro.</p>
+            <div class="cloud-row">
+              <input id="cloudKey" type="password" aria-label="Chave gerada" readonly autocomplete="off" />
+              <button class="cloud-primary" id="copyKey">Copiar chave</button>
+            </div>
+            <button id="finishGrant">Já guardei a chave</button>
+          </section>
+          <details id="cloudConfig">
+            <summary>Como conectar o agente</summary>
+            <p>Use MCP via Streamable HTTP com a URL abaixo. Guarde a chave na variável de ambiente <code>SHARINGMD_CLOUD_KEY</code> do agente.</p>
+            <code>https://sharingmd.com/api/mcp</code>
+            <h3>Codex</h3>
+            <p>Adicione ao arquivo <code>~/.codex/config.toml</code> e reinicie o agente.</p>
+            <pre>[mcp_servers.sharingmd_cloud]
+url = "https://sharingmd.com/api/mcp"
+bearer_token_env_var = "SHARINGMD_CLOUD_KEY"</pre>
+            <h3>Claude Code</h3>
+            <p>Em um projeto privado, inclua em <code>.mcp.json</code> e aprove a conexão.</p>
+            <pre>{
+  "mcpServers": {
+    "sharingmd_cloud": {
+      "type": "http",
+      "url": "https://sharingmd.com/api/mcp",
+      "headers": {
+        "Authorization": "Bearer ${SHARINGMD_CLOUD_KEY}"
+      }
+    }
+  }
+}</pre>
+            <p>Em outros clientes, use o cabeçalho <code>Authorization</code> com <code>Bearer</code>, um espaço e a chave. Nunca cole a chave em conversas ou na URL.</p>
+          </details>
+          <p role="status" id="cloudStatus"></p>
+        </div>
+      </dialog>
+    </template>
+    <div id="toast" role="status"></div>
+  </body>
+</html>

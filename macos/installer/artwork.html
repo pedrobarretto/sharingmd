@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<title>SharingMD · Fundo do instalador</title>
+<style>
+  @font-face {
+    font-family: Inter;
+    src: url(../../node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2);
+    font-weight: 100 900;
+  }
+  @font-face {
+    font-family: Newsreader;
+    src: url(../../node_modules/@fontsource-variable/newsreader/files/newsreader-latin-standard-italic.woff2);
+    font-style: italic;
+    font-weight: 200 800;
+  }
+  body {
+    width: 680px;
+    height: 396px;
+    margin: 0;
+    position: relative;
+    overflow: hidden;
+    background: #faf9f6;
+    color: #23231f;
+    text-align: center;
+    font: 16px/1.5 Inter, sans-serif;
+    letter-spacing: -.03em;
+  }
+  h1 {
+    margin: 0;
+    padding-top: 40px;
+    font-size: 41px;
+    line-height: 1.15;
+    font-weight: 625;
+    letter-spacing: -.066em;
+  }
+  em {
+    font: italic 455 1.12em/1 Newsreader, serif;
+    letter-spacing: -.045em;
+    margin-left: .065em;
+    color: #e65327;
+  }
+  p {
+    margin: 10px 0 0;
+    color: #55544d;
+  }
+  strong { font-weight: 595; color: #23231f }
+  .grid, .current, .transfer {
+    position: absolute;
+    inset: 0;
+  }
+  .grid {
+    background: radial-gradient(circle, #cdcbc1 .8px, transparent 1px) center 2px/16px 16px;
+    mask-image: linear-gradient(transparent 28%, black 47%, black 60%, transparent 75%);
+    opacity: .7;
+  }
+  .current {
+    top: 119px;
+    height: 196px;
+    background: #e65327;
+    mask: url(../../site/mesh.svg) center/100% 100% no-repeat;
+    opacity: .70;
+  }
+  .current::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent 9%, #faf9f6 24% 76%, transparent 91%); }
+  footer {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    position: absolute;
+    bottom: 34px;
+    width: 100%;
+    font-size: 13px;
+    color: #696860;
+    letter-spacing: -.018em;
+  }
+</style>
+</head>
+<body>
+  <div class="grid"></div>
+  <div class="current"></div>
+  <h1>SharingMD <em>para Mac</em></h1>
+  <p>Para instalar, arraste o app até a pasta <strong>Aplicativos</strong>.</p>
+  <!-- Only the guide is printed. Finder places both draggable items and their labels. -->
+  <svg class="transfer" width="680" height="396" viewBox="0 0 680 396" fill="none">
+    <defs>
+      <linearGradient id="spine" x2="0.4" y2="1">
+        <stop stop-color="#f86429"/><stop offset="1" stop-color="#b92d09"/>
+      </linearGradient>
+      <linearGradient id="fold" x2="0.3" y2="1">
+        <stop stop-color="#ff9953"/><stop offset=".5" stop-color="#ff6d2c"/><stop offset="1" stop-color="#e33e0a"/>
+      </linearGradient>
+    </defs>
+    <path d="M253.5 216H427" stroke="#e65327" stroke-width="2" stroke-linecap="round" stroke-dasharray="3 7"/>
+    <g transform="translate(339 216)">
+      <circle r="30" fill="#faf9f6"/>
+      <path d="M-9 11L7 -3Q9 -5 12 -3L15 0Q16 2 14 4L-4 19Q-8 22 -9 18Z" fill="url(#spine)"/>
+      <path d="M-9 -18Q-9 -22 -5 -19L14 -4Q17 -2 14 4L10 7L-7 -7Q-9 -9 -9 -12Z" fill="url(#fold)"/>
+    </g>
+  </svg>
+  <footer>
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 13 12 4 20 13Z"/><rect x="4" y="17" width="16" height="3" rx="1"/></svg>
+    Após a cópia, ejete o disco e abra o SharingMD.
+  </footer>
+</body>
+</html>

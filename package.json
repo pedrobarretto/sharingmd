@@ -1,0 +1,48 @@
+{
+  "name": "sharingmd",
+  "version": "0.4.0",
+  "private": true,
+  "description": "Uma biblioteca pessoal para Claude Code e Codex",
+  "type": "module",
+  "bin": {
+    "sharingmd": "./src/cli.js"
+  },
+  "engines": {
+    "node": ">=22.16"
+  },
+  "scripts": {
+    "start": "node src/cli.js web",
+    "test": "node --test test/*.test.js",
+    "sharingmd": "node src/cli.js",
+    "build": "node scripts/build-site.js",
+    "deploy": "npm run build && node scripts/publish.js",
+    "dev": "npm run build && wrangler dev",
+    "check:release": "npm run build && node scripts/check-release.js",
+    "deploy:check": "npm run check:release && wrangler deploy --dry-run",
+    "export:source": "bash scripts/export-source.sh"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "^5.3.2",
+    "@fontsource-variable/jetbrains-mono": "^5.3.1",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "lucide": "^1.92.0",
+    "smol-toml": "^1.9.1",
+    "yaml": "^2.9.1",
+    "zod": "^4.6.7"
+  },
+  "files": [
+    "assets",
+    "src",
+    "public"
+  ],
+  "devDependencies": {
+    "@clerk/localizations": "^4.29.5",
+    "@fontsource-variable/newsreader": "^5.3.1",
+    "esbuild": "^0.28.2",
+    "jose": "^6.3.1",
+    "miniflare": "^5.20261208.1",
+    "sharp": "^0.35.5",
+    "wrangler": "^4.173.1"
+  },
+  "license": "MIT"
+}

@@ -1,0 +1,362 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>SharingMD — Uma memória para Claude Code e Codex</title>
+    <meta
+      name="description"
+      content="Compartilhe memórias em Markdown, skills e servidores MCP entre Claude Code e Codex. Baixe o app nativo para Mac, use o portal web ou instale a CLI."
+    />
+    <link rel="canonical" href="https://sharingmd.com/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="pt_BR" />
+    <meta property="og:site_name" content="SharingMD" />
+    <meta property="og:url" content="https://sharingmd.com/" />
+    <meta property="og:title" content="SharingMD — Uma memória para Claude Code e Codex" />
+    <meta
+      property="og:description"
+      content="Compartilhe memórias em Markdown, skills e servidores MCP entre Claude Code e Codex sem repetir o contexto."
+    />
+    <meta property="og:image" content="https://sharingmd.com/sharingmd.png" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="SharingMD — Seus agentes, uma só memória. Claude Code e Codex conectados pelo SharingMD." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="SharingMD — Uma memória para Claude Code e Codex" />
+    <meta
+      name="twitter:description"
+      content="Compartilhe memórias em Markdown, skills e servidores MCP entre Claude Code e Codex sem repetir o contexto."
+    />
+    <meta name="twitter:image" content="https://sharingmd.com/sharingmd.png" />
+    <meta name="twitter:image:alt" content="SharingMD — Seus agentes, uma só memória. Claude Code e Codex conectados pelo SharingMD." />
+    <meta name="theme-color" content="#faf9f6" />
+    <script src="/theme.js"></script>
+    <link rel="icon" href="/icon.svg" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="preload" href="/inter.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/newsreader.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="/site.css" />
+    <script type="module" src="/site.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="wrap bar">
+        <a class="brand" href="#inicio"><img src="/icon.svg" width="36" height="36" alt="" />SharingMD</a>
+        <nav id="nav">
+          <a href="#recursos">Recursos</a><a href="#setup">Configuração</a><a href="#downloads">Downloads</a
+          ><a href="#faq">Dúvidas</a>
+        </nav>
+        <div class="appearance" role="group" aria-label="Tema">
+          <button data-appearance-choice="light" title="Claro" aria-label="Claro">
+            <i data-lucide="sun"></i>
+          </button>
+          <button data-appearance-choice="dark" title="Escuro" aria-label="Escuro">
+            <i data-lucide="moon"></i>
+          </button>
+          <button data-appearance-choice="system" title="Sistema" aria-label="Sistema">
+            <i data-lucide="monitor"></i>
+          </button>
+        </div>
+        <a href="/portal/" class="button portal">Portal web <i data-lucide="arrow-up-right"></i></a>
+        <button id="menu" aria-label="Menu" aria-expanded="false" aria-controls="nav">
+          <i data-lucide="menu"></i>
+        </button>
+      </div>
+    </header>
+    <main id="inicio">
+      <section class="hero" aria-labelledby="headline">
+        <div class="pitch wrap">
+          <a class="release" href="#downloads">
+            <span></span> vMAC_VERSION para Mac <i data-lucide="chevron-right"></i>
+          </a>
+          <h1 id="headline">
+            Seus
+            <span class="agents" aria-hidden="true">
+              <img src="/claude.svg" width="72" height="72" alt="" />
+              <img src="/codex.svg" width="72" height="72" alt="" />
+            </span>
+            agentes,<br /><em>uma só memória.</em>
+          </h1>
+          <p>
+            Compartilhe memórias, skills e servidores MCP entre<br class="wide" />
+            Claude Code e Codex sem repetir o contexto.
+          </p>
+          <div class="actions">
+            <a class="button primary" download href="/downloads/SharingMD-MAC_VERSION.dmg">
+              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path
+                  d="M17.1 1c.12 1.28-.45 2.64-1.24 3.56-.82.96-2.14 1.68-3.45 1.58-.15-1.25.47-2.64 1.26-3.5C14.55 1.68 16 .97 17.1 1ZM20.85 8.44a4.98 4.98 0 0 0-2.43 4.21c.04 3.22 2.83 4.32 2.86 4.34-.03.08-.45 1.55-1.47 3.04-1 1.44-2.02 2.87-3.64 2.9-1.59.04-2.1-.94-3.92-.94-1.82 0-2.4.91-3.91.98-1.56.06-2.76-1.56-3.77-3-2.05-2.96-3.6-8.36-1.49-11.98a5.78 5.78 0 0 1 4.93-2.98c1.54-.03 2.99 1.04 3.91 1.04.93 0 2.67-1.29 4.51-1.1 1.02.04 3.06.41 4.42 2.49Z"
+                /></svg
+              >Baixar para Mac</a
+            >
+            <a class="button" href="/portal/">Abrir biblioteca <i data-lucide="arrow-up-right"></i></a>
+          </div>
+          <div class="compat">
+            macOS 14+ <b></b> <a href="#downloads">Linux</a> <b></b> <a href="#cli">Via terminal</a>
+          </div>
+        </div>
+
+        <div class="demo" role="group" aria-label="Exemplo de compartilhamento entre agentes">
+          <div class="scene">
+            <div class="waves" aria-hidden="true">
+              <div class="stream"></div>
+              <div class="stream"></div>
+            </div>
+            <div class="flow">
+              <article class="agent from">
+                <h2><img src="/claude.svg" alt="" width="24" height="24" />Claude Code</h2>
+                <p>Use sempre <code>pnpm</code> neste projeto.</p>
+                <small><i data-lucide="circle-check"></i><span>Memória salva</span></small>
+              </article>
+              <div class="bridge" aria-hidden="true"><span></span></div>
+              <div class="hub">
+                <img src="/app-light.png" class="light" width="136" height="136" alt="SharingMD" />
+                <img src="/app-dark.png" class="dark" width="136" height="136" alt="SharingMD" />
+                <div class="filename"><i data-lucide="file-text"></i><code>projeto.md</code></div>
+              </div>
+              <div class="bridge" aria-hidden="true"><span></span></div>
+              <article class="agent to">
+                <h2><img src="/codex.svg" alt="" width="24" height="24" />Codex</h2>
+                <p>Vou rodar <code>pnpm install</code>.</p>
+                <small><i data-lucide="circle-check"></i><span>Memória lida</span></small>
+              </article>
+            </div>
+          </div>
+          <div class="examples">
+            <div class="switch" role="group" aria-label="Tipo de exemplo">
+              <button data-example="memory" aria-pressed="true">
+                <i data-lucide="notebook-text"></i>Memórias
+              </button>
+              <button data-example="skill" aria-pressed="false"><i data-lucide="layers-3"></i>Skills</button>
+              <button data-example="server" aria-pressed="false"><i data-lucide="unplug"></i>MCPs</button>
+            </div>
+            <button id="playback" aria-label="Pausar animação" title="Pausar animação">
+              <i data-lucide="pause"></i><i data-lucide="play"></i>
+            </button>
+          </div>
+          <div class="sr-only" aria-live="polite" id="exampleSummary"></div>
+        </div>
+      </section>
+      <section id="recursos" class="wrap block">
+        <div class="kicker">Recursos</div>
+        <h2>Continue de onde parou.</h2>
+        <div class="grid">
+          <article class="box">
+            <div data-artwork="memories"></div>
+            <h3>Memórias em Markdown</h3>
+            <p>
+              Salve uma decisão no Claude Code e peça ao Codex para consultá-la. Os dois leem e escrevem nas
+              mesmas notas.
+            </p>
+          </article>
+          <article class="box">
+            <div data-artwork="skills"></div>
+            <h3>Skills compartilhadas</h3>
+            <p>
+              Importe a pasta de uma skill com as instruções, os scripts e os arquivos de apoio. Revise as
+              mudanças antes de aplicar.
+            </p>
+          </article>
+          <article class="box">
+            <div data-artwork="mcps"></div>
+            <h3>Servidores MCP</h3>
+            <p>
+              Cadastre uma vez e gere as configurações de cada agente. Defina os valores das variáveis de
+              ambiente em cada máquina.
+            </p>
+          </article>
+        </div>
+      </section>
+      <section id="setup" class="wrap setup box">
+        <div class="top">
+          <div class="setup-title">
+            <div class="tile"><i data-lucide="sparkles"></i></div>
+            <div>
+              <h2>Configure com seu agente</h2>
+              <p>Para usar arquivos locais, cole o prompt no Claude Code ou no Codex.</p>
+            </div>
+          </div>
+          <div class="switch" aria-label="Ambiente de instalação" role="group">
+            <button data-target="local" aria-pressed="true"><i data-lucide="laptop"></i> Local</button>
+            <button data-target="server" aria-pressed="false"><i data-lucide="server"></i> Servidor</button>
+            <button data-target="both" aria-pressed="false">
+              <i data-lucide="arrow-right-left"></i> Ambos
+            </button>
+          </div>
+        </div>
+        <div class="prompt">
+          <div class="sample">
+            <span aria-hidden="true">❯</span>
+            <p id="snippet" aria-live="polite"></p>
+          </div>
+          <button class="button copy" data-copy="full"><i data-lucide="copy"></i> Copiar prompt</button>
+        </div>
+        <details class="review">
+          <summary>Ver prompt completo <i data-lucide="chevron-down"></i></summary>
+          <pre id="full"></pre>
+        </details>
+      </section>
+      <section id="downloads" class="wrap block">
+        <div class="kicker">Downloads</div>
+        <h2>Escolha como usar.</h2>
+        <p>
+          No Mac, configure os agentes pelo app nativo, sem terminal. O app para Linux e a CLI usam Node.js
+          22.16 ou superior. Para sincronizar entre máquinas, use Git 2.30 ou superior.
+        </p>
+        <div class="grid downloads">
+          <article class="box">
+            <i data-lucide="laptop"></i>
+            <h3>App para Mac · vMAC_VERSION</h3>
+            <p>
+              Para macOS 14 ou superior, em Apple Silicon e Intel. Abra o DMG e arraste o SharingMD para
+              <strong>Aplicativos</strong>. Assinado com Developer ID e notarizado pela Apple.
+            </p>
+            <a download href="/downloads/SharingMD-MAC_VERSION.dmg" class="button primary"
+              ><i data-lucide="download"></i> Baixar DMG</a
+            >
+          </article>
+          <article class="box">
+            <i data-lucide="monitor"></i>
+            <h3>App para Linux · vVERSION</h3>
+            <p>
+              Extraia o arquivo e execute <code>./SharingMD</code> na pasta criada. Em um servidor sem
+              desktop, use a CLI.
+            </p>
+            <a download href="/downloads/SharingMD-Linux-VERSION.tar.gz" class="button"
+              ><i data-lucide="download"></i> Baixar TAR.GZ</a
+            >
+          </article>
+          <article class="box">
+            <i data-lucide="terminal"></i>
+            <h3>CLI universal · vVERSION</h3>
+            <p>
+              Instale o pacote com npm no macOS ou Linux. O instalador já inclui as dependências do SharingMD.
+            </p>
+            <a download href="/downloads/sharingmd-VERSION.tgz" class="button"
+              ><i data-lucide="download"></i> Baixar CLI</a
+            >
+          </article>
+        </div>
+        <a class="subtle" href="/downloads/SHA256SUMS" download
+          ><i data-lucide="shield-check"></i> Verificar downloads com SHA-256</a
+        >
+      </section>
+      <section id="cli" class="wrap block">
+        <div class="kicker">Instalação manual</div>
+        <h2>Pelo terminal.</h2>
+        <div class="steps">
+          <article>
+            <h3>1. Instale a CLI no seu usuário</h3>
+            <p>
+              Para usar a CLI, instale o
+              <a href="https://nodejs.org/pt-br/download">Node.js 22.16+ com npm</a>. Cole o comando no
+              Terminal. Ele instala a CLI e confere a instalação antes de abrir o painel.
+            </p>
+            <div class="codebox">
+              <pre id="install"></pre>
+              <button data-copy="install" aria-label="Copiar instalação"><i data-lucide="copy"></i></button>
+            </div>
+          </article>
+          <article>
+            <h3>2. Abra o painel local e conecte os agentes</h3>
+            <p>
+              Na mesma janela do Terminal, execute o comando abaixo. Ele abre o navegador automaticamente. Em
+              Agentes, revise os arquivos, conecte cada agente e reinicie as sessões. Para abrir novamente em
+              outro terminal, execute <code>~/.local/bin/sharingmd app</code>.
+            </p>
+            <div class="codebox">
+              <pre id="start">sharingmd app</pre>
+              <button data-copy="start" aria-label="Copiar comando"><i data-lucide="copy"></i></button>
+            </div>
+          </article>
+          <article>
+            <h3>3. Sincronize com seu servidor, se quiser</h3>
+            <p>
+              Use uma pasta nova e privada no servidor. No Mac, troque <code>usuario@servidor</code> pelo seu
+              endereço SSH. Depois, use <code>sharingmd sync</code> na origem e no destino para trocar
+              atualizações.
+            </p>
+            <div class="codebox">
+              <pre id="server">
+# No servidor
+umask 077
+git init --bare -b main "$HOME/sharingmd.git"
+sharingmd sync "$HOME/sharingmd.git"</pre>
+              <button data-copy="server" aria-label="Copiar setup do servidor">
+                <i data-lucide="copy"></i>
+              </button>
+            </div>
+            <div class="codebox">
+              <pre id="mac">
+# No Mac
+sharingmd sync usuario@servidor:sharingmd.git
+sharingmd apply all --dry-run</pre>
+              <button data-copy="mac" aria-label="Copiar setup do Mac"><i data-lucide="copy"></i></button>
+            </div>
+          </article>
+        </div>
+      </section>
+      <section id="faq" class="wrap block faq">
+        <div class="kicker">FAQ</div>
+        <h2>Perguntas frequentes.</h2>
+        <details>
+          <summary>Onde ficam os meus dados?</summary>
+          <p>
+            Os itens salvos no portal ficam na Cloudflare, separados por conta do Clerk. A CLI e os apps para
+            Mac e Linux guardam arquivos em <code>~/.sharingmd/library</code>. Entrar no site não envia
+            arquivos do computador. Você escolhe o que transferir entre as bibliotecas. Nunca inclua segredos
+            em notas ou comandos.
+          </p>
+        </details>
+        <details>
+          <summary>Como abro o painel local de um servidor?</summary>
+          <p>
+            Depois de instalar a CLI no servidor, rode <code>~/.local/bin/sharingmd web</code> nele. No Mac,
+            substitua o destino SSH e execute <code>ssh -N -L 4317:127.0.0.1:4317 usuario@servidor</code>. Com
+            os dois processos abertos, use o link privado do terminal do servidor. Mantenha esse link em
+            segredo.
+          </p>
+        </details>
+        <details>
+          <summary>O SharingMD importa todo o histórico dos agentes?</summary>
+          <p>
+            Você escolhe as notas, skills e MCPs para compartilhar. Conversas antigas e memórias privadas não
+            entram automaticamente na biblioteca.
+          </p>
+        </details>
+        <details>
+          <summary>Como funcionam as credenciais?</summary>
+          <p>
+            O SharingMD usa os nomes das variáveis de ambiente na configuração dos MCPs. Defina os valores
+            separadamente em cada dispositivo. Revise comandos, argumentos e arquivos antes de sincronizar. O
+            histórico do Git preserva versões antigas.
+          </p>
+        </details>
+        <details>
+          <summary>A sincronização é automática?</summary>
+          <p>
+            O portal mostra os itens da sua conta em qualquer navegador. Em Cloud, escolha quais itens os agentes podem acessar por MCP.
+            Entre computadores, sincronize esses arquivos manualmente com Git. Se houver conflito, o SharingMD
+            preserva as versões para você resolver. Para ativar novos scripts e MCPs, revise e aplique as
+            mudanças em Agentes.
+          </p>
+        </details>
+        <details>
+          <summary>Preciso deixar o app aberto?</summary>
+          <p>
+            O portal funciona sem um processo local. Após a configuração no app ou na CLI, os agentes iniciam
+            o MCP de memórias por conta própria. Mantenha o app ou a CLI no caminho de instalação. Se mudar de
+            pasta, reaplique a configuração.
+          </p>
+        </details>
+      </section>
+    </main>
+    <footer class="wrap">
+      <a class="brand" href="#inicio"><img src="/icon.svg" width="28" alt="" />SharingMD</a
+      ><a href="/THIRD-PARTY.txt">Licenças</a><a href="#inicio">Voltar ao topo ↑</a>
+    </footer>
+    <div id="toast" role="status"></div>
+  </body>
+</html>

@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" fill="none">
+  <defs>
+    <linearGradient id="spine" x1="0" x2="1" y1=".46" y2=".54">
+      <stop stop-color="#9b290e"/><stop offset=".35" stop-color="#ee541d"/><stop offset=".64" stop-color="#ea4912"/><stop offset="1" stop-color="#972608"/>
+    </linearGradient>
+    <linearGradient id="paper" x2=".35" y2="1">
+      <stop stop-color="#ff9953"/><stop offset=".5" stop-color="#ff6d2c"/><stop offset="1" stop-color="#e33e0a"/>
+    </linearGradient>
+  </defs>
+  <path d="M9 35Q9 30 18 32L82 47Q91 49 91 56V66Q91 71 82 69L18 54Q9 52 9 45Z" fill="url(#spine)"/>
+  <path d="M9 45V36Q9 28 18 25L81 3Q91 0 91 10V24L18 49Q12 51 9 45Z" fill="url(#paper)"/>
+  <path d="M91 56V65Q91 73 82 76L19 98Q9 101 9 91V77L82 52Q88 50 91 56Z" fill="url(#paper)"/>
+</svg>

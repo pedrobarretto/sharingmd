@@ -1,0 +1,95 @@
+import SharingCore
+import SwiftUI
+
+struct ActivityView: View {
+    let library: Library
+    let agent: Agent
+    @State private var calls: [GatewayCall] = []
+    @State private var revision = 0
+    @State private var busy = true
+    @State private var problem: String?
+
+    private var average: Double {
+        calls.reduce(0.0) { $0 + $1.durationMs } / Double(max(1, calls.count))
+    }
+
+    var body: some View {
+        VStack(spacing: 12) {
+            HStack {
+                Text("Até 100 chamadas recentes · 7 dias (UTC)")
+                    .foregroundStyle(Color.muted).font(.callout)
+                Spacer()
+                if busy { ProgressView().controlSize(.small) }
+                Button("Atualizar", systemImage: "arrow.clockwise") { revision += 1 }
+                    .buttonStyle(.borderless).disabled(busy)
+            }
+            if let problem {
+                Notice(text: problem)
+                Spacer()
+            } else if !calls.isEmpty {
+                HStack(spacing: 0) {
+                    metric("Chamadas", "\(calls.count)")
+                    Divider()
+                    metric("Tempo médio", average.formatted(.number.precision(.fractionLength(0))) + " ms")
+                    Divider()
+                    metric("Em cache", "\(calls.filter(\.cached).count)")
+                    Divider()
+                    metric("Falhas", "\(calls.filter { !$0.ok }.count)")
+                }.frame(height: 74).raisedSurface()
+                ScrollView {
+                    LazyVStack(spacing: 0) {
+                        ForEach(Array(calls.enumerated()), id: \.offset) { i, call in
+                            if i > 0 { Divider() }
+                            row(call)
+                        }
+                    }.padding(.horizontal, 14)
+                }.raisedSurface()
+            } else if busy {
+                Spacer()
+            } else {
+                ContentUnavailableView {
+                    Label("Nenhuma chamada recente", systemImage: "waveform.path.ecg")
+                } description: {
+                    Text("Ative o gateway, aplique as alterações e reinicie \(agent.title). As chamadas diretas não aparecem aqui.")
+                }
+            }
+        }
+        .task(id: revision) {
+            busy = true
+            problem = nil
+            let store = library, selected = agent
+            do { calls = try await Task.detached { try store.recentCalls(selected) }.value }
+            catch { problem = error.localizedDescription }
+            busy = false
+        }
+    }
+
+    private func metric(_ title: String, _ value: String) -> some View {
+        VStack(spacing: 4) {
+            Text(value).font(.title2.weight(.semibold)).monospacedDigit()
+            Text(title).font(.callout).foregroundStyle(Color.muted)
+        }.frame(maxWidth: .infinity)
+    }
+
+    private func row(_ call: GatewayCall) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: call.ok ? "checkmark.circle.fill" : "xmark.circle.fill")
+                .foregroundStyle(call.ok ? Color.connected : Color.red)
+                .accessibilityLabel(call.ok ? "Sucesso" : "Falha")
+            VStack(alignment: .leading, spacing: 3) {
+                Text(verbatim: call.tool).font(.body.monospaced()).lineLimit(1).help(call.tool)
+                Text(verbatim: call.server).font(.callout).foregroundStyle(Color.muted).lineLimit(1)
+            }
+            Spacer()
+            if call.cached {
+                Text("Cache").font(.caption.bold()).foregroundStyle(Color.connected)
+                    .padding(.horizontal, 7).padding(.vertical, 3)
+                    .background(Color.connected.opacity(0.1), in: Capsule())
+            }
+            Text(call.durationMs.formatted(.number.precision(.fractionLength(0))) + " ms")
+                .frame(minWidth: 68, alignment: .trailing)
+            Text(call.date, format: .dateTime.day().month(.abbreviated).hour().minute())
+                .foregroundStyle(Color.muted).font(.callout)
+        }.monospacedDigit().padding(.vertical, 10)
+    }
+}

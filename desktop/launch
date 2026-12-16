@@ -1,0 +1,17 @@
+#!/bin/sh
+set -eu
+export PATH="/opt/homebrew/bin:/usr/local/bin:$HOME/.local/bin:$HOME/.volta/bin:$PATH"
+base=$(cd "$(dirname "$0")" && pwd)
+if [ "$(uname -s)" = Darwin ]; then
+  base="$base/../Resources"
+fi
+if ! node -e 'const [m,n] = process.versions.node.split(".").map(Number);process.exit(m>22 || (m===22 && n>=16) ? 0 : 1)' 2>/dev/null; then
+  message="Instale o Node.js 22.16 ou superior e abra o SharingMD novamente."
+  if [ "$(uname -s)" = Darwin ]; then
+    osascript -e "display alert \"SharingMD\" message \"$message\""
+  else
+    printf '%s\n' "$message" >&2
+  fi
+  exit 1
+fi
+exec node "$base/src/cli.js" app

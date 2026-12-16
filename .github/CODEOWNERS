@@ -1,0 +1,11 @@
+# Require review of changes to credentials, distribution and access boundaries.
+/.github/ @pedrobarretto
+/scripts/ @pedrobarretto
+/macos/*.sh @pedrobarretto
+/macos/installer/ @pedrobarretto
+/worker/ @pedrobarretto
+/src/access.js @pedrobarretto
+/src/gateway.js @pedrobarretto
+/src/oauth.js @pedrobarretto
+/wrangler.jsonc @pedrobarretto
+/releases/ @pedrobarretto
