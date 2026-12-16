@@ -210,7 +210,7 @@ extension Library {
                     command = gatewayCLI
                     commandDigest = try gatewayDigest(command)
                 } else if !fm.isExecutableFile(atPath: command) { throw Failure("Executável MCP ausente no app.") }
-                let args = (access.gateway ? ["gateway", agent.id] : []) + ["--home", home.path]
+                let args = (access.gateway ? ["gateway", agent.id] : ["--agent", agent.id]) + ["--home", home.path]
                 var local: Object = ["command": command, "args": args]
                 if agent == .claude { local["type"] = "stdio" }
                 for item in items where item.kind == .mcps {

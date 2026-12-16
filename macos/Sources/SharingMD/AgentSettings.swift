@@ -128,7 +128,7 @@ private struct ToolRules: View {
                         name = ""
                     }.disabled(!AgentAccess.validTool(name) || rules.contains(name))
                 }
-                Text(server == "sharingmd" ? "search_memories, read_memory, save_memory" : "Use o nome original exibido em Atividade.")
+                Text(server == "sharingmd" ? "search_memories, search_skills, read_memory, save_memory" : "Use o nome original exibido em Atividade.")
                     .font(.caption).foregroundStyle(Color.muted)
             }.padding(.top, 6)
         } label: {

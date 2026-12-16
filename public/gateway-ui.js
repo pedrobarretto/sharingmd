@@ -3,7 +3,7 @@ const filters = { days: 7, agent: 'all', server: '' }
 let paused = false
 const number = (value) => value.toLocaleString('pt-BR')
 const ms = (value) => number(value) + ' ms'
-const builtins = ['search_memories', 'read_memory', 'save_memory']
+const builtins = ['search_memories', 'search_skills', 'read_memory', 'save_memory']
 const quantity = (n, singular, plural = singular + 's') => number(n) + ' ' + (n === 1 ? singular : plural)
 const names = (text) =>
   text

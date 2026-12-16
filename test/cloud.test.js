@@ -201,3 +201,36 @@ test('Gateway logs only the fixed route and status on authentication and routing
     ],
   )
 })
+
+test('search excerpts and edges follow grants, edits and revocation even after a broader search', async (t) => {
+  const { owner, grants, create, rpc, mcp } = await fixture(t)
+  const refs = (await grants()).items.map(({ title, ...ref }) => ref)
+  const broad = await create({ items: refs, role: 'editor' })
+  const narrow = await create({ name: 'Restricted' })
+  const run = async (grant, name, args) => content((await rpc(grant.key, call(name, args))).result)
+  const [hidden, note, testing] = refs
+  await run(broad, 'save_memory', {
+    id: hidden.id,
+    version: hidden.version,
+    title: 'Private',
+    body: '[[note]]',
+  })
+  const query = { query: 'context' }
+  const [visible] = (await run(broad, 'search_memories', query)).items
+  assert.deepEqual(visible.backlinks, ['hidden'])
+  const [restricted] = (await run(narrow, 'search_memories', query)).items
+  assert.equal(restricted.excerpt, 'context')
+  assert.ok(!restricted.version && !restricted.backlinks)
+  await run(broad, 'save_memory', { id: note.id, version: note.version, title: 'New', body: '[[hidden]]' })
+  assert.equal((await run(narrow, 'search_memories', query)).total, 0)
+  assert.deepEqual((await run(broad, 'search_memories', { query: 'new' })).items[0].links, ['hidden'])
+  assert.ok(!(await run(narrow, 'search_memories')).items[0].links)
+  const source = skill.data + ' '.repeat(300) + 'Intro. '.repeat(1000) + '\n## Reversão\nRestaurar réplica.'
+  await run(broad, 'save_skill', { id: testing.id, version: testing.version, source })
+  const [hit] = (await run(narrow, 'search_skills', { query: 'reversao replica' })).items
+  assert.equal(hit.excerpt, '## Reversão Restaurar réplica.')
+  assert.ok(!hit.source && !hit.version)
+  assert.equal((await run(narrow, 'read_skill', { id: testing.id })).source, source)
+  await owner({ action: 'revoke', id: narrow.id })
+  assert.equal((await mcp(narrow.key, call('search_skills', {}))).status, 401)
+})

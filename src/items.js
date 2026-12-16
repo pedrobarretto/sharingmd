@@ -47,8 +47,10 @@ export function validateId(kind, id) {
   throw Error('Categoria inválida ou nome reservado. Para skills use letras minúsculas, números e hífens.')
 }
 
+export const skillHeader = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/
+
 export function skillInfo(source, id) {
-  const header = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(source)
+  const header = skillHeader.exec(source)
   if (!header) throw Error('SKILL.md precisa de um cabeçalho YAML entre linhas com ---.')
   const meta = yaml(header[1], { maxAliasCount: 0 })
   if (meta?.name !== id || typeof meta.description !== 'string' || !meta.description.trim())

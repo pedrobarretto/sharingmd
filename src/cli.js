@@ -48,7 +48,7 @@ async function execute() {
   sharingmd apply claude|codex|all    Instalar ou atualizar integrações
   sharingmd disconnect claude|codex|all
   sharingmd sync [REMOTO]             Sincronizar com Git
-  sharingmd mcp                       Servir memórias por stdio
+  sharingmd mcp [claude|codex]        Servir memórias e skills aplicadas ao agente por stdio
 
 Use --dry-run em apply e disconnect. Use --home PASTA para isolar os dados.
 Biblioteca: ${library}`
@@ -83,7 +83,7 @@ Biblioteca: ${library}`
     const { usage } = await import('./usage.js')
     return usage({ days: Number(arg ?? 7), agent: id, server: file })
   }
-  if (command === 'mcp') return (await import('./mcp.js')).serveMcp()
+  if (command === 'mcp') return (await import('./mcp.js')).serveMcp(arg)
   return locked(async () => {
     switch (command) {
       case 'access': {

@@ -151,10 +151,15 @@ try {
   const gateway = new Client({ name: 'gateway-release', version })
   await gateway.connect(new StdioClientTransport({ command: cli, args: ['gateway', 'codex'], env }))
   try {
-    assert.equal((await gateway.listTools()).tools.length, 3)
+    assert.deepEqual(
+      (await gateway.listTools()).tools.map((tool) => tool.name).sort(),
+      ['read_memory', 'save_memory', 'search_memories', 'search_skills'],
+    )
+    const skills = await gateway.callTool({ name: 'search_skills', arguments: {} })
+    assert.deepEqual(JSON.parse(skills.content[0].text), { total: 0, items: [] })
     const result = await gateway.callTool({ name: 'search_memories', arguments: {} })
     assert.equal(JSON.parse(result.content[0].text).total, 0)
-    assert.equal(JSON.parse(run(cli, ['activity'])).totals.calls, 1)
+    assert.equal(JSON.parse(run(cli, ['activity'])).totals.calls, 2)
   } finally {
     await gateway.close()
   }
