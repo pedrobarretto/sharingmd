@@ -1,4 +1,5 @@
 import fs from 'node:fs'
+import { setTimeout as delay } from 'node:timers/promises'
 import { ContextIndex } from './context.js'
 import { join, resolve, dirname } from 'node:path'
 import { homedir } from 'node:os'
@@ -40,14 +41,18 @@ export function initialize() {
 }
 
 // CLI, web and each stdio session run as separate processes.
-export async function locked(action) {
+export async function locked(action, { retries = 0 } = {}) {
   directory(home)
   const lock = join(home, '.lock')
-  try {
-    fs.writeFileSync(lock, String(process.pid), { flag: 'wx', mode: 0o600 })
-  } catch (e) {
-    if (e.code !== 'EEXIST') throw e
-    throw Error('Biblioteca ocupada. Tente novamente. Se o processo terminou, verifique ' + lock)
+  for (let attempt = 0; ; attempt++) {
+    try {
+      fs.writeFileSync(lock, String(process.pid), { flag: 'wx', mode: 0o600 })
+      break
+    } catch (e) {
+      if (e.code !== 'EEXIST') throw e
+      if (attempt >= retries) throw Error('Biblioteca ocupada. Tente novamente. Se o processo terminou, verifique ' + lock)
+      await delay(100)
+    }
   }
   try {
     initialize()

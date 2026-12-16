@@ -9,6 +9,7 @@ struct AgentView: View {
     @State private var items: [Item] = []
     @State private var gatewayCLI = ""
     @State private var activity = false
+    @State private var preparing = false
     @State private var message: String?
     @State private var problem: String?
     @Binding var busy: Bool
@@ -68,7 +69,9 @@ struct AgentView: View {
             } else {
                 agents
             }
-            if busy { ProgressView().controlSize(.small).accessibilityLabel("Atualizando integração") }
+            if busy {
+                ProgressView(preparing ? "Preparando a CLI e o Node.js…" : "Atualizando integração…").controlSize(.small)
+            }
             if let message { Notice(text: message, success: true) }
             if let problem { Notice(text: problem) }
         }
@@ -228,6 +231,12 @@ struct AgentView: View {
             do {
                 if !disconnect && (Bundle.main.bundlePath.hasPrefix("/Volumes/") || Bundle.main.bundlePath.contains("/AppTranslocation/")) {
                     throw Failure("Mova o SharingMD para Aplicativos e abra-o de lá antes de conectar os agentes.")
+                }
+                if !disconnect, draft?.settings.gateway == true,
+                   let managed = ManagedGateway.bundled, managed.path == cli {
+                    preparing = true
+                    defer { preparing = false }
+                    try await Task.detached { try managed.prepare() }.value
                 }
                 review = try await Task.detached {
                     try store.plan(agent, helper: executable, disconnect: disconnect, draft: draft, gatewayCLI: cli)

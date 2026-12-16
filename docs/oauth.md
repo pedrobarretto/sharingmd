@@ -4,6 +4,8 @@ Use o login quando o servidor exigir OAuth e aceitar um cliente público. Em **G
 
 No app para Mac, revise e aplique **Gateway local** em **Agentes** para cada agente que deve ter acesso. Em **Logins MCP**, use **Entrar** uma vez por servidor. O app usa a CLI aprovada para abrir o navegador e consultar o estado local. As credenciais de conexões diretas continuam com cada agente. Uma configuração própria do agente pode permanecer fora do gateway mesmo quando o nome do servidor coincide.
 
+Ao voltar do navegador, confira o resultado no SharingMD. O recebimento do código ainda exige a troca pela credencial e a gravação local. Se o provedor recusou o código, inicie outro login. Se a gravação falhou, confira o acesso ao servidor e as permissões da pasta OAuth. A partir da CLI 0.6.1, tokens com dois-pontos são aceitos. Se a versão anterior não salvou a credencial, entre uma vez após atualizar. Logins salvos e válidos continuam disponíveis.
+
 ## Pelo terminal
 
 Se o provedor de autorização usa a mesma origem do MCP, execute o primeiro comando. Se usa outra origem, confirme o endereço com o administrador do provedor e use o segundo comando em seu lugar. Substitua `tarefas` pelo ID do MCP e o endereço de exemplo pela origem exata, incluindo a porta quando necessária.

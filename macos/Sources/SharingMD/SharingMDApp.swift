@@ -128,6 +128,17 @@ struct LibraryView: View {
     var body: some View {
         columns
         .task {
+            // Sparkle replaces the bundled CLI and runtime pins together. Only
+            // prepare Node on launch for agents already using the managed path.
+            if let managed = ManagedGateway.bundled, Agent.allCases.contains(where: {
+                library.connected($0) && UserDefaults.standard.string(forKey: "gatewayCLI." + $0.id) == managed.path
+                    && (try? library.access($0).settings.gateway) == true
+            }) {
+                do { try await Task.detached { try managed.prepare() }.value }
+                catch { problem = error.localizedDescription }
+            }
+        }
+        .task {
             while !Task.isCancelled {
                 if automaticSync && page != .sync && page != .agents && !working &&
                     !loading && !importing && panel == nil && deletion == nil && Date() >= nextSync {

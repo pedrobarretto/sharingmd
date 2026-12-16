@@ -19,6 +19,7 @@ for file in "$app/Contents/MacOS/SharingMD" "$helper"; do
     file "$file" | grep -q 'Mach-O'
     if otool -L "$file" | grep -Eq 'WebKit|Electron|libnode'; then exit 1; fi
 done
+bash Tests/managed-gateway.sh "$app/Contents/Resources/Gateway/sharingmd"
 scratch=$(mktemp -d)
 pid=""
 cleanup() {

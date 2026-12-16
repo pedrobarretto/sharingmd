@@ -21,7 +21,7 @@ sharingmd activity 7 codex
 
 Para voltar à conexão direta, execute `sharingmd access codex direct`, revise com `sharingmd apply codex --dry-run` e aplique com `sharingmd apply codex`. Reinicie o agente. Use `sharingmd disconnect codex` para remover as integrações instaladas pelo SharingMD.
 
-No [app nativo para Mac](../macos/README.md#gateway-local-opcional) compilado deste código, o gateway vem selecionado para novas conexões. Confira o executável instalado da CLI e autorize os serviços em **Logins MCP**. O modo direto do app usa o MCP nativo e dispensa a CLI.
+No [app nativo para Mac](../macos/README.md#gateway-local) compilado deste código, o gateway vem selecionado para novas conexões. O app inclui a CLI e prepara seu próprio Node.js. Se já usa uma CLI externa, escolha **Usar CLI do app** em **Agentes → Acesso** para migrar cada agente. Revise, aplique e autorize os serviços em **Logins MCP**. O modo direto do app usa o MCP nativo e dispensa a CLI.
 
 ## O que muda ao aplicar
 
