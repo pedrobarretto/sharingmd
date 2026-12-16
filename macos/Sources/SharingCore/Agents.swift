@@ -114,7 +114,7 @@ private func equivalent(_ native: Object, to config: Object, agent: Agent) -> Bo
     return (entry as NSDictionary).isEqual(to: expected)
 }
 
-private func codexServers(_ text: String) throws -> Object {
+func codexServers(_ text: String) throws -> Object {
     do {
         let table = try TOMLTable(source: text)
         guard table.contains(key: "mcp_servers") else { return [:] }
@@ -221,6 +221,7 @@ extension Library {
                               try equivalent(entry, to: serverConfig(item.body), agent: agent) else {
                             throw Failure("Já existe um MCP local diferente chamado " + item.name)
                         }
+                        if access.gateway && item.oauthEndpoint != nil { approved[item.name] = try serverConfig(item.body) }
                         continue
                     }
                     if access.disabledServers.contains(item.name) { continue }

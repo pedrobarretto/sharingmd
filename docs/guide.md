@@ -190,7 +190,7 @@ Exemplo de `library/mcps/local.json` para um comando instalado nas duas máquina
 }
 ```
 
-Instale os executáveis e configure as variáveis no ambiente de cada agente. O importador aproveita os nomes das variáveis e descarta seus valores. Ele recusa cabeçalhos literais e opções não portáveis. Logins OAuth continuam locais. Argumentos, URLs, notas e recursos de skills são texto ou arquivos versionados, sem criptografia adicional do app. Revise-os antes de enviar. A validação bloqueia links simbólicos e alguns arquivos sensíveis em skills, mas não detecta todo segredo.
+Instale os executáveis e configure as variáveis no ambiente de cada agente. O importador aproveita os nomes das variáveis e descarta seus valores. Ele recusa cabeçalhos literais e opções não portáveis. Logins OAuth ficam locais por padrão e aceitam [pareamento criptografado opcional](oauth.md#compartilhar-um-login-entre-dispositivos). Argumentos, URLs, notas e recursos de skills são texto ou arquivos versionados, sem criptografia adicional do app. Revise-os antes de enviar. A validação bloqueia links simbólicos e alguns arquivos sensíveis em skills, mas não detecta todo segredo.
 
 Referências de integração com [memória do Claude Code](https://code.claude.com/docs/en/memory), [skills do Claude Code](https://code.claude.com/docs/en/skills), [MCP do Claude Code](https://code.claude.com/docs/en/mcp), [AGENTS.md](https://developers.openai.com/codex/guides/agents-md/), [skills do Codex](https://developers.openai.com/codex/skills/) e [MCP do Codex](https://developers.openai.com/codex/mcp/).
 

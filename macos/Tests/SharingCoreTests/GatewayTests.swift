@@ -179,6 +179,26 @@ final class GatewayTests: XCTestCase {
         XCTAssertTrue(try library.recentCalls(.claude, now: now.addingTimeInterval(86400 * 7)).isEmpty)
     }
 
+    func testGatewayShowsLiveDuplicatesAndDetectsRemovedLauncher() throws {
+        let item = try library.save(.mcps, name: "docs", body: #"{"type":"http","url":"https://example.org/mcp"}"#)
+        let config = base.appendingPathComponent(".codex/config.toml")
+        let direct = "[mcp_servers.docs]\nurl = \"https://example.org/mcp\"\n"
+        try writeFile(Data(direct.utf8), to: config)
+        let draft = try library.access(.codex, suggestGateway: true)
+        let plan = try library.plan(.codex, helper: helper, draft: draft, gatewayCLI: cli.path)
+        XCTAssertEqual(plan.preserved, ["docs"])
+        XCTAssertEqual(plan.servers.count, 1)
+        try library.apply(plan)
+        func routes() throws -> LoginRoutes { try library.loginRoutes([item], paths: [.codex: cli.path]) }
+        XCTAssertEqual(try routes().shared["docs"], [.codex])
+        XCTAssertEqual(try routes().direct[.codex]?.first?.name, "docs")
+        let text = try String(contentsOf: config, encoding: .utf8)
+        try writeFile(Data(text.replacingOccurrences(of: direct, with: "").utf8), to: config)
+        XCTAssertTrue(try routes().direct.isEmpty)
+        try writeFile(Data(direct.utf8), to: config)
+        XCTAssertTrue(try routes().shared.isEmpty)
+    }
+
     func testSharedLoginRoutesAndCLI() throws {
         let item = try library.save(.mcps, name: "docs", body: #"{"type":"http","url":"https://example.org/mcp"}"#)
         let script = #"""
@@ -188,6 +208,9 @@ final class GatewayTests: XCTestCase {
           status)
             test "$4" = --home && test "$5" -ef "$PWD/.sharingmd" || exit 2
             echo '{"id":"docs","status":"disconnected"}' ;;
+          verify)
+            test "$4" = https://example.org/mcp || exit 3
+            echo '{"id":"docs","status":"verified"}' ;;
           login-app)
             test "$4" = https://example.org/mcp || exit 3
             echo '{"authorize":"https://example.org/authorize"}'
@@ -216,6 +239,7 @@ final class GatewayTests: XCTestCase {
         XCTAssertTrue(shared.direct.isEmpty)
         let client = try XCTUnwrap(shared.clients["docs"])
         XCTAssertEqual(try client.status(item), .disconnected)
+        XCTAssertEqual(try client.verify(item), .verified)
         XCTAssertEqual(try client.login(item) { $0.absoluteString == "https://example.org/authorize" }, .connected)
         XCTAssertThrowsError(try client.login(item) { _ in false })
         let changed = try library.save(.mcps, name: "docs", body: #"{"type":"http","url":"https://other.example/mcp"}"#,

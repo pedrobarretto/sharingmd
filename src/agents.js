@@ -242,7 +242,9 @@ function plan(key, items, disconnect = false) {
         if (!isDeepStrictEqual(portable(key, native[id]), config))
           throw Error('Já existe um MCP local diferente chamado ' + id)
         external.push(id)
-        return false
+        // Review the gateway route too. Keep the native entry until we can
+        // prove it is signed out and the approved gateway actually works.
+        return policy.gateway && config.type === 'http' && !config.tokenEnv
       })
   const definitionsById = disconnect ? {} : definitions(key, enabled, policy.gateway)
   if (policy?.gateway) next.gatewayServers = Object.fromEntries(enabled.map(({ id, config }) => [id, config]))
