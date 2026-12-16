@@ -57,7 +57,10 @@ struct UsageView: View {
             }
         }
         .animation(reduced ? nil : .easeOut(duration: 0.18), value: scan != nil)
-        .onDisappear { scan?.cancel() }
+        .onDisappear {
+            scan?.cancel()
+            scan = nil
+        }
     }
 
     private func analyze() {

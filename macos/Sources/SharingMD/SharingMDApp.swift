@@ -207,11 +207,13 @@ struct LibraryView: View {
             sidebar
                 .navigationSplitViewColumnWidth(min: 216, ideal: 224, max: 276)
         } detail: {
-            workspace
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(Color.paper)
-                .navigationTitle(page.title)
-                .animation(reduced ? nil : .easeOut(duration: 0.16), value: page)
+            // Keep the detail host stable while AppKit removes the library split view.
+            GeometryReader { available in
+                workspace(width: available.size.width)
+                    .frame(width: available.size.width, height: available.size.height)
+            }
+            .background(Color.paper)
+            .navigationTitle(page.title)
         }
         .navigationSplitViewStyle(.balanced)
         .disabled(importing)
@@ -237,28 +239,25 @@ struct LibraryView: View {
         }
     }
 
-    @ViewBuilder private var workspace: some View {
+    @ViewBuilder private func workspace(width: CGFloat) -> some View {
         if case .library = page {
-            GeometryReader { available in
-                let minList: CGFloat = 262
-                let minPreview: CGFloat = 390
-                let width = available.size.width - 1 // Split divider
-                let maxList = min(410, max(minList, width - minPreview))
-                HSplitView {
-                    list.frame(minWidth: minList, idealWidth: min(302, maxList), maxWidth: maxList)
-                    // The document's ideal width must not push its controls past the window.
-                    GeometryReader { pane in
-                        detail.frame(width: pane.size.width, height: pane.size.height)
-                    }
-                    .frame(minWidth: minPreview, maxWidth: max(minPreview, width - minList))
+            let minList: CGFloat = 262
+            let minPreview: CGFloat = 390
+            let panes = width - 1 // Split divider
+            let maxList = min(410, max(minList, panes - minPreview))
+            HSplitView {
+                list.frame(minWidth: minList, idealWidth: min(302, maxList), maxWidth: maxList)
+                // The document's ideal width must not push its controls past the window.
+                GeometryReader { pane in
+                    detail.frame(width: pane.size.width, height: pane.size.height)
                 }
+                .frame(minWidth: minPreview, maxWidth: max(minPreview, panes - minList))
             }
         } else {
             integration
                 .frame(maxWidth: 924, maxHeight: .infinity, alignment: .topLeading)
                 .padding(.horizontal, 32).padding(.vertical, 24)
                 .foregroundStyle(Color.ink)
-                .transition(.opacity)
         }
     }
 

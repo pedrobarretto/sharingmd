@@ -66,10 +66,13 @@ final class ReadingTests: XCTestCase {
             return image
         }
 
+        let windowStyle: NSWindow.StyleMask = [.titled, .closable, .miniaturizable, .resizable]
+        @discardableResult
         func capture<V: View>(_ view: V, _ name: String, _ width: CGFloat, _ height: CGFloat,
-                              dark: Bool = false, titled: Bool = false) async throws {
+                              dark: Bool = false, titled: Bool = false,
+                              prepare: (@MainActor (NSWindow) async throws -> Void)? = nil) async throws -> NSBitmapImageRep {
             let frame = CGRect(x: 0, y: 0, width: width, height: height)
-            let style: NSWindow.StyleMask = titled ? [.titled, .closable, .miniaturizable, .resizable] : [.borderless]
+            let style: NSWindow.StyleMask = titled ? windowStyle : [.borderless]
             let window = NSWindow(contentRect: frame, styleMask: style, backing: .buffered, defer: false)
             defer { window.orderOut(nil) }
             if titled {
@@ -84,10 +87,12 @@ final class ReadingTests: XCTestCase {
             app.activate()
             window.makeKeyAndOrderFront(nil)
             try await Task.sleep(for: .seconds(1))
+            try await prepare?(window)
             host.layoutSubtreeIfNeeded()
             let image = try await snapshot(window, host: host)
             let data = try XCTUnwrap(image.representation(using: .png, properties: [:]))
             try data.write(to: URL(fileURLWithPath: output).appendingPathComponent(name + ".png"))
+            return image
         }
         try await capture(Marketplace(library: library, kind: .skills, installed: ["figma"], added: { _ in }), "skills", 650, 540)
         try await capture(Marketplace(library: library, kind: .mcps, installed: [], added: { _ in }), "mcps", 650, 540)
@@ -158,6 +163,49 @@ final class ReadingTests: XCTestCase {
             .environmentObject(updates), "biblioteca", 1180, 750, titled: true)
         try await capture(LibraryView(appearance: .constant(.dark), library: library, initialKind: .mcps)
             .environmentObject(updates), "servidores", 960, 555, dark: true, titled: true)
+        // Exercise the transition from the split library through the real sidebar.
+        let frame = CGRect(x: 0, y: 0, width: 1000, height: 640)
+        let content = NSWindow.contentRect(forFrameRect: frame, styleMask: windowStyle)
+        for (page, name) in [("Uso", "uso-janela"), ("Logins MCP", "logins-janela")] {
+            let image = try await capture(LibraryView(appearance: .constant(.light), library: library)
+                .environmentObject(updates), name, content.width, content.height, titled: true) { window in
+                // The hosted SwiftUI sidebar is absent from the runner's accessibility tree.
+                // Send clicks only to this fixture, measured from the top of its content.
+                @MainActor func press(_ title: String, top: CGFloat) async throws {
+                    let point = NSPoint(x: 85, y: window.contentLayoutRect.maxY - top)
+                    @MainActor func event(_ type: NSEvent.EventType) throws -> NSEvent {
+                        try XCTUnwrap(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],
+                            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                            context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+                    }
+                    // AppKit may track the mouse synchronously during mouseDown.
+                    let down = try event(.leftMouseDown)
+                    let up = try event(.leftMouseUp)
+                    window.postEvent(up, atStart: true)
+                    window.sendEvent(down)
+                    if let pending = window.nextEvent(matching: .leftMouseUp, until: .distantPast,
+                                                      inMode: .default, dequeue: true) {
+                        window.sendEvent(pending)
+                    }
+                    try await Task.sleep(for: .milliseconds(500))
+                    XCTAssertEqual(window.title, title)
+                }
+                try await press("Uso", top: 263)
+                if page == "Logins MCP" {
+                    try await press("Memórias", top: 118)
+                    try await press("Logins MCP", top: 300)
+                }
+            }
+            // Sample the content area, excluding the toolbar and sidebar.
+            var ink = 0
+            for y in stride(from: image.pixelsHigh / 6, to: image.pixelsHigh * 5 / 6, by: 4) {
+                for x in stride(from: image.pixelsWide / 3, to: image.pixelsWide * 9 / 10, by: 4) {
+                    if let color = image.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB),
+                       color.alphaComponent > 0.9, color.brightnessComponent < 0.65 { ink += 1 }
+                }
+            }
+            XCTAssertGreaterThan(ink, 30, "The detail pane appears blank in \(name).png")
+        }
         try await capture(DocumentView(item: item, items: [item], navigate: { _ in }, edit: {}, reveal: {}, delete: {}), "leitura", 680, 720)
         try await capture(DocumentView(item: item, items: [item], navigate: { _ in }, edit: {}, reveal: {}, delete: {}),
                           "leitura-compacta", 390, 555, dark: true)
