@@ -196,7 +196,7 @@ extension Library {
                         throw Failure("As permissões mudaram. Reabra os ajustes do agente.")
                     }
                     try access.validate()
-                    if access != saved {
+                    if access != saved || profiles[agent.id] == nil {
                         profiles[agent.id] = access
                         let encoder = JSONEncoder()
                         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
@@ -230,6 +230,7 @@ extension Library {
                 }
                 if access.gateway {
                     next["gatewayServers"] = approved
+                    next["gatewayCLIDigest"] = commandDigest
                     if agent == .codex {
                         var variables = Set<String>()
                         for server in approved.values {
@@ -241,6 +242,7 @@ extension Library {
                 }
                 definitions["sharingmd"] = local
             }
+            if !preserved.isEmpty { next["preserved"] = preserved.sorted() }
             next["managed"] = definitions.keys.sorted()
             if agent == .claude {
                 claude["mcpServers"] = native.merging(definitions) { current, _ in current }

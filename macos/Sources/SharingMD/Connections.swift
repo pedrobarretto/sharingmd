@@ -173,7 +173,7 @@ struct AgentView: View {
         if let prior = plan.previousGateway, prior != plan.access.gateway {
             return prior
                 ? "Trocar o gateway pela conexão direta? Os bloqueios de ferramentas, o cache e o registro de chamadas deixarão de valer."
-                : "Trocar a conexão direta pelo gateway? O agente usará a CLI abaixo para as memórias e os servidores gerenciados."
+                : "Trocar a conexão direta pelo gateway? Os logins diretos ficam no agente. Autorize cada serviço uma vez em Logins MCP para compartilhar o acesso."
         }
         return "Confira o executável, as skills e os servidores antes de autorizar o acesso."
     }
@@ -187,10 +187,10 @@ struct AgentView: View {
             defer { busy = false }
             do {
                 let (settings, catalog) = try await Task.detached {
-                    try (store.access(agent), store.items([.skills, .mcps]))
+                    try (store.access(agent, suggestGateway: true), store.items([.skills, .mcps]))
                 }.value
                 items = catalog.sorted { $0.name < $1.name }
-                gatewayCLI = UserDefaults.standard.string(forKey: "gatewayCLI." + agent.id) ?? ""
+                gatewayCLI = library.suggestedGatewayPath(agent)
                 originalSettings = settings.settings
                 originalCLI = gatewayCLI
                 activity = showActivity

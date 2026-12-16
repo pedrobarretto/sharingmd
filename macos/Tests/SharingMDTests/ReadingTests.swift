@@ -114,18 +114,32 @@ final class ReadingTests: XCTestCase {
         }
         let bin = home.appendingPathComponent(".local/bin")
         try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
-        let fixture = """
+        let fixture = #"""
         #!/bin/sh
-        echo '[
-          {"name":"cloudflare","transport":{"url":"https://mcp.cloudflare.com/mcp"},"auth_status":"o_auth"},
-          {"name":"wispr-flow","transport":{"url":"https://api.wisprflow.ai/connect/mcp"},"auth_status":"not_logged_in"}
-        ]'
-        """
-        try Data(fixture.utf8).write(to: bin.appendingPathComponent("codex"))
-        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: bin.appendingPathComponent("codex").path)
-        try Data("{}".utf8).write(to: home.appendingPathComponent("codex.json"))
+        test "$2" = status || exit 1
+        status=disconnected
+        if test "$3" = cloudflare; then status=connected; fi
+        printf '{"id":"%s","status":"%s"}' "$3" "$status"
+        """#
+        let cli = bin.appendingPathComponent("sharingmd")
+        try Data(fixture.utf8).write(to: cli)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: cli.path)
+        let defaults = UserDefaults.standard
+        let previous = defaults.string(forKey: "gatewayCLI.codex")
+        defer { defaults.set(previous, forKey: "gatewayCLI.codex") }
+        defaults.set(cli.path, forKey: "gatewayCLI.codex")
+        for agent in Agent.allCases {
+            var draft = try library.access(agent)
+            draft.settings.gateway = true
+            if agent == .claude { draft.settings.disabledServers = ["vercel"] }
+            let plan = try library.plan(agent, helper: cli, draft: draft, gatewayCLI: cli.path)
+            guard plan.paths.allSatisfy({ $0.hasPrefix(home.path + "/") }) else {
+                throw XCTSkip("Use isolated agent directories for screenshot fixtures")
+            }
+            try library.apply(plan)
+        }
         try await capture(AuthenticationView(library: library, servers: servers,
-                                             agent: .constant(.codex), working: .constant(false), configure: { _ in })
+                                             working: .constant(false), configure: { _ in })
             .padding(24), "logins", 780, 515)
         try await capture(AgentView(library: library, busy: .constant(false), hasChanges: .constant(false),
                                     requestedAgent: .constant(nil)).padding(24), "agentes", 780, 515, dark: true)

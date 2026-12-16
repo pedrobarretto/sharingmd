@@ -2,6 +2,10 @@
 
 Use o login quando o servidor exigir OAuth e aceitar um cliente público. Em **Gateway → Configurar**, ative o gateway, revise o MCP HTTP sem `tokenEnv` e aplique a configuração. Pelo menos um agente local precisa estar autorizado a usar esse servidor.
 
+No app para Mac, revise e aplique **Gateway local** em **Agentes** para cada agente que deve ter acesso. Em **Logins MCP**, use **Entrar** uma vez por servidor. O app usa a CLI aprovada para abrir o navegador e consultar o estado local. As credenciais de conexões diretas continuam com cada agente. Uma configuração própria do agente pode permanecer fora do gateway mesmo quando o nome do servidor coincide.
+
+## Pelo terminal
+
 Se o provedor de autorização usa a mesma origem do MCP, execute o primeiro comando. Se usa outra origem, confirme o endereço com o administrador do provedor e use o segundo comando em seu lugar. Substitua `tarefas` pelo ID do MCP e o endereço de exemplo pela origem exata, incluindo a porta quando necessária.
 
 ```sh
@@ -22,5 +26,5 @@ O estado é local, sem consulta ao provedor. `connected` indica uma credencial s
 
 - Os agentes autorizados no mesmo diretório de dados compartilham um login por ID e configuração exata. Alterações na definição impedem o uso da credencial antiga. Restaurar a definição e a aprovação originais pode reativá-la. Faça logout para removê-la.
 - Os tokens ficam em texto simples em `~/.sharingmd/oauth/ID.json`, fora de `library/`. A pasta usa permissões POSIX `0700` e o arquivo `0600`. Use uma conta e um diretório privados, fora de repositórios Git e pastas sincronizadas. `--home` e `SHARINGMD_HOME` também mudam esse local. Processos do mesmo usuário podem ler os arquivos.
-- O cliente exige HTTPS, exceto em `127.0.0.1` e `[::1]`. A descoberta exige metadados de recurso protegido (RFC 9728) com a URL do MCP e o emissor indicado. O emissor deve publicar metadados com PKCE S256 e registro dinâmico de cliente público. Registro, autorização e troca de código devem usar a origem confiável. O cliente rejeita redirecionamentos HTTP nas chamadas diretas e URLs de endpoints com parâmetros, fragmentos ou credenciais.
+- O cliente exige HTTPS, exceto em `127.0.0.1` e `[::1]`. A descoberta exige metadados de recurso protegido (RFC 9728) com a URL do MCP e o emissor indicado. O emissor deve publicar metadados com PKCE S256 e registro dinâmico de cliente público. O app reconhece os emissores de `https://api.wisprflow.ai/connect/mcp` (`https://mcp-auth.wisprflow.com`) e `https://mcp.vercel.com` (raiz ou `/mcp`, emissor `https://vercel.com`). Para outros emissores externos, use o terminal com a origem conferida. Registro, autorização e troca de código devem usar a origem confiável. A única exceção é o MCP da Vercel com esse emissor, que pode registrar em `https://api.vercel.com/login/oauth/register` e trocar ou renovar em `https://api.vercel.com/login/oauth/token`. O cliente rejeita redirecionamentos HTTP nas chamadas diretas e URLs de endpoints com parâmetros, fragmentos ou credenciais.
 - Cada login registra um cliente e solicita os escopos padrão do provedor. O gateway só renova tokens com vencimento conhecido no endereço salvo. Uma resposta 401 ou 403 não abre o navegador, não amplia permissões e não repete a chamada. Se o provedor invalidar a credencial, refaça o login. Em uma renovação simultânea entre processos, uma das chamadas pode falhar. Confira o resultado antes de tentar novamente.

@@ -12,7 +12,7 @@ const home = mkdtempSync(join(tmpdir(), 'sharingmd-oauth-'))
 process.env.SHARINGMD_HOME = home
 after(() => rmSync(home, { recursive: true, force: true }))
 const { initialize, location, write, json } = await import('../src/store.js')
-const { oauthCommand, oauthOptions } = await import('../src/oauth.js')
+const { oauthCommand, oauthOptions, providerOrigin } = await import('../src/oauth.js')
 initialize()
 
 async function mock(t, handle) {
@@ -164,23 +164,34 @@ test('OAuth restricts discovery, login, refresh and authenticated requests to ap
   assert.equal(provider.calls.filter(({ path }) => path === '/token').length, 2)
   assert.equal(new URLSearchParams(provider.calls.at(-1).body).get('refresh_token'), 'fixture-refresh')
   assert.deepEqual(await oauthCommand('status', 'demo'), { id: 'demo', status: 'connected' })
-  const client = new Client({ name: 'oauth-test', version: '1' })
-  await client.connect(
-    new StdioClientTransport({
-      command: process.execPath,
-      args: [resolve('src/cli.js'), 'gateway', 'codex', '--home', home],
-      env: { HOME: home },
-      stderr: 'ignore',
-    }),
-  )
-  t.after(() => client.close())
-  assert.ok((await client.listTools()).tools.some((tool) => tool.name === 'demo__check'))
-  const invoke = (name) => client.callTool({ name, arguments: {} })
-  assert.equal((await invoke('demo__check')).content[0].text, 'OK')
-  assert.equal(resource.calls.at(-1).bearer, 'Bearer fixture-second')
-  const echoed = await invoke('demo__echo')
-  assert.equal(echoed.isError, true)
-  assert.doesNotMatch(JSON.stringify(echoed), /fixture-second/)
+  // A second agent gets the same grant only after its own gateway approval.
+  const beforeAgents = provider.calls.length
+  write(join(home, 'claude.json'), json({ gatewayServers: { demo: config } }))
+  const profile = JSON.parse(readFileSync(join(home, 'access.json'))).codex
+  write(join(home, 'access.json'), json({ codex: profile, claude: profile }))
+  async function connect(agent) {
+    const client = new Client({ name: 'oauth-test', version: '1' })
+    await client.connect(
+      new StdioClientTransport({
+        command: process.execPath,
+        args: [resolve('src/cli.js'), 'gateway', agent, '--home', home],
+        env: { HOME: home },
+        stderr: 'ignore',
+      }),
+    )
+    t.after(() => client.close())
+    assert.ok((await client.listTools()).tools.some((tool) => tool.name === 'demo__check'))
+    const invoke = (name) => client.callTool({ name, arguments: {} })
+    assert.equal((await invoke('demo__check')).content[0].text, 'OK')
+    assert.equal(resource.calls.at(-1).bearer, 'Bearer fixture-second')
+    const echoed = await invoke('demo__echo')
+    assert.equal(echoed.isError, true)
+    assert.doesNotMatch(JSON.stringify(echoed), /fixture-second/)
+    return invoke
+  }
+  await connect('claude')
+  const invoke = await connect('codex')
+  assert.equal(provider.calls.length, beforeAgents)
   const count = provider.calls.length
   redirect = true
   await assert.rejects(call())
@@ -251,4 +262,65 @@ test('cancellation and provider errors never print response bodies, exchange rej
   ])
   assert.equal(provider.calls.at(-1).path, '/register')
   assert.deepEqual(await oauthOptions('demo', config), {})
+})
+
+test('only the exact Vercel MCP and issuer can use the separate registration and token URLs', () => {
+  const issuer = 'https://vercel.com'
+  const mcp = 'https://mcp.vercel.com'
+  for (const kind of ['register', 'token']) {
+    const url = 'https://api.vercel.com/login/oauth/' + kind
+    assert.equal(providerOrigin(mcp, issuer, kind, url), 'https://api.vercel.com')
+    assert.equal(providerOrigin(mcp + '/mcp', issuer, kind, url), 'https://api.vercel.com')
+    assert.equal(providerOrigin(mcp + '.example', issuer, kind, url), issuer)
+    assert.equal(providerOrigin(mcp, issuer, kind, url + '/other'), issuer)
+    assert.equal(providerOrigin(mcp, issuer + '.example', kind, url), issuer + '.example')
+    assert.equal(providerOrigin(mcp, issuer, 'authorize', url), issuer)
+  }
+})
+
+test('desktop login binds the reviewed URL and only emits a browser link and local status', async (t) => {
+  const provider = await mock(t, (path, body) => {
+    if (path === '/.well-known/oauth-protected-resource/mcp')
+      return { resource: config.url, authorization_servers: [provider.origin] }
+    if (path === '/.well-known/oauth-authorization-server')
+      return {
+        issuer: provider.origin,
+        authorization_endpoint: provider.origin + '/authorize',
+        registration_endpoint: provider.origin + '/register',
+        token_endpoint: provider.origin + '/token',
+        response_types_supported: ['code'],
+        code_challenge_methods_supported: ['S256'],
+      }
+    if (path === '/register') return { ...JSON.parse(body), client_id: 'public' }
+    if (path === '/token') return { token_type: 'Bearer', access_token: 'fixture-private' }
+  })
+  const config = { type: 'http', url: provider.origin + '/mcp' }
+  approve(config)
+  const { spawn } = await import('node:child_process')
+  const { createInterface } = await import('node:readline')
+  async function run(url) {
+    const child = spawn(process.execPath, ['src/cli.js', 'oauth', 'login-app', 'demo', url, '--home', home])
+    t.after(() => child.kill())
+    const events = []
+    for await (const line of createInterface({ input: child.stdout })) {
+      assert.doesNotMatch(line, /fixture-private|fixture-code/)
+      const event = JSON.parse(line)
+      events.push(event)
+      if (event.authorize) {
+        const link = new URL(event.authorize)
+        assert.equal(link.origin, provider.origin)
+        const callback = new URL(link.searchParams.get('redirect_uri'))
+        callback.searchParams.set('state', link.searchParams.get('state'))
+        callback.searchParams.set('code', 'fixture-code')
+        assert.equal((await fetch(callback)).status, 200)
+      }
+    }
+    return events
+  }
+  assert.deepEqual(await run(config.url + '/changed'), [{ error: 'approval' }])
+  assert.equal(provider.calls.length, 0)
+  const events = await run(config.url)
+  assert.equal(events.length, 2)
+  assert.deepEqual(events[1], { id: 'demo', status: 'connected' })
+  await oauthCommand('logout', 'demo')
 })
