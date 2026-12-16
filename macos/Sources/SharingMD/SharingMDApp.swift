@@ -239,10 +239,19 @@ struct LibraryView: View {
 
     @ViewBuilder private var workspace: some View {
         if case .library = page {
-            HSplitView {
-                list.frame(minWidth: 262, idealWidth: 302, maxWidth: 410)
-                    .layoutPriority(1)
-                detail.frame(minWidth: 390, maxWidth: .infinity, maxHeight: .infinity)
+            GeometryReader { available in
+                let minList: CGFloat = 262
+                let minPreview: CGFloat = 390
+                let width = available.size.width - 1 // Split divider
+                let maxList = min(410, max(minList, width - minPreview))
+                HSplitView {
+                    list.frame(minWidth: minList, idealWidth: min(302, maxList), maxWidth: maxList)
+                    // The document's ideal width must not push its controls past the window.
+                    GeometryReader { pane in
+                        detail.frame(width: pane.size.width, height: pane.size.height)
+                    }
+                    .frame(minWidth: minPreview, maxWidth: max(minPreview, width - minList))
+                }
             }
         } else {
             integration

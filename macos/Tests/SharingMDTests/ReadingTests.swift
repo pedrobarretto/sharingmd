@@ -36,7 +36,11 @@ final class ReadingTests: XCTestCase {
         guard let output = ProcessInfo.processInfo.environment["SHARINGMD_SCREENSHOTS"] else {
             throw XCTSkip("Set SHARINGMD_SCREENSHOTS to export previews")
         }
-        _ = NSApplication.shared
+        let app = NSApplication.shared
+        let originalIcon = app.applicationIconImage
+        defer { app.applicationIconImage = originalIcon }
+        let assets = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .appendingPathComponent("../../../assets").standardizedFileURL
         let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: home) }
         let library = Library(home: home, user: home)
@@ -68,11 +72,16 @@ final class ReadingTests: XCTestCase {
             let style: NSWindow.StyleMask = titled ? [.titled, .closable, .miniaturizable, .resizable] : [.borderless]
             let window = NSWindow(contentRect: frame, styleMask: style, backing: .buffered, defer: false)
             defer { window.orderOut(nil) }
+            if titled {
+                let icon = assets.appendingPathComponent(dark ? "sharingmd-dark.png" : "sharingmd-avatar.png")
+                app.applicationIconImage = try XCTUnwrap(NSImage(contentsOf: icon))
+            }
             let host = NSHostingView(rootView: view.frame(width: width, height: height, alignment: .topLeading)
                 .background(Color.paper).tint(Color.actionInk).environment(\.locale, Locale(identifier: "pt_BR")))
             window.contentView = host
             window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
             window.center()
+            app.activate()
             window.makeKeyAndOrderFront(nil)
             try await Task.sleep(for: .seconds(1))
             host.layoutSubtreeIfNeeded()
