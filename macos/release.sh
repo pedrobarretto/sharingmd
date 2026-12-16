@@ -2,21 +2,24 @@
 # Local releases use Keychain profiles. CI uses a temporary App Store Connect key.
 set -euo pipefail
 cd "$(dirname "$0")"
-case "${1:-}" in
+mode=${1:-}
+case "$mode" in
     ""|--check|--setup|--sign-built) ;;
     *) echo "Uso: ./release.sh [--check | --setup | --sign-built]" >&2; exit 1 ;;
 esac
 [[ $(uname -s) == Darwin ]] || { echo "Use um Mac com Xcode e o chaveiro da sua equipe." >&2; exit 1; }
-for tool in swiftc notarytool stapler; do
+tools=(swiftc stapler)
+if [[ "$mode" != --sign-built ]]; then tools+=(notarytool); fi
+for tool in "${tools[@]}"; do
     xcrun --find "$tool" >/dev/null || { echo "Selecione o Xcode completo em Settings → Locations." >&2; exit 1; }
 done
 profile=${NOTARY_PROFILE:-SharingMD}
 version=$(cat VERSION)
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
-if [[ "${1:-}" == "--sign-built" ]]; then
-    [[ -s "${NOTARY_API_KEY:?}" ]]
-    notary=(--key "$NOTARY_API_KEY" --key-id "${NOTARY_KEY_ID:?}" --issuer "${NOTARY_ISSUER:?}")
-    unset NOTARY_API_KEY NOTARY_KEY_ID NOTARY_ISSUER
+if [[ "$mode" == "--sign-built" ]]; then
+    export -n NOTARY_API_KEY NOTARY_KEY_ID NOTARY_ISSUER
+    [[ -s "${NOTARY_API_KEY:?}" && -n "${NOTARY_KEY_ID:?}" && -n "${NOTARY_ISSUER:?}" ]]
+    command -v node >/dev/null && command -v aws >/dev/null || { echo "Instale Node.js e AWS CLI."; exit 1; }
 else
     notary=(--keychain-profile "$profile")
     if [[ -n "${NOTARY_KEYCHAIN:-}" ]]; then notary+=(--keychain "$NOTARY_KEYCHAIN"); fi
@@ -66,19 +69,17 @@ if [[ ${#matches[@]} -gt 1 ]]; then
     [[ -n "$selected" ]] || { echo "Seleção inválida. Assinatura cancelada."; exit 1; }
 fi
 SIGNING_IDENTITY=${selected%% *}
-if [[ -z "${CI:-}" || "${1:-}" == "--check" ]]; then echo "Certificado selecionado: ${selected#* } ($SIGNING_IDENTITY)"; fi
-if [[ ( -z "${1:-}" || "${1:-}" == "--sign-built" ) && -e "$dmg" ]]; then
+if [[ -z "${CI:-}" || "$mode" == "--check" ]]; then echo "Certificado selecionado: ${selected#* } ($SIGNING_IDENTITY)"; fi
+if [[ ( -z "$mode" || "$mode" == "--sign-built" ) && -e "$dmg" ]]; then
     echo "Já existe um DMG desta versão. Mova-o antes de gerar outro ou atualize VERSION." >&2
     exit 1
 fi
 check_profile() {
     xcrun notarytool history "${notary[@]}" >/dev/null
 }
-if [[ "${1:-}" == "--sign-built" ]]; then
-    check_profile || { echo "Confira o acesso da chave de equipe ao serviço de notarização." >&2; exit 1; }
-elif [[ "${1:-}" == "--check" ]]; then
+if [[ "$mode" == "--check" ]]; then
     check_profile || { echo "Confira a conexão e o perfil com ./release.sh --setup" >&2; exit 1; }
-elif ! check_profile 2>/dev/null; then
+elif [[ "$mode" != --sign-built ]] && ! check_profile 2>/dev/null; then
     # Developer ID Application names end in the Apple developer team's ID.
     team_id=${selected##*\(}
     team_id=${team_id%\)}
@@ -98,9 +99,9 @@ elif ! check_profile 2>/dev/null; then
     xcrun notarytool store-credentials "$profile" --apple-id "$apple_id" --team-id "$team_id"
     check_profile
 fi
-echo "Acesso ao serviço de notarização confirmado."
-if [[ "${1:-}" == "--check" || "${1:-}" == "--setup" ]]; then exit 0; fi
-if [[ "${1:-}" == "--sign-built" ]]; then
+if [[ "$mode" != "--sign-built" ]]; then echo "Acesso ao serviço de notarização confirmado."; fi
+if [[ "$mode" == "--check" || "$mode" == "--setup" ]]; then exit 0; fi
+if [[ "$mode" == "--sign-built" ]]; then
     # CI runs the build and smoke tests before the temporary keychain exists.
     codesign --verify --deep --strict "$app"
     plist="$app/Contents/Info.plist"
@@ -125,6 +126,11 @@ temp=$(mktemp -d "$PWD/out/notary.XXXXXX")
 trap 'rm -rf "$temp"' EXIT
 notarize() {
     local file="$1" report="$PWD/out/notary-$2.json" submission status
+    if [[ "$mode" == --sign-built ]]; then
+        NOTARY_API_KEY="$NOTARY_API_KEY" NOTARY_KEY_ID="$NOTARY_KEY_ID" NOTARY_ISSUER="$NOTARY_ISSUER" \
+            node notary.mjs "$file"
+        return
+    fi
     rm -f "$report"
     if ! xcrun notarytool submit "$file" "${notary[@]}" --wait --output-format json > "$report"; then
         echo "Falha na submissão. Consulte o histórico do notarytool." >&2
