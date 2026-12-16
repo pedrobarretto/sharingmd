@@ -66,10 +66,13 @@ final class ReadingTests: XCTestCase {
             return image
         }
 
+        let windowStyle: NSWindow.StyleMask = [.titled, .closable, .miniaturizable, .resizable]
+        @discardableResult
         func capture<V: View>(_ view: V, _ name: String, _ width: CGFloat, _ height: CGFloat,
-                              dark: Bool = false, titled: Bool = false) async throws {
+                              dark: Bool = false, titled: Bool = false,
+                              prepare: (@MainActor (NSWindow) async throws -> Void)? = nil) async throws -> NSBitmapImageRep {
             let frame = CGRect(x: 0, y: 0, width: width, height: height)
-            let style: NSWindow.StyleMask = titled ? [.titled, .closable, .miniaturizable, .resizable] : [.borderless]
+            let style: NSWindow.StyleMask = titled ? windowStyle : [.borderless]
             let window = NSWindow(contentRect: frame, styleMask: style, backing: .buffered, defer: false)
             defer { window.orderOut(nil) }
             if titled {
@@ -84,10 +87,12 @@ final class ReadingTests: XCTestCase {
             app.activate()
             window.makeKeyAndOrderFront(nil)
             try await Task.sleep(for: .seconds(1))
+            try await prepare?(window)
             host.layoutSubtreeIfNeeded()
             let image = try await snapshot(window, host: host)
             let data = try XCTUnwrap(image.representation(using: .png, properties: [:]))
             try data.write(to: URL(fileURLWithPath: output).appendingPathComponent(name + ".png"))
+            return image
         }
         try await capture(Marketplace(library: library, kind: .skills, installed: ["figma"], added: { _ in }), "skills", 650, 540)
         try await capture(Marketplace(library: library, kind: .mcps, installed: [], added: { _ in }), "mcps", 650, 540)
@@ -158,8 +163,52 @@ final class ReadingTests: XCTestCase {
             .environmentObject(updates), "biblioteca", 1180, 750, titled: true)
         try await capture(LibraryView(appearance: .constant(.dark), library: library, initialKind: .mcps)
             .environmentObject(updates), "servidores", 960, 555, dark: true, titled: true)
+        // Exercise the transition from the split library through the real sidebar.
+        let frame = CGRect(x: 0, y: 0, width: 1000, height: 640)
+        let content = NSWindow.contentRect(forFrameRect: frame, styleMask: windowStyle)
+        for (page, action, name) in [("Uso", "Analisar uso", "uso-janela"),
+                                     ("Logins MCP", "Verificar logins", "logins-janela")] {
+            let image = try await capture(LibraryView(appearance: .constant(.light), library: library)
+                .environmentObject(updates), name, content.width, content.height, titled: true) { window in
+                @MainActor func press(_ title: String) async throws {
+                    let button = try XCTUnwrap(self.button(title, in: window), title)
+                    XCTAssertTrue(button.accessibilityPerformPress(), title)
+                    try await Task.sleep(for: .milliseconds(500))
+                }
+                if page == "Logins MCP" {
+                    try await press("Uso")
+                    try await press("Memórias")
+                    XCTAssertNotNil(self.button("Nova memória", in: window))
+                }
+                try await press(page)
+                XCTAssertNotNil(self.button(action, in: window), action)
+            }
+            // Accessibility can expose controls even if a transition leaves the pane invisible.
+            // Sample the content area, excluding the toolbar and sidebar.
+            var ink = 0
+            for y in stride(from: image.pixelsHigh / 6, to: image.pixelsHigh * 5 / 6, by: 4) {
+                for x in stride(from: image.pixelsWide / 3, to: image.pixelsWide * 9 / 10, by: 4) {
+                    if let color = image.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB),
+                       color.alphaComponent > 0.9, color.brightnessComponent < 0.65 { ink += 1 }
+                }
+            }
+            XCTAssertGreaterThan(ink, 30, "The detail pane appears blank in \(name).png")
+        }
         try await capture(DocumentView(item: item, items: [item], navigate: { _ in }, edit: {}, reveal: {}, delete: {}), "leitura", 680, 720)
         try await capture(DocumentView(item: item, items: [item], navigate: { _ in }, edit: {}, reveal: {}, delete: {}),
                           "leitura-compacta", 390, 555, dark: true)
+    }
+
+    @MainActor
+    private func button(_ title: String, in element: NSAccessibilityProtocol) -> NSAccessibilityProtocol? {
+        if element.accessibilityRole() == .button,
+           [element.accessibilityTitle(), element.accessibilityLabel(), element.accessibilityHelp()]
+            .contains(where: { $0?.contains(title) == true }) {
+            return element
+        }
+        for case let child as NSAccessibilityProtocol in element.accessibilityChildren() ?? [] {
+            if let match = button(title, in: child) { return match }
+        }
+        return nil
     }
 }
