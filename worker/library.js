@@ -1,3 +1,4 @@
+import { ContextIndex } from '../src/context.js'
 import { connections, setupConnections, connectHosted } from './hosted.js'
 import { cloudOperations, manage, serveCloud, setupCloud } from './cloud.js'
 import { z } from 'zod'
@@ -18,6 +19,7 @@ const operation = z.discriminatedUnion('action', [
 // Only the Worker can reach a library. The object name comes from the verified Clerk subject.
 export class Library {
   constructor(ctx, env) {
+    this.indexes = { memories: new ContextIndex(), skills: new ContextIndex() }
     this.env = env
     this.ctx = ctx
     this.sql = ctx.storage.sql

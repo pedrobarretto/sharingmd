@@ -11,7 +11,7 @@ import {
   ListToolsResultSchema,
 } from '@modelcontextprotocol/sdk/types.js'
 import { z } from 'zod'
-import { registerMemories } from './mcp.js'
+import { registerContext } from './mcp.js'
 import { gatewayAccess, toolId } from './access.js'
 import { recordCall } from './activity.js'
 import { saveToolList } from './tool-list.js'
@@ -105,7 +105,7 @@ async function discover(peer) {
 export async function serveGateway(agent) {
   const server = new Server(identity, { capabilities: { tools: {} } })
   const memories = new Map()
-  registerMemories(({ inputSchema, ...info }, run) => {
+  registerContext(agent, ({ inputSchema, ...info }, run) => {
     const tool = { ...info, inputSchema: z.toJSONSchema(inputSchema, { io: 'input', target: 'draft-7' }) }
     memories.set(info.name, { id: 'sharingmd', tool, run: (args) => run(inputSchema.parse(args)) })
   })

@@ -218,3 +218,37 @@ test('existing MCP import shares variable names while retaining native secrets o
   assert.deepEqual(JSON.parse(read(config)), original)
   assert.equal(parse(read(toml)).mcp_servers.wiki.bearer_token_env_var, 'WIKI_TOKEN')
 })
+
+test('local skill search requires the agent manifest and the current approved version', async (t) => {
+  const user = join(root, 'skill-search')
+  const file = lib(user, 'skills/build/SKILL.md')
+  put(file, skill + 'Intro. '.repeat(500) + '\n## Release\nExecutar verificação final.')
+  run(user, 'apply', 'codex')
+  const config = parse(read(join(user, '.codex/config.toml'))).mcp_servers.sharingmd
+  const client = new Client({ name: 'skill-search', version: '1' })
+  await client.connect(new StdioClientTransport({ ...config, env: { HOME: user } }))
+  t.after(() => client.close())
+  const search = async () =>
+    JSON.parse(
+      (
+        await client.callTool({
+          name: 'search_skills',
+          arguments: { query: 'release verificacao' },
+        })
+      ).content[0].text,
+    )
+  assert.equal((await search()).items[0].excerpt, '## Release Executar verificação final.')
+  const policy = { gateway: false, disabledServers: [], denied: {}, cacheSeconds: 0 }
+  const disable = (disabledSkills) =>
+    put(join(user, '.sharingmd/access.json'), JSON.stringify({ codex: { ...policy, disabledSkills } }))
+  disable(['build'])
+  assert.equal((await search()).total, 0)
+  disable([])
+  assert.equal((await search()).total, 1)
+  put(file, read(file) + 'changed')
+  assert.equal((await search()).total, 0)
+  run(user, 'apply', 'codex')
+  assert.equal((await search()).total, 1)
+  run(user, 'disconnect', 'codex')
+  assert.equal((await search()).total, 0)
+})

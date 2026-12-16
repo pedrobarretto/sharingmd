@@ -1,4 +1,5 @@
 import fs from 'node:fs'
+import { ContextIndex } from './context.js'
 import { join, resolve, dirname } from 'node:path'
 import { homedir } from 'node:os'
 import { createHash, randomUUID } from 'node:crypto'
@@ -166,15 +167,12 @@ export function remove({ kind, id, version }) {
   fs.renameSync(target, join(trash, target.split('/').pop()))
 }
 
+const memories = new ContextIndex()
+
+export function searchPage(query, offset, limit) {
+  return memories.search(list('memories'), query, offset, limit)
+}
+
 export function search(query = '') {
-  const words = query.toLowerCase().trim().split(/\s+/)
-  return list('memories')
-    .filter(({ title, id, body }) => {
-      const content = [title, id, body].join(' ').toLowerCase()
-      return words.every((word) => content.includes(word))
-    })
-    .map(({ body, ...meta }) => {
-      const index = Math.max(0, body.toLowerCase().indexOf(words[0]) - 60)
-      return { ...meta, excerpt: body.slice(index, index + 240) }
-    })
+  return searchPage(query).items
 }
