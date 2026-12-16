@@ -16,5 +16,14 @@
   <key>LSApplicationCategoryType</key><string>public.app-category.developer-tools</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSPrincipalClass</key><string>NSApplication</string>
+  <key>SUFeedURL</key><string>https://sharingmd.com/appcast.xml</string>
+  <key>SUPublicEDKey</key><string>rnS1C6bgZ5Q6TGZHM32mon8ZoTjdS7Le8qmee7qC1o4=</string>
+  <key>SURequireSignedFeed</key><true/>
+  <key>SUVerifyUpdateBeforeExtraction</key><true/>
+  <key>SUAllowsKeyRotationBeforeExtraction</key><false/>
+  <key>SUAllowsPackageUpdates</key><false/>
+  <key>SUAllowsAutomaticUpdates</key><false/>
+  <key>SUEnableAutomaticChecks</key><true/>
+  <key>SUScheduledCheckInterval</key><integer>86400</integer>
 </dict>
 </plist>

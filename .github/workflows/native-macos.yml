@@ -26,6 +26,7 @@ jobs:
       - run: bash Tests/signing.sh
       - run: swift test
       - run: ./build.sh
+      - run: bash Tests/appcast.sh
       - name: Reject single-architecture binaries
         run: |
           for arch in arm64 x86_64; do

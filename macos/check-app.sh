@@ -4,6 +4,10 @@ cd "$(dirname "$0")"
 app="$PWD/out/SharingMD.app"
 helper="$app/Contents/Helpers/SharingMCP"
 codesign --verify --deep --strict "$app"
+test -s "$app/Contents/Resources/Sparkle-LICENSE.txt"
+test -L "$app/Contents/Frameworks/Sparkle.framework/Versions/Current"
+# Also test linking with only the embedded framework, outside SwiftPM's build tree.
+otool -L "$app/Contents/MacOS/SharingMD" | grep '@rpath/Sparkle.framework/' >/dev/null
 for theme in Light Dark; do
     test -s "$app/Contents/Resources/SharingMD-$theme.png"
 done

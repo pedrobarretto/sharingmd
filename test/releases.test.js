@@ -15,13 +15,14 @@ const cli = {
   tag_name: 'cli-v0.4.0',
   assets: [asset('sharingmd-0.4.0.tgz', 1), asset('SharingMD-Linux-0.4.0.tar.gz', 2)],
 }
-const mac = { tag_name: 'mac-v0.7.0', assets: [asset(signed, 3)] }
+const mac = { tag_name: 'mac-v0.7.0', assets: [asset(signed, 3), asset('appcast.xml', 4)] }
 
 test('published versions are immutable and partial, duplicate or older releases fail closed', () => {
   assert.deepEqual(inventory([], legacy, targets).fresh, { mac: true, cli: true })
   assert.deepEqual(inventory([mac, cli], legacy, targets).fresh, { mac: false, cli: false })
   for (const releases of [
     [mac, mac],
+    [{ ...mac, assets: mac.assets.slice(0, 1) }],
     [{ ...cli, assets: cli.assets.slice(0, 1) }],
     [{ ...mac, draft: true }],
     [{ ...mac, assets: [{ ...mac.assets[0], digest: null }] }],
@@ -49,9 +50,11 @@ test('staging checks signed and archived bytes and keeps the original download m
     () => stage(inventory([cli, mac], legacy, targets), targets, () => Buffer.from('bad'), dir),
     /SHA-256/,
   )
+  writeFileSync(join(signedDir, 'appcast.xml'), 'feed')
   writeFileSync(path, signed)
   restore()
   assert.equal(manifest(dir).size, 4)
+  assert.equal(readFileSync(join(dir, 'appcast.xml'), 'utf8'), 'feed')
   assert.equal(readFileSync(join(dir, signed), 'utf8'), signed)
   assert.throws(restore, /EEXIST/)
   writeFileSync(manifestPath, digest('key') + '  ../test.dmg\n')
@@ -78,4 +81,18 @@ test('an untrusted event cannot start an official release', () => {
       }),
     /workflow/,
   )
+})
+
+test('site-only releases restore the exact feed together with the previously signed Mac build', (t) => {
+  const plan = inventory([mac], legacy, targets)
+  for (const tampered of [true, false]) {
+    const dir = mkdtempSync(join(tmpdir(), 'sharing-site-'))
+    t.after(() => rmSync(dir, { recursive: true, force: true }))
+    const restore = () => stage(plan, targets, (id) => Buffer.from(id === 3 ? signed : tampered ? 'bad' : 'appcast.xml'), dir)
+    if (tampered) assert.throws(restore, /appcast.xml/)
+    else {
+      restore()
+      assert.equal(readFileSync(join(dir, 'appcast.xml'), 'utf8'), 'appcast.xml')
+    }
+  }
 })

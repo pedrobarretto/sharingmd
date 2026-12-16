@@ -102,6 +102,8 @@ if [[ "${1:-}" == "--sign-built" ]]; then
     ./check-universal.sh "$helper"
     ./check-universal.sh "$app/Contents/MacOS/SharingMD"
     flags=(--force --sign "$SIGNING_IDENTITY" --options runtime --timestamp)
+    plutil -insert SharingMDDistribution -bool YES "$plist"
+    codesign "${flags[@]}" "$app/Contents/Frameworks/Sparkle.framework"
     codesign "${flags[@]}" --identifier com.sharingmd.mac.mcp "$helper"
     codesign "${flags[@]}" "$app"
 else

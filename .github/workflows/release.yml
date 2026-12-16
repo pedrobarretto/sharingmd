@@ -62,6 +62,10 @@ jobs:
           APPLE_API_KEY_BASE64: ${{ secrets.APPLE_API_KEY_BASE64 }}
           APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
           APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+      - name: Sign the update feed and the final notarized disk image
+        run: ./appcast.sh
+        env:
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: signed-mac
@@ -70,6 +74,7 @@ jobs:
           path: |
             macos/out/SharingMD-*.dmg
             macos/out/SharingMD-*.dmg.sha256
+            macos/out/appcast.xml
 
   package:
     needs: [plan, sign]

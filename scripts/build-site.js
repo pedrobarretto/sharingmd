@@ -1,3 +1,4 @@
+import { checkUpdate } from './appcast.js'
 import { manifest, macVersion as approvedMacVersion, restoreLegacy } from './downloads.js'
 import { build } from 'esbuild'
 import sharp from 'sharp'
@@ -159,6 +160,10 @@ for (const file of [dmg, linux, cli, ...previous]) {
       throw Error('SHA-256 do DMG divergente em ' + file)
     write(target + '.sha256', macChecksum)
   }
+}
+if (process.env.RELEASE_BUILD === 'true' || existsSync('releases/appcast.xml')) {
+  copy('releases/appcast.xml', 'dist/appcast.xml')
+  checkUpdate(macVersion)
 }
 write(
   downloads + '/SHA256SUMS',

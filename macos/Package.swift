@@ -12,13 +12,23 @@ dependencies.append(.package(url: "https://github.com/apple/swift-crypto.git", e
 core.append(.product(name: "Crypto", package: "swift-crypto"))
 #endif
 
+#if os(macOS)
+dependencies += [
+    .package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.11.0"),
+]
+#endif
+
 var targets: [Target] = [
     .target(name: "SharingCore", dependencies: core),
     .executableTarget(name: "SharingMCP", dependencies: ["SharingCore"]),
     .testTarget(name: "SharingCoreTests", dependencies: ["SharingCore"]),
 ]
 #if os(macOS)
-targets.append(.executableTarget(name: "SharingMD", dependencies: ["SharingCore"]))
+targets.append(.executableTarget(
+    name: "SharingMD",
+    dependencies: ["SharingCore", .product(name: "Sparkle", package: "Sparkle")],
+    linkerSettings: [.unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"])]
+))
 targets.append(.testTarget(name: "SharingMDTests", dependencies: ["SharingMD", "SharingCore"]))
 #endif
 
