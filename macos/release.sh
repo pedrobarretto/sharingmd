@@ -1,5 +1,5 @@
 #!/bin/bash
-# Run only on a trusted Mac. Signing keys and notarization credentials stay in Keychain.
+# Local releases use Keychain profiles. CI uses a temporary App Store Connect key.
 set -euo pipefail
 cd "$(dirname "$0")"
 case "${1:-}" in
@@ -13,8 +13,14 @@ done
 profile=${NOTARY_PROFILE:-SharingMD}
 version=$(cat VERSION)
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
-notary=(--keychain-profile "$profile")
-if [[ -n "${NOTARY_KEYCHAIN:-}" ]]; then notary+=(--keychain "$NOTARY_KEYCHAIN"); fi
+if [[ "${1:-}" == "--sign-built" ]]; then
+    [[ -s "${NOTARY_API_KEY:?}" ]]
+    notary=(--key "$NOTARY_API_KEY" --key-id "${NOTARY_KEY_ID:?}" --issuer "${NOTARY_ISSUER:?}")
+    unset NOTARY_API_KEY NOTARY_KEY_ID NOTARY_ISSUER
+else
+    notary=(--keychain-profile "$profile")
+    if [[ -n "${NOTARY_KEYCHAIN:-}" ]]; then notary+=(--keychain "$NOTARY_KEYCHAIN"); fi
+fi
 app="$PWD/out/SharingMD.app"
 dmg="$PWD/out/SharingMD-$version.dmg"
 # A certificate can appear in several keychains, and distinct certificates
@@ -68,7 +74,9 @@ fi
 check_profile() {
     xcrun notarytool history "${notary[@]}" >/dev/null
 }
-if [[ "${1:-}" == "--check" || "${1:-}" == "--sign-built" ]]; then
+if [[ "${1:-}" == "--sign-built" ]]; then
+    check_profile || { echo "Confira o acesso da chave de equipe ao serviço de notarização." >&2; exit 1; }
+elif [[ "${1:-}" == "--check" ]]; then
     check_profile || { echo "Confira a conexão e o perfil com ./release.sh --setup" >&2; exit 1; }
 elif ! check_profile 2>/dev/null; then
     # Developer ID Application names end in the Apple developer team's ID.
@@ -119,7 +127,7 @@ notarize() {
     local file="$1" report="$PWD/out/notary-$2.json" submission status
     rm -f "$report"
     if ! xcrun notarytool submit "$file" "${notary[@]}" --wait --output-format json > "$report"; then
-        echo "Falha na submissão. Consulte o histórico do notarytool com o perfil $profile." >&2
+        echo "Falha na submissão. Consulte o histórico do notarytool." >&2
         return 1
     fi
     submission=$(plutil -extract id raw -o - "$report")
