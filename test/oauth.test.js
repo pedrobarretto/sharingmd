@@ -279,8 +279,9 @@ test('only the exact Vercel MCP and issuer can use the separate registration and
 })
 
 test('desktop login binds the reviewed URL and only emits a browser link and local status', async (t) => {
+  const lock = join(home, '.lock')
   let access = 'user:grant:fixture-private'
-  const provider = await mock(t, (path, body) => {
+  const provider = await mock(t, (path, body, res) => {
     if (path === '/.well-known/oauth-protected-resource/mcp')
       return { resource: config.url, authorization_servers: [provider.origin] }
     if (path === '/.well-known/oauth-authorization-server')
@@ -293,6 +294,14 @@ test('desktop login binds the reviewed URL and only emits a browser link and loc
         code_challenge_methods_supported: ['S256'],
       }
     if (path === '/register') return { ...JSON.parse(body), client_id: 'public' }
+    if (path === '/token' && access === 'user:grant:fixture-private') {
+      write(lock, 'fixture')
+      setTimeout(() => rmSync(lock, { force: true }), 200)
+    }
+    if (path === '/token' && access === null) {
+      res.writeHead(400)
+      return { error: 'invalid_grant', error_description: 'fixture-private' }
+    }
     if (path === '/token') return { token_type: 'Bearer', access_token: access }
   })
   const config = { type: 'http', url: provider.origin + '/mcp' }
@@ -323,6 +332,7 @@ test('desktop login binds the reviewed URL and only emits a browser link and loc
   assert.deepEqual(await run(config.url + '/changed'), [{ error: 'approval' }])
   assert.equal(provider.calls.length, 0)
   const events = await run(config.url)
+  assert.equal(provider.calls.filter(({ path }) => path === '/token').length, 1)
   assert.equal(events.length, 2)
   assert.deepEqual(events[1], { id: 'demo', status: 'connected' })
   assert.equal(JSON.parse(readFileSync(join(home, 'oauth/demo.json'))).access, access)
@@ -330,5 +340,12 @@ test('desktop login binds the reviewed URL and only emits a browser link and loc
     assert.deepEqual((await run(config.url))[1], { error: 'token' })
     assert.equal(JSON.parse(readFileSync(join(home, 'oauth/demo.json'))).access, 'user:grant:fixture-private')
   }
+  access = null
+  assert.deepEqual((await run(config.url))[1], { error: 'exchange' })
+  access = 'valid'
+  write(lock, 'fixture')
+  assert.deepEqual((await run(config.url))[1], { error: 'storage' })
+  rmSync(lock)
+  assert.equal(JSON.parse(readFileSync(join(home, 'oauth/demo.json'))).access, 'user:grant:fixture-private')
   await oauthCommand('logout', 'demo')
 })

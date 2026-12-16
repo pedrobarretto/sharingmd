@@ -125,7 +125,11 @@ class LoginFailure extends Error {
 
 // Only this interactive command can discover endpoints, register a client or request consent.
 async function login(id, config, trusted, onAuthorize) {
-  prepareStorage()
+  try {
+    prepareStorage()
+  } catch {
+    throw new LoginFailure('storage', 'Confira as permissões da pasta OAuth local.')
+  }
   const server = endpoint(config.url)
   const origin = trusted === undefined ? server.origin : endpoint(trusted).origin
   if (trusted !== undefined) check(trusted === origin || trusted === origin + '/')
@@ -231,7 +235,11 @@ async function login(id, config, trusted, onAuthorize) {
       throw new LoginFailure('exchange', 'Falha ao trocar o código OAuth. Inicie outro login.')
     })
     try {
-      await locked(() => persist(id, config, { issuer, tokenEndpoint, clientInformation, resource }, tokens))
+      // Returning to the app can briefly lock the library during a refresh.
+      // Retry only acquisition, never replay the authorization code exchange.
+      await locked(() => persist(id, config, { issuer, tokenEndpoint, clientInformation, resource }, tokens), {
+        retries: 10,
+      })
     } catch (error) {
       if (error instanceof LoginFailure) throw error
       throw new LoginFailure('storage', 'Não foi possível salvar o login. Confira o acesso e a pasta local.')

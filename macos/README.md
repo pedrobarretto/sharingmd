@@ -1,6 +1,6 @@
 # SharingMD para macOS
 
-App nativo em SwiftUI para macOS 14 ou superior, com binários universais para Apple Silicon e Intel. O app e o servidor MCP são executáveis Swift. O modo direto funciona sem Node, npm ou a CLI do SharingMD. O gateway opcional usa a CLI instalada no Mac. A sincronização opcional usa o Git do macOS e requer as ferramentas de linha de comando do Xcode e acesso ao remoto.
+App nativo em SwiftUI para macOS 14 ou superior, com binários universais para Apple Silicon e Intel. O app e o servidor MCP são executáveis Swift. O modo direto funciona sem Node, npm ou a CLI do SharingMD. O gateway inclui a CLI e instala uma cópia privada do Node.js. Também aceita uma CLI externa. A sincronização opcional usa o Git do macOS e requer as ferramentas de linha de comando do Xcode e acesso ao remoto.
 
 ## Atualizar o app
 
@@ -16,9 +16,10 @@ Instale o Xcode 26 ou posterior (Swift 6.2 ou mais recente). O SDK do macOS 26 h
 
 O build usa o SDK do Xcode selecionado. Antes de assinar, o script confere o SDK gravado no executável para Intel e Apple Silicon. Se alguma arquitetura indicar uma versão inferior a 26, confira `xcode-select -p` e `xcrun --sdk macosx --show-sdk-version` e recompile.
 
-Na pasta raiz deste checkout, execute os comandos abaixo no Terminal.
+Para compilar a CLI incluída, use Node.js 22.16 ou superior e npm. Na raiz do projeto, execute os comandos abaixo no Terminal.
 
 ```sh
+npm ci --ignore-scripts
 cd macos
 swift test
 ./build.sh
@@ -40,7 +41,11 @@ No app, comece em **Memórias → Nova memória**. O app lê os arquivos de `~/.
 
 ## Gateway local
 
-Em **Agentes**, abra **Configurar acesso…** ou **Acesso**. O app sugere **Gateway local** para novos agentes. Conexões existentes mantêm o modo escolhido. Para migrar, ative o gateway e confirme o caminho absoluto de uma instalação de confiança do executável `sharingmd` fora da biblioteca. Use `command -v sharingmd` para localizar a CLI. O agente deve conseguir encontrar o Node.js 22.16 ou superior no seu ambiente. A revisão verifica o caminho sem executar a CLI. A tela de logins usa a CLI aprovada. Atualize o app e a CLI juntos e reaplique o acesso após trocar o executável ou migrar de uma versão anterior.
+Em **Agentes**, abra **Configurar acesso…** ou **Acesso**. Novas conexões usam o gateway e a CLI do app por padrão. Para migrar uma conexão existente, ative **Gateway local**, clique em **Usar CLI do app** e depois em **Revisar alterações…**. Confira o que cada agente pode acessar e clique em **Aplicar alterações**. Repita para o segundo agente. As instalações externas, inclusive launchers personalizados, permanecem intactas.
+
+Na primeira revisão o app baixa do site oficial do Node.js o pacote da arquitetura em uso e instala o executável e a licença em `~/Library/Application Support/SharingMD/Runtime`. A CLI acompanha o app. Ao abrir uma versão nova com o gateway gerenciado configurado, o app prepara a versão de Node.js indicada por ela. O launcher confere os hashes SHA-256 da CLI e do Node.js antes de executar. A instalação verifica também o arquivo baixado. Uma instalação íntegra funciona offline. Se faltar o runtime ou o download falhar, volte a **Acesso** e revise novamente com internet. O app não modifica o shell, Homebrew, mise ou o Node.js global.
+
+Para gerenciar as dependências por conta própria, use **Escolher CLI externa…** e selecione o executável `sharingmd` fora da biblioteca. Nesse modo, mantenha o Node.js 22.16 ou superior acessível ao app e aos agentes. Revise e reaplique o acesso após trocar o executável.
 
 Logins diretos permanecem no agente. Depois de aplicar, autorize cada serviço uma vez em **Logins MCP**. Repita a configuração de acesso no segundo agente para usar a mesma conta. Confira os [limites do OAuth local](../docs/oauth.md).
 
