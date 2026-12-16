@@ -84,7 +84,7 @@ struct AuthenticationView: View {
 
     private func row(_ item: Item) -> some View {
         let status = states[item.name]
-        let active = status == .connected || status == .oauth
+        let active = status?.isAuthenticated == true
         return HStack(spacing: 14) {
             ProviderIcon(endpoint: item.summary)
             VStack(alignment: .leading, spacing: 5) {
@@ -121,7 +121,11 @@ struct AuthenticationView: View {
                     return client.statuses([item])
                 }.value
                 states[item.name] = updated[item.name]
-                message = "Login concluído no " + agent.title + "."
+                if updated[item.name]?.isAuthenticated == true {
+                    message = "Login concluído no " + agent.title + "."
+                } else {
+                    problem = "O " + agent.title + " não confirmou o login em " + item.name + ". Clique em Verificar logins."
+                }
             } catch { problem = error.localizedDescription }
         }
     }

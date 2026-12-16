@@ -66,6 +66,11 @@ final class ImportTests: XCTestCase {
         XCTAssertNil(token.oauthEndpoint)
         let mismatch = #"[{"name":"docs","transport":{"url":"https://other.example/"},"auth_status":"oauth"}]"#
         XCTAssertEqual(AgentAuthentication.codexStatus(Data(mismatch.utf8), item: item), .pending)
+        let matching = mismatch.replacingOccurrences(of: "https://other.example/", with: "https://example.org/mcp")
+        XCTAssertEqual(AgentAuthentication.codexStatus(Data(matching.utf8), item: item), .oauth)
+        let unknown = matching.replacingOccurrences(of: "oauth", with: "unknown")
+        XCTAssertEqual(AgentAuthentication.codexStatus(Data(unknown.utf8), item: item), .unknown)
+        XCTAssertFalse(AuthenticationStatus.unknown.isAuthenticated)
         for agent in Agent.allCases {
             let path = base.appendingPathComponent(".local/bin/" + agent.id)
             let script = """
@@ -73,7 +78,7 @@ final class ImportTests: XCTestCase {
             case "$*" in
               "mcp list --json")
                 status=not_logged_in
-                if test -f signed-codex; then status=oauth; fi
+                if test -f signed-codex; then status=o_auth; fi
                 printf '[{"name":"docs","transport":{"url":"https://example.org/mcp"},"auth_status":"%s"}]' "$status" ;;
               "mcp get docs")
                 echo "URL: https://example.org/mcp"
@@ -88,7 +93,9 @@ final class ImportTests: XCTestCase {
             XCTAssertEqual(client.statuses([item])["docs"], .signedOut)
             XCTAssertThrowsError(try client.login(token))
             try client.login(item)
-            XCTAssertEqual(client.statuses([item])["docs"], agent == .codex ? .oauth : .connected)
+            let status = try XCTUnwrap(client.statuses([item])["docs"])
+            XCTAssertEqual(status, agent == .codex ? .oauth : .connected)
+            XCTAssertTrue(status.isAuthenticated)
         }
     }
 
