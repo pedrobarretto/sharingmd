@@ -3,6 +3,17 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 app="$PWD/out/SharingMD.app"
+# AppKit chooses its window and sidebar behavior from the linked SDK. Check
+# the actual load command in each slice before signing local or CI builds.
+for arch in arm64 x86_64; do
+    sdk=$(xcrun vtool -arch "$arch" -show-build "$app/Contents/MacOS/SharingMD" |
+        awk '$1 == "sdk" {print $2}')
+    if [[ ! "$sdk" =~ ^[0-9]+(\.[0-9]+)*$ || "${sdk%%.*}" -lt 26 ]]; then
+        echo "SharingMD ($arch): SDK gravado ${sdk:-ausente}. Recompile com o SDK do macOS 26 ou superior." >&2
+        exit 1
+    fi
+    echo "SharingMD ($arch): SDK do macOS $sdk"
+done
 framework="$app/Contents/Frameworks/Sparkle.framework"
 sparkle="$framework/Versions/B"
 helper="$app/Contents/Helpers/SharingMCP"

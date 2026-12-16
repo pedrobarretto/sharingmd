@@ -225,6 +225,7 @@ struct SidebarStyle: ButtonStyle {
             }
             .opacity(configuration.isPressed ? 0.65 : 1)
             .animation(reduced ? nil : .easeOut(duration: 0.12), value: selected)
+            .animation(reduced ? nil : .easeOut(duration: 0.10), value: hovering)
             .onHover { hovering = $0 }
     }
 }

@@ -6,6 +6,10 @@ version=$(cat VERSION)
 build=${BUILD_NUMBER:-1}
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$build" =~ ^[0-9]+$ ]] || exit 1
 export MACOSX_DEPLOYMENT_TARGET=14.0
+# SwiftPM on Xcode 27 can link against the deployment target as the SDK
+# even with --sdk. The native backend preserves the selected SDK at link time.
+sdk=$(xcrun --sdk macosx --show-sdk-path)
+export SDKROOT="$sdk"
 app="$PWD/out/SharingMD.app"
 icons="$PWD/out/SharingMD.iconset"
 mkdir -p out
@@ -23,11 +27,12 @@ cp ../assets/sharingmd-avatar.png "$app/Contents/Resources/SharingMD-Light.png"
 cp ../assets/sharingmd-dark.png "$app/Contents/Resources/SharingMD-Dark.png"
 cp -R Sources/SharingMD/ProviderIcons "$app/Contents/Resources/"
 for arch in arm64 x86_64; do
-    swift build -c release --arch "$arch" -Xswiftc -DSHARINGMD_APP \
+    options=(--build-system native --sdk "$sdk" -c release --arch "$arch")
+    swift build "${options[@]}" -Xswiftc -DSHARINGMD_APP \
         -Xswiftc -file-prefix-map -Xswiftc "$PWD=SharingMD" \
         -Xswiftc -debug-prefix-map -Xswiftc "$PWD=SharingMD" \
         -Xcc "-ffile-prefix-map=$PWD=SharingMD"
-    dir=$(swift build -c release --arch "$arch" --show-bin-path)
+    dir=$(swift build "${options[@]}" --show-bin-path)
     cp "$dir/SharingMD" "out/SharingMD-$arch"
     cp "$dir/SharingMCP" "out/SharingMCP-$arch"
 done

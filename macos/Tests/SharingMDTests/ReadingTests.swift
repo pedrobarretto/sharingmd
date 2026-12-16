@@ -172,7 +172,8 @@ final class ReadingTests: XCTestCase {
                 // The hosted SwiftUI sidebar is absent from the runner's accessibility tree.
                 // Send clicks only to this fixture, measured from the top of its content.
                 @MainActor func press(_ title: String, top: CGFloat) async throws {
-                    let point = NSPoint(x: 85, y: window.contentLayoutRect.maxY - top)
+                    // Click the empty part of the row so the highlight is visible at the click.
+                    let point = NSPoint(x: 174, y: window.contentLayoutRect.maxY - top)
                     @MainActor func event(_ type: NSEvent.EventType) throws -> NSEvent {
                         try XCTUnwrap(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],
                             timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
@@ -189,7 +190,19 @@ final class ReadingTests: XCTestCase {
                     }
                     try await Task.sleep(for: .milliseconds(500))
                     XCTAssertEqual(window.title, title)
+                    // The title alone can pass when the sidebar draws a toolbar-height
+                    // below its hit targets. Check the composited window at the same point.
+                    let host = try XCTUnwrap(window.contentView)
+                    let rendered = try await snapshot(window, host: host)
+                    if rendered.pixelsHigh == Int(window.frame.height) {
+                        let pixel = try XCTUnwrap(rendered.colorAt(x: Int(point.x),
+                            y: Int(window.frame.height - point.y))?.usingColorSpace(.sRGB))
+                        XCTAssertGreaterThan(pixel.redComponent - pixel.greenComponent, 0.04,
+                                             "No selection visible at the click on \(title)")
+                    }
                 }
+                try await press("Skills", top: 155)
+                try await press("Servidores MCP", top: 192)
                 try await press("Uso", top: 263)
                 if page == "Logins MCP" {
                     try await press("Memórias", top: 118)
