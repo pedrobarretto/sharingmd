@@ -1,5 +1,6 @@
 import XCTest
 import SwiftUI
+import ScreenCaptureKit
 import SharingCore
 @testable import SharingMD
 
@@ -39,21 +40,45 @@ final class ReadingTests: XCTestCase {
         let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: home) }
         let library = Library(home: home, user: home)
-        func capture<V: View>(_ view: V, _ name: String, _ width: CGFloat, _ height: CGFloat, dark: Bool = false) async throws {
+        // A view bitmap omits composited layers such as the sidebar and glass buttons.
+        // Restrict the capture to this test process and the exact fixture window.
+        func snapshot(_ window: NSWindow, host: NSView) async throws -> NSBitmapImageRep {
+            if #available(macOS 14.4, *),
+               let content = try? await SCShareableContent.currentProcess,
+               let target = content.windows.first(where: { Int($0.windowID) == window.windowNumber }) {
+                let config = SCStreamConfiguration()
+                config.width = Int(target.frame.width)
+                config.height = Int(target.frame.height)
+                config.showsCursor = false
+                config.ignoreShadowsSingleWindow = true
+                let filter = SCContentFilter(desktopIndependentWindow: target)
+                if let image = try? await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config) {
+                    return NSBitmapImageRep(cgImage: image)
+                }
+            }
+            print("Composited window unavailable. Exporting a view bitmap for this preview.")
+            let image = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+            host.cacheDisplay(in: host.bounds, to: image)
+            return image
+        }
+
+        func capture<V: View>(_ view: V, _ name: String, _ width: CGFloat, _ height: CGFloat,
+                              dark: Bool = false, titled: Bool = false) async throws {
             let frame = CGRect(x: 0, y: 0, width: width, height: height)
-            let window = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
-            let host = NSHostingView(rootView: view.frame(width: width, height: height)
+            let style: NSWindow.StyleMask = titled ? [.titled, .closable, .miniaturizable, .resizable] : [.borderless]
+            let window = NSWindow(contentRect: frame, styleMask: style, backing: .buffered, defer: false)
+            defer { window.orderOut(nil) }
+            let host = NSHostingView(rootView: view.frame(width: width, height: height, alignment: .topLeading)
                 .background(Color.paper).tint(Color.actionInk).environment(\.locale, Locale(identifier: "pt_BR")))
             window.contentView = host
             window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
-            window.orderFrontRegardless()
+            window.center()
+            window.makeKeyAndOrderFront(nil)
             try await Task.sleep(for: .seconds(1))
             host.layoutSubtreeIfNeeded()
-            let image = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
-            host.cacheDisplay(in: host.bounds, to: image)
+            let image = try await snapshot(window, host: host)
             let data = try XCTUnwrap(image.representation(using: .png, properties: [:]))
             try data.write(to: URL(fileURLWithPath: output).appendingPathComponent(name + ".png"))
-            window.orderOut(nil)
         }
         try await capture(Marketplace(library: library, kind: .skills, installed: ["figma"], added: { _ in }), "skills", 650, 540)
         try await capture(Marketplace(library: library, kind: .mcps, installed: [], added: { _ in }), "mcps", 650, 540)
@@ -121,9 +146,9 @@ final class ReadingTests: XCTestCase {
                           "servidor-local", 520, 555)
         let updates = AppUpdates()
         try await capture(LibraryView(appearance: .constant(.light), library: library, initialKind: .skills)
-            .environmentObject(updates), "biblioteca", 1180, 750)
+            .environmentObject(updates), "biblioteca", 1180, 750, titled: true)
         try await capture(LibraryView(appearance: .constant(.dark), library: library, initialKind: .mcps)
-            .environmentObject(updates), "servidores", 960, 555, dark: true)
+            .environmentObject(updates), "servidores", 960, 555, dark: true, titled: true)
         try await capture(DocumentView(item: item, items: [item], navigate: { _ in }, edit: {}, reveal: {}, delete: {}), "leitura", 680, 720)
         try await capture(DocumentView(item: item, items: [item], navigate: { _ in }, edit: {}, reveal: {}, delete: {}),
                           "leitura-compacta", 390, 555, dark: true)

@@ -373,9 +373,11 @@ struct LibraryView: View {
                     Button(value.action, systemImage: value.symbol) { panel = .editor(Draft(value)) }
                 }
             } label: {
-                Label(kind.addTitle, systemImage: "plus").labelStyle(.titleAndIcon).lineLimit(1)
+                Label(kind == .memories ? "Criar" : "Adicionar", systemImage: "plus")
+                    .labelStyle(.titleAndIcon).fixedSize()
             } primaryAction: { add() }
-            .menuStyle(.button).keyboardShortcut("n")
+            .menuStyle(.button).fixedSize().keyboardShortcut("n")
+            .accessibilityLabel(kind.addTitle)
             .help(kind.addTitle + " (⌘N)")
             Spacer(minLength: 0)
             Button("Importar", systemImage: "square.and.arrow.down", action: importFile)
