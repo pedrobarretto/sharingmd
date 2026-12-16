@@ -166,24 +166,36 @@ final class ReadingTests: XCTestCase {
         // Exercise the transition from the split library through the real sidebar.
         let frame = CGRect(x: 0, y: 0, width: 1000, height: 640)
         let content = NSWindow.contentRect(forFrameRect: frame, styleMask: windowStyle)
-        for (page, action, name) in [("Uso", "Analisar uso", "uso-janela"),
-                                     ("Logins MCP", "Verificar logins", "logins-janela")] {
+        for (page, name) in [("Uso", "uso-janela"), ("Logins MCP", "logins-janela")] {
             let image = try await capture(LibraryView(appearance: .constant(.light), library: library)
                 .environmentObject(updates), name, content.width, content.height, titled: true) { window in
-                @MainActor func press(_ title: String) async throws {
-                    let button = try XCTUnwrap(self.button(title, in: window), title)
-                    XCTAssertTrue(button.accessibilityPerformPress(), title)
+                // The hosted SwiftUI sidebar is absent from the runner's accessibility tree.
+                // Send clicks only to this fixture, measured from the top of its content.
+                @MainActor func press(_ title: String, top: CGFloat) async throws {
+                    let point = NSPoint(x: 85, y: window.contentLayoutRect.maxY - top)
+                    @MainActor func event(_ type: NSEvent.EventType) throws -> NSEvent {
+                        try XCTUnwrap(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],
+                            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                            context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+                    }
+                    // AppKit may track the mouse synchronously during mouseDown.
+                    let down = try event(.leftMouseDown)
+                    let up = try event(.leftMouseUp)
+                    window.postEvent(up, atStart: true)
+                    window.sendEvent(down)
+                    if let pending = window.nextEvent(matching: .leftMouseUp, until: .distantPast,
+                                                      inMode: .default, dequeue: true) {
+                        window.sendEvent(pending)
+                    }
                     try await Task.sleep(for: .milliseconds(500))
+                    XCTAssertEqual(window.title, title)
                 }
+                try await press("Uso", top: 263)
                 if page == "Logins MCP" {
-                    try await press("Uso")
-                    try await press("Memórias")
-                    XCTAssertNotNil(self.button("Nova memória", in: window))
+                    try await press("Memórias", top: 118)
+                    try await press("Logins MCP", top: 300)
                 }
-                try await press(page)
-                XCTAssertNotNil(self.button(action, in: window), action)
             }
-            // Accessibility can expose controls even if a transition leaves the pane invisible.
             // Sample the content area, excluding the toolbar and sidebar.
             var ink = 0
             for y in stride(from: image.pixelsHigh / 6, to: image.pixelsHigh * 5 / 6, by: 4) {
@@ -197,18 +209,5 @@ final class ReadingTests: XCTestCase {
         try await capture(DocumentView(item: item, items: [item], navigate: { _ in }, edit: {}, reveal: {}, delete: {}), "leitura", 680, 720)
         try await capture(DocumentView(item: item, items: [item], navigate: { _ in }, edit: {}, reveal: {}, delete: {}),
                           "leitura-compacta", 390, 555, dark: true)
-    }
-
-    @MainActor
-    private func button(_ title: String, in element: NSAccessibilityProtocol) -> NSAccessibilityProtocol? {
-        if element.accessibilityRole() == .button,
-           [element.accessibilityTitle(), element.accessibilityLabel(), element.accessibilityHelp()]
-            .contains(where: { $0?.contains(title) == true }) {
-            return element
-        }
-        for case let child as NSAccessibilityProtocol in element.accessibilityChildren() ?? [] {
-            if let match = button(title, in: child) { return match }
-        }
-        return nil
     }
 }
