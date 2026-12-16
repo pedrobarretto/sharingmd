@@ -20,13 +20,20 @@ struct DocumentView: View {
         item.kind == .skills ? item.name + "/SKILL.md" : item.name + item.kind.suffix
     }
 
+    private var source: Binding<Bool> { item.kind == .skills ? $skillSource : $memorySource }
+
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 12) {
-                Label(fileName, systemImage: item.kind.symbol)
-                    .font(.system(.callout, design: .monospaced))
-                    .foregroundStyle(Color.muted)
-                    .lineLimit(1).truncationMode(.middle).help(fileName)
+            HStack(spacing: 10) {
+                if item.kind != .mcps {
+                    ChoiceBar(values: [false, true], selection: source) { raw in
+                        Label(raw ? "Markdown" : "Leitura", systemImage: raw ? "chevron.left.forwardslash.chevron.right" : "book")
+                            .fixedSize()
+                    }
+                } else if item.oauthEndpoint != nil {
+                    Button("Logins MCP", systemImage: "person.badge.key", action: authenticate)
+                        .controlSize(.large)
+                }
                 Spacer(minLength: 0)
                 Button {
                     let pasteboard = NSPasteboard.general
@@ -58,32 +65,38 @@ struct DocumentView: View {
                 }
                 .labelStyle(.iconOnly).menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
                 .help("Mais ações")
-                Button(action: edit) { Label("Editar", systemImage: "pencil") }
-                    .buttonStyle(ActionStyle(prominent: true)).keyboardShortcut("e")
+                Button(action: edit) {
+                    ViewThatFits(in: .horizontal) {
+                        Label("Editar", systemImage: "pencil").fixedSize()
+                        Image(systemName: "pencil").accessibilityLabel("Editar")
+                    }
+                }
+                    .primaryActionStyle().keyboardShortcut("e")
                     .help("Editar (⌘E)")
             }
-            .padding(.horizontal, 22).padding(.vertical, 16)
+            .padding(.horizontal, 14).frame(height: 62)
+            Divider()
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
-                    VStack(alignment: .leading, spacing: 12) {
-                        Capsule().fill(Color.vermilion).frame(width: 32, height: 4)
-                            .accessibilityHidden(true)
-                        Text(item.title)
-                            .font(.system(size: 28, weight: .semibold, design: .serif))
-                            .fixedSize(horizontal: false, vertical: true)
-                            .accessibilityAddTraits(.isHeader)
-                        HStack(spacing: 6) {
-                            Image(systemName: "clock")
-                            Text(item.modified, format: .dateTime.day().month(.abbreviated).year().hour().minute())
+                    HStack(spacing: 14) {
+                        if item.kind == .mcps {
+                            ProviderIcon(endpoint: item.summary, size: 46)
                         }
-                        .font(.callout).foregroundStyle(Color.muted)
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(item.title)
+                                .font(.system(size: 25, weight: .semibold)).tracking(-0.5)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .accessibilityAddTraits(.isHeader)
+                            Text(fileName)
+                                .font(.callout.monospaced()).lineLimit(1)
+                                .truncationMode(.middle).help(fileName)
+                                .foregroundStyle(Color.muted)
+                            Text(item.modified, format: .dateTime.day().month(.abbreviated).year().hour().minute())
+                                .font(.callout).foregroundStyle(Color.muted)
+                        }
                     }
                     Divider()
-                    if item.oauthEndpoint != nil {
-                        Button(action: authenticate) { Label("Gerenciar logins", systemImage: "key") }
-                            .buttonStyle(ActionStyle())
-                    }
                     if item.kind == .skills && !skillSource, let skill = try? SkillDocument(item.body) {
                         Text(verbatim: skill.description).foregroundStyle(Color.muted).lineSpacing(4)
                         MarkdownReader(source: skill.markdown)
@@ -103,19 +116,11 @@ struct DocumentView: View {
                 .textSelection(.enabled)
                 .padding(28)
                 .frame(maxWidth: 760, alignment: .leading)
-                .raisedSurface(radius: 16)
-                .padding(.horizontal, 20).padding(.top, 2).padding(.bottom, 20)
+                .animation(reduced ? nil : .easeOut(duration: 0.15), value: source.wrappedValue)
                 .frame(maxWidth: .infinity)
             }
-            if item.kind != .mcps {
-                Picker("Exibição", selection: item.kind == .skills ? $skillSource : $memorySource) {
-                    Text("Leitura").tag(false)
-                    Text("Markdown").tag(true)
-                }
-                .pickerStyle(.segmented).labelsHidden().fixedSize()
-                .padding(.top, 8).padding(.bottom, 16)
-            }
         }
+        .background(Color.surface)
         .foregroundStyle(Color.ink)
     }
 

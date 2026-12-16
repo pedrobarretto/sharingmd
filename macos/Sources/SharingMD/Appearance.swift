@@ -12,10 +12,18 @@ enum Appearance: String, CaseIterable {
         }
     }
 
-    var scheme: ColorScheme? {
+    var symbol: String {
         switch self {
-        case .light: .light
-        case .dark: .dark
+        case .light: "sun.max"
+        case .dark: "moon"
+        case .system: "desktopcomputer"
+        }
+    }
+
+    var appAppearance: NSAppearance? {
+        switch self {
+        case .light: NSAppearance(named: .aqua)
+        case .dark: NSAppearance(named: .darkAqua)
         case .system: nil
         }
     }
@@ -64,8 +72,8 @@ extension Color {
         })
     }
 
-    static let paper = adaptive(0xFAF9F6, 0x191A18)
-    static let surface = adaptive(0xFFFFFF, 0x232421)
+    static let paper = adaptive(0xF7F7F6, 0x191919)
+    static let surface = adaptive(0xFFFFFF, 0x242424)
     static let ink = adaptive(0x23231F, 0xF5F4EF)
     static let muted = adaptive(0x696860, 0xB6B6AD)
     static let vermilion = adaptive(0xE65327, 0xFF9068)
@@ -155,5 +163,68 @@ struct Notice: View {
         .padding(12)
         .background(color.opacity(0.09), in: RoundedRectangle(cornerRadius: 10))
         .transition(.opacity)
+    }
+}
+
+struct ChoiceBar<Value: Hashable, Content: View>: View {
+    let values: [Value]
+    @Binding var selection: Value
+    @ViewBuilder let label: (Value) -> Content
+    @Namespace private var highlight
+    @Environment(\.accessibilityReduceMotion) private var reduced
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(values, id: \.self) { value in
+                let selected = value == selection
+                Button { selection = value } label: {
+                    label(value)
+                        .font(.callout.weight(.medium))
+                        .foregroundStyle(selected ? Color.ink : Color.muted)
+                        .padding(.horizontal, 10).frame(minHeight: 28)
+                        .background {
+                            if selected {
+                                Capsule().fill(Color.surface)
+                                    .shadow(color: .black.opacity(0.10), radius: 2, y: 1)
+                                    .matchedGeometryEffect(id: "selection", in: highlight)
+                            }
+                        }
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+        }
+        .padding(3)
+        .background(Color.ink.opacity(0.065), in: Capsule())
+        .animation(reduced ? nil : .snappy(duration: 0.18), value: selection)
+    }
+}
+
+extension View {
+    @ViewBuilder func primaryActionStyle() -> some View {
+        if #available(macOS 26, *) {
+            buttonStyle(.glassProminent).controlSize(.large)
+        } else {
+            buttonStyle(.borderedProminent).controlSize(.large)
+        }
+    }
+}
+
+struct SidebarStyle: ButtonStyle {
+    let selected: Bool
+    @State private var hovering = false
+    @Environment(\.accessibilityReduceMotion) private var reduced
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .foregroundStyle(Color.primary)
+            .background {
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .fill(selected ? Color.vermilion.opacity(0.16) : Color.primary.opacity(hovering ? 0.06 : 0))
+            }
+            .opacity(configuration.isPressed ? 0.65 : 1)
+            .animation(reduced ? nil : .easeOut(duration: 0.12), value: selected)
+            .onHover { hovering = $0 }
     }
 }

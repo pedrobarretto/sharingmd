@@ -1,4 +1,4 @@
-// swift-tools-version: 5.10
+// swift-tools-version: 6.2
 import PackageDescription
 
 var dependencies: [Package.Dependency] = [
@@ -27,6 +27,7 @@ var targets: [Target] = [
 targets.append(.executableTarget(
     name: "SharingMD",
     dependencies: ["SharingCore", .product(name: "Sparkle", package: "Sparkle")],
+    resources: [.copy("ProviderIcons")],
     linkerSettings: [.unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"])]
 ))
 targets.append(.testTarget(name: "SharingMDTests", dependencies: ["SharingMD", "SharingCore"]))
@@ -34,5 +35,5 @@ targets.append(.testTarget(name: "SharingMDTests", dependencies: ["SharingMD", "
 
 let package = Package(
     name: "SharingMD", defaultLocalization: "pt-BR", platforms: [.macOS(.v14)],
-    dependencies: dependencies, targets: targets
+    dependencies: dependencies, targets: targets, swiftLanguageModes: [.v5]
 )

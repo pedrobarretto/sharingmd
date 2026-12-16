@@ -21,8 +21,9 @@ done
 iconutil -c icns "$icons" -o "$app/Contents/Resources/SharingMD.icns"
 cp ../assets/sharingmd-avatar.png "$app/Contents/Resources/SharingMD-Light.png"
 cp ../assets/sharingmd-dark.png "$app/Contents/Resources/SharingMD-Dark.png"
+cp -R Sources/SharingMD/ProviderIcons "$app/Contents/Resources/"
 for arch in arm64 x86_64; do
-    swift build -c release --arch "$arch" \
+    swift build -c release --arch "$arch" -Xswiftc -DSHARINGMD_APP \
         -Xswiftc -file-prefix-map -Xswiftc "$PWD=SharingMD" \
         -Xswiftc -debug-prefix-map -Xswiftc "$PWD=SharingMD" \
         -Xcc "-ffile-prefix-map=$PWD=SharingMD"

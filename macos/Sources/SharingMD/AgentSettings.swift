@@ -10,11 +10,10 @@ struct AgentSettings: View {
     @Binding var activity: Bool
 
     var body: some View {
-        Picker("Agente", selection: $activity) {
-            Text("Acesso").tag(false)
-            Text("Atividade do gateway").tag(true)
+        ChoiceBar(values: [false, true], selection: $activity) { showActivity in
+            Label(showActivity ? "Atividade do gateway" : "Acesso",
+                  systemImage: showActivity ? "waveform.path.ecg" : "slider.horizontal.3")
         }
-        .pickerStyle(.segmented).labelsHidden()
 
         if activity {
             ActivityView(library: library, agent: draft.agent)
@@ -55,7 +54,7 @@ struct AgentSettings: View {
                 .pickerStyle(.segmented)
                 ToolRules(server: "sharingmd", denied: $draft.settings.denied)
             } else {
-                Text("Conexão direta com o MCP nativo e os servidores selecionados. Dispensa Node.js. Bloqueios de ferramentas e cache só valem no gateway.")
+                Text("Conexão direta pelo app, sem Node.js. Ative o gateway para acompanhar chamadas, bloquear ferramentas e usar o cache.")
                     .foregroundStyle(Color.muted)
             }
         }.padding(16).raisedSurface()
@@ -77,9 +76,12 @@ struct AgentSettings: View {
                         disabled.wrappedValue.removeAll { $0 == item.name }
                         if !enabled { disabled.wrappedValue.append(item.name) }
                     })) {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(verbatim: item.name).fontWeight(.medium)
-                            Text(verbatim: item.summary).lineLimit(1).font(.callout).foregroundStyle(Color.muted)
+                        HStack(spacing: 10) {
+                            if kind == .mcps { ProviderIcon(endpoint: item.summary, size: 30) }
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(verbatim: item.name).fontWeight(.medium)
+                                Text(verbatim: item.summary).lineLimit(1).font(.callout).foregroundStyle(Color.muted)
+                            }
                         }
                     }.toggleStyle(.switch).controlSize(.small)
                     if kind == .mcps && draft.settings.gateway && !disabled.wrappedValue.contains(item.name) {

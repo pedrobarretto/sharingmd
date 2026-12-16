@@ -4,58 +4,59 @@ import SharingCore
 struct AuthenticationView: View {
     let library: Library
     let servers: [Item]
-    @Environment(\.dismiss) private var dismiss
-    @State private var agent: Agent = .codex
+    @Binding var agent: Agent
+    @Binding var working: Bool
+    let configure: (Agent) -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduced
     @State private var states: [String: AuthenticationStatus] = [:]
     @State private var checking = false
     @State private var signingIn: String?
-    @State private var review = false
     @State private var problem: String?
     @State private var message: String?
     @State private var revision = UUID()
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            SheetHeading(title: "Logins dos servidores MCP", symbol: "person.badge.key")
-            Picker("Agente", selection: $agent) {
-                ForEach(Agent.allCases) { agent in Text(agent.title).tag(agent) }
-            }
-            .labelsHidden().pickerStyle(.segmented).controlSize(.large).disabled(signingIn != nil)
-            Text("Logins diretos ficam com o agente. Para um MCP do gateway, use sharingmd oauth login ID no Terminal.")
-                .lineSpacing(3).foregroundStyle(Color.muted).fixedSize(horizontal: false, vertical: true)
-            ScrollView {
-                LazyVStack(spacing: 10) {
-                    ForEach(servers) { item in
-                        row(item)
+        VStack(alignment: .leading, spacing: 18) {
+            HStack {
+                ChoiceBar(values: Agent.allCases, selection: $agent) { key in
+                    HStack(spacing: 6) {
+                        ProviderIcon(agent: key, size: 18)
+                        Text(key.title)
                     }
                 }
-            }
-            .overlay {
-                if servers.isEmpty {
-                    ContentUnavailableView("Nenhum servidor HTTP sem token", systemImage: "powerplug",
-                        description: Text("Servidores locais ou com token usam as variáveis de ambiente do agente."))
+                .accessibilityElement(children: .contain).accessibilityLabel("Agente")
+                Spacer()
+                if working || checking {
+                    ProgressView().controlSize(.small)
+                    Text(working ? "Conclua o login no navegador…" : "Verificando…").foregroundStyle(Color.muted)
+                } else {
+                    Button("Verificar logins", systemImage: "arrow.clockwise") { revision = UUID() }
+                        .controlSize(.large).disabled(servers.isEmpty)
                 }
             }
+            .disabled(working)
+            Text("Cada agente mantém seus próprios logins neste Mac. Para servidores do gateway, use `sharingmd oauth login ID` no Terminal.")
+                .lineSpacing(3).foregroundStyle(Color.muted).fixedSize(horizontal: false, vertical: true)
+                .textSelection(.enabled)
             if let problem { Notice(text: problem) }
             if let message { Notice(text: message, success: true) }
-            HStack(spacing: 10) {
-                if signingIn != nil || checking {
-                    ProgressView().controlSize(.small)
-                    Text(signingIn == nil ? "Verificando…" : "Conclua o login no navegador…").foregroundStyle(Color.muted)
-                } else {
-                    Button("Verificar novamente", systemImage: "arrow.clockwise") { revision = UUID() }
-                        .buttonStyle(ActionStyle()).disabled(servers.isEmpty)
+            if servers.isEmpty {
+                ContentUnavailableView("Nenhum servidor HTTP sem token", systemImage: "powerplug",
+                    description: Text("Servidores locais ou com token usam as variáveis de ambiente do agente."))
+            } else {
+                ScrollView {
+                    LazyVStack(spacing: 0) {
+                        ForEach(servers) { item in
+                            if item.id != servers.first?.id { Divider().padding(.leading, 72) }
+                            row(item)
+                        }
+                    }
+                    .raisedSurface().padding(3)
                 }
-                Spacer()
-                Button("Agentes…") { review = true }.buttonStyle(ActionStyle())
-                Button("Fechar") { dismiss() }.buttonStyle(ActionStyle()).keyboardShortcut(.cancelAction)
             }
-            .disabled(signingIn != nil)
         }
-        .padding(24).frame(width: 615, height: 515)
-        .background(Color.paper).foregroundStyle(Color.ink)
-        .interactiveDismissDisabled(signingIn != nil)
-        .sheet(isPresented: $review, onDismiss: { revision = UUID() }) { AgentView(library: library) }
+        .animation(reduced ? nil : .easeOut(duration: 0.16), value: checking)
+        .onChange(of: servers.map(\.version)) { revision = UUID() }
         .task(id: agent.id + revision.uuidString) {
             states = [:]
             problem = nil
@@ -85,8 +86,7 @@ struct AuthenticationView: View {
         let status = states[item.name]
         let active = status == .connected || status == .oauth
         return HStack(spacing: 14) {
-            Image(systemName: active ? "checkmark.circle.fill" : "key")
-                .font(.title2).foregroundStyle(active ? Color.connected : Color.actionInk)
+            ProviderIcon(endpoint: item.summary)
             VStack(alignment: .leading, spacing: 5) {
                 Text(item.name).font(.headline)
                 Text(item.summary).font(.system(.caption, design: .monospaced))
@@ -94,23 +94,27 @@ struct AuthenticationView: View {
                 Text(status?.label ?? "Verificando…").font(.callout).foregroundStyle(active ? Color.connected : Color.muted)
             }
             Spacer()
-            if status == .pending {
-                Button("Revisar…") { review = true }.buttonStyle(ActionStyle())
+            if signingIn == item.name {
+                ProgressView().controlSize(.small)
+            } else if status == .pending {
+                Button("Ajustar acesso…") { configure(agent) }.controlSize(.large)
             } else if status?.canLogin == true {
-                Button(active ? "Renovar login" : "Entrar") { login(item) }
+                Button(active ? "Renovar login" : "Entrar", systemImage: "arrow.up.right") { login(item) }
+                    .help("Abrir o navegador para autorizar " + agent.title)
                     .buttonStyle(ActionStyle(prominent: !active))
             }
         }
-        .padding(14).raisedSurface().disabled(signingIn != nil)
+        .padding(18).disabled(working)
     }
 
     private func login(_ item: Item) {
+        working = true
         signingIn = item.name
         message = nil
         problem = nil
         let client = AgentAuthentication(agent: agent, library: library)
         Task {
-            defer { signingIn = nil }
+            defer { signingIn = nil; working = false }
             do {
                 let updated = try await Task.detached {
                     try client.login(item)

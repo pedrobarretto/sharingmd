@@ -5,7 +5,7 @@ import SharingCore
 struct UsageView: View {
     let library: Library
     let items: [Item]
-    @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduced
     @State private var days = 7
     @State private var agent: Agent?
     @State private var server = ""
@@ -13,26 +13,26 @@ struct UsageView: View {
     @State private var scan: Task<UsageReport, Never>?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack {
-                SheetHeading(title: "Uso", symbol: "chart.bar")
-                Spacer()
-                Button("Concluído") { dismiss() }.buttonStyle(ActionStyle()).keyboardShortcut(.cancelAction)
-            }
-            HStack {
-                Picker("Período", selection: $days) {
-                    Text("7 dias").tag(7)
-                    Text("30 dias").tag(30)
+        VStack(alignment: .leading, spacing: 18) {
+            HStack(spacing: 12) {
+                ChoiceBar(values: [7, 30], selection: $days) { count in
+                    Text("\(count) dias").monospacedDigit()
                 }
-                .pickerStyle(.segmented).frame(width: 176)
-                Picker("Agente", selection: $agent) {
-                    Text("Todos").tag(nil as Agent?)
-                    ForEach(Agent.allCases) { key in Text(key.title).tag(Optional(key)) }
+                .accessibilityElement(children: .contain).accessibilityLabel("Período")
+                Menu {
+                    Picker("Agente", selection: $agent) {
+                        Text("Todos os agentes").tag(nil as Agent?)
+                        ForEach(Agent.allCases) { key in Text(key.title).tag(Optional(key)) }
+                    }
+                    .pickerStyle(.inline)
+                } label: {
+                    Label(agent?.title ?? "Todos os agentes", systemImage: "person.2")
                 }
-                .frame(width: 190)
+                .fixedSize().controlSize(.large)
                 Spacer()
-                Button(report == nil ? "Analisar uso" : "Atualizar", action: analyze)
-                    .buttonStyle(ActionStyle(prominent: true))
+                Button(report == nil ? "Analisar uso" : "Atualizar",
+                       systemImage: report == nil ? "play.fill" : "arrow.clockwise", action: analyze)
+                    .primaryActionStyle()
             }
             .disabled(scan != nil)
             .onChange(of: days) { report = nil; server = "" }
@@ -42,13 +42,22 @@ struct UsageView: View {
             } else if let report {
                 results(report)
             } else {
-                ContentUnavailableView("Atividade neste dispositivo", systemImage: "chart.bar",
-                    description: Text("A análise lê as sessões locais dos agentes selecionados, inclusive de outros projetos. O relatório fica em memória e não inclui conversas nem argumentos."))
+                VStack(alignment: .leading, spacing: 14) {
+                    Text("Atividade neste Mac").font(.title2.weight(.semibold))
+                    Text("Veja quais skills e servidores MCP você usou, quantas chamadas falharam e como o uso variou por dia.")
+                        .lineSpacing(3)
+                    Divider()
+                    Label {
+                        Text("A análise lê as sessões locais dos agentes escolhidos em todos os projetos. O relatório fica apenas na memória e não inclui conversas nem argumentos.")
+                            .lineSpacing(3).fixedSize(horizontal: false, vertical: true)
+                    } icon: { Image(systemName: "lock") }
+                    .foregroundStyle(Color.muted).font(.callout)
+                }
+                .padding(22).raisedSurface()
             }
         }
+        .animation(reduced ? nil : .easeOut(duration: 0.18), value: scan != nil)
         .onDisappear { scan?.cancel() }
-        .padding(24).frame(width: 680, height: 590)
-        .background(Color.paper).foregroundStyle(Color.ink)
     }
 
     private func analyze() {
@@ -57,7 +66,9 @@ struct UsageView: View {
         }
         scan = task
         Task { @MainActor in
-            report = await task.value
+            let result = await task.value
+            guard !task.isCancelled else { return }
+            report = result
             server = ""
             scan = nil
         }
@@ -72,13 +83,13 @@ struct UsageView: View {
         let failures = known.filter { $0 }.count
         let rate = known.isEmpty ? "—" : (Double(failures) / Double(known.count)).formatted(.percent.precision(.fractionLength(0...1)))
         HStack {
-            Text("\(report.files) arquivo(s) de sessão").foregroundStyle(Color.muted)
+            Text("Arquivos de sessão · \(report.files)").foregroundStyle(Color.muted)
             Spacer()
             if !servers.isEmpty {
-                Picker("Servidor MCP", selection: $server) {
+                Picker("Exibir", selection: $server) {
                     Text("Todos os MCPs e skills").tag("")
                     ForEach(servers, id: \.self) { Text($0).tag($0) }
-                }.frame(maxWidth: 330)
+                }.controlSize(.large).frame(maxWidth: 310)
             }
         }
         if report.partial { Notice(text: "Análise parcial. Alguns arquivos ou registros foram ignorados.") }
@@ -94,7 +105,11 @@ struct UsageView: View {
                         metric("Chamadas MCP", String(calls.count))
                         metric("Taxa de erro MCP", rate)
                     }
-                    activity(events, days: report.days)
+                    VStack(alignment: .leading, spacing: 16) {
+                        Text("Atividade diária").font(.headline)
+                        activity(events, days: report.days)
+                    }
+                    .padding(18).raisedSurface()
                     Text("\(failures) erros em \(known.count) chamadas com resultado conhecido. \(calls.count - known.count) sem resultado.")
                         .foregroundStyle(Color.muted)
                     if server.isEmpty {
@@ -110,6 +125,7 @@ struct UsageView: View {
                     Text("Atividade recente").font(.headline)
                     ForEach(Array(events.prefix(30).enumerated()), id: \.offset) { _, event in
                         HStack {
+                            ProviderIcon(agent: event.agent, size: 24)
                             VStack(alignment: .leading) {
                                 Text(event.title).lineLimit(1)
                                 Text(event.agent.title + " · " + (event.kind == .mcp ? "MCP" : event.kind == .read ? "Leitura" : "Skill"))
@@ -147,7 +163,7 @@ struct UsageView: View {
     private func metric(_ label: String, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: 5) {
             Text(label).foregroundStyle(Color.muted)
-            Text(value).font(.title2.bold()).monospacedDigit()
+            Text(value).font(.title.bold()).monospacedDigit().contentTransition(.numericText())
         }
         .frame(maxWidth: .infinity, alignment: .leading).padding(14).raisedSurface()
     }
@@ -163,7 +179,7 @@ struct UsageView: View {
                 .foregroundStyle(by: .value("Tipo", "Skills"))
         }
         .chartForegroundStyleScale(["MCP": Color.vermilion, "Skills": Color.connected])
-        .frame(height: 145)
+        .frame(height: 175)
     }
 
     @ViewBuilder private func ranking(_ title: String, _ events: [UsageEvent], by key: KeyPath<UsageEvent, String>) -> some View {
