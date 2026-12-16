@@ -2,6 +2,14 @@
 
 App nativo em SwiftUI para macOS 14 ou superior, com binários universais para Apple Silicon e Intel. O app e o servidor MCP são executáveis Swift. O modo direto funciona sem Node, npm ou a CLI do SharingMD. O gateway opcional usa a CLI instalada no Mac. A sincronização opcional usa o Git do macOS e requer as ferramentas de linha de comando do Xcode e acesso ao remoto.
 
+## Atualizar o app
+
+Se você usa a versão 0.6.0 ou anterior, baixe a primeira versão com o atualizador pelo [site](https://sharingmd.com) quando ela estiver disponível. Feche o app e substitua a cópia em Aplicativos. Sua biblioteca fica fora do app.
+
+Nas versões oficiais com Sparkle, o SharingMD consulta o site uma vez por dia enquanto está aberto. Quando aparecer **Atualizar para…** na barra lateral, salve suas edições, clique no botão e confirme a instalação e a reabertura. Você também pode usar **SharingMD → Buscar atualizações…** ou desativar a verificação automática nesse menu. O botão ⌘R continua atualizando apenas a biblioteca.
+
+A consulta usa HTTPS e não envia suas notas, skills, servidores ou sessões. O serviço de distribuição recebe os dados normais da conexão, como IP e versão do cliente. As compilações locais de desenvolvimento não consultam o canal oficial.
+
 ## Primeiro teste no seu Mac
 
 Instale o Xcode com Swift 6.1 ou posterior. Abra o Xcode uma vez para instalar os componentes. Na pasta raiz deste checkout, execute os comandos abaixo no Terminal.

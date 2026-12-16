@@ -1,10 +1,11 @@
+import { checkUpdate } from './appcast.js'
 import { existsSync, readFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { macVersion, manifest, digest } from './downloads.js'
 
 // Do not publish a development build with a stale Mac download.
 const downloads = manifest('dist/downloads')
-macVersion(downloads, true)
+checkUpdate(macVersion(downloads, true))
 for (const [file, hash] of downloads) {
   if (digest(readFileSync('dist/downloads/' + file)) !== hash) throw Error('Download inválido: ' + file)
 }

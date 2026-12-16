@@ -21,5 +21,6 @@ async function check(path, sha) {
   throw Error('Falha ao verificar ' + path)
 }
 for (const path of ['/', '/portal/', '/api/auth']) await check(path)
+await check('/appcast.xml', digest(readFileSync('dist/appcast.xml')))
 for (const [file, sha] of expected) await check('/downloads/' + file, sha)
 console.log('Portal e downloads conferidos em produção.')

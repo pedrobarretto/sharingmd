@@ -30,6 +30,14 @@ for arch in arm64 x86_64; do
     cp "$dir/SharingMD" "out/SharingMD-$arch"
     cp "$dir/SharingMCP" "out/SharingMCP-$arch"
 done
+# Embed Sparkle without following its versioned symlinks. The service helpers
+# retain their upstream signatures and entitlements.
+sparkle=.build/artifacts/sparkle/Sparkle
+framework="$app/Contents/Frameworks/Sparkle.framework"
+mkdir -p "$app/Contents/Frameworks"
+ditto "$sparkle/Sparkle.xcframework/macos-arm64_x86_64/Sparkle.framework" "$framework"
+./check-universal.sh "$framework/Sparkle"
+cp "$sparkle/LICENSE" "$app/Contents/Resources/Sparkle-LICENSE.txt"
 main="$app/Contents/MacOS/SharingMD"
 helper="$app/Contents/Helpers/SharingMCP"
 xcrun lipo -create out/SharingMD-arm64 out/SharingMD-x86_64 -output "$main"
@@ -48,8 +56,12 @@ cp ../LICENSE "$app/Contents/Resources/LICENSE.txt"
 cat .build/checkouts/Yams/LICENSE .build/checkouts/TOMLDecoder/LICENSE.md > "$app/Contents/Resources/ThirdParty.txt"
 # Development signing is exclusively for local builds. release.sh requires a real identity.
 identity=${SIGNING_IDENTITY:--}
-flags=(--force --sign "$identity" --options runtime)
-if [[ "$identity" != "-" ]]; then flags+=(--timestamp); fi
+flags=(--force --sign "$identity")
+if [[ "$identity" != "-" ]]; then
+    flags+=(--options runtime --timestamp)
+    plutil -insert SharingMDDistribution -bool YES "$app/Contents/Info.plist"
+fi
+codesign "${flags[@]}" "$framework"
 codesign "${flags[@]}" --identifier com.sharingmd.mac.mcp "$helper"
 codesign "${flags[@]}" "$app"
 codesign --verify --deep --strict --verbose=2 "$app"

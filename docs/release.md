@@ -19,6 +19,7 @@ O workflow [Release SharingMD](../.github/workflows/release.yml) é manual. Ele 
 | `APPLE_API_KEY_ID` | Secret | Identificador da chave de equipe |
 | `APPLE_API_ISSUER_ID` | Secret | Issuer ID da equipe autorizada a notarizar |
 | `SIGNING_IDENTITY` | Variable | SHA-1 da identidade de assinatura, 40 caracteres em maiúsculas, conferido com `security find-identity -v -p codesigning` |
+| `SPARKLE_PRIVATE_KEY` | Secret | Chave Ed25519 do Sparkle exportada em Base64. A chave pública correspondente fica em `SUPublicEDKey` no Info.plist |
 
 Exporte o certificado em um Mac de confiança. Com o GitHub CLI autenticado no repositório correto, envie os arquivos diretamente para o ambiente. Substitua os caminhos abaixo. Configure os outros campos em Settings. Base64 é uma codificação reversível. Não imprima os valores nem os compartilhe em conversas.
 
@@ -27,7 +28,15 @@ base64 -i /caminho/privado/DeveloperID.p12 | tr -d '\n' | gh secret set APPLE_CE
 base64 -i /caminho/privado/AuthKey.p8 | tr -d '\n' | gh secret set APPLE_API_KEY_BASE64 --env macos-signing
 ```
 
-O runner macOS testa o app, os binários Intel e Apple Silicon e uma imagem de desenvolvimento antes de importar a identidade. A etapa de assinatura cria um chaveiro temporário, assina o auxiliar e o app, submete o app e o DMG à Apple e valida os tickets com stapler e Gatekeeper. O script limpa os arquivos de credenciais ao sair. Apenas o DMG e seu SHA-256 passam para a próxima etapa.
+O runner macOS testa o app, os binários Intel e Apple Silicon e uma imagem de desenvolvimento antes de importar a identidade. A etapa de assinatura cria um chaveiro temporário, assina o framework, o auxiliar e o app, submete o app e o DMG à Apple e valida os tickets com stapler e Gatekeeper. O script limpa os arquivos de credenciais ao sair.
+
+### Atualizações pelo Sparkle
+
+Depois da notarização, [appcast.sh](../macos/appcast.sh) assina o DMG final e o catálogo de atualizações. O catálogo usa o número crescente da execução do workflow como `CFBundleVersion`. Preserve a sequência ao migrar o workflow. O app exige assinatura do catálogo e do download antes de extrair o instalador. O empacotamento confere ambas com a chave pública do app.
+
+O DMG, seu SHA-256 e `appcast.xml` passam para o empacotamento. Cada release do Mac guarda o catálogo junto ao DMG. Ao publicar apenas o site, o workflow recupera o catálogo daquela versão e verifica o hash. Confira `https://sharingmd.com/appcast.xml` depois do deploy. Não modifique o XML assinado. Se houver rollback, restaure o catálogo e o DMG juntos.
+
+Guarde uma cópia privada da chave fora do repositório, com acesso restrito. A renovação do certificado Apple não exige trocar essa chave. Para distribuir um fork, use um identificador e uma URL próprios, gere suas chaves com `generate_keys` e atualize o verificador e o catálogo para o seu domínio. Consulte a [documentação do Sparkle](https://sparkle-project.org/documentation/).
 
 Referências da [Apple sobre notarização](https://developer.apple.com/documentation/security/customizing-the-notarization-workflow) e do [GitHub sobre certificados em runners](https://docs.github.com/en/actions/how-tos/deploy/deploy-to-third-party-platforms/sign-xcode-applications).
 

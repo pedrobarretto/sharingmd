@@ -5,11 +5,13 @@ import SharingCore
 
 @main
 struct SharingMDApp: App {
+    @StateObject private var updates = AppUpdates()
     @AppStorage("appearance") private var appearance = Appearance.light
 
     var body: some Scene {
         Window("SharingMD", id: "library") {
             LibraryView(appearance: $appearance)
+                .environmentObject(updates)
                 .frame(minWidth: 960, minHeight: 555)
                 .tint(Color.actionInk)
                 .preferredColorScheme(appearance.scheme)
@@ -17,6 +19,17 @@ struct SharingMDApp: App {
         }
         .defaultSize(width: 1180, height: 750)
         .windowToolbarStyle(.unified)
+        .commands {
+            CommandGroup(after: .appInfo) {
+                if updates.isEnabled {
+                    Button("Buscar atualizações…") { updates.check() }
+                        .disabled(!updates.canCheck)
+                    Toggle("Buscar atualizações automaticamente", isOn: Binding(
+                        get: { updates.automatic }, set: { updates.setAutomatic($0) }
+                    ))
+                }
+            }
+        }
     }
 }
 
@@ -57,6 +70,7 @@ private enum Panel: Identifiable {
 }
 
 struct LibraryView: View {
+    @EnvironmentObject private var updates: AppUpdates
     @Binding var appearance: Appearance
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduced
@@ -236,6 +250,17 @@ struct LibraryView: View {
         }
         .safeAreaInset(edge: .bottom) {
             VStack(alignment: .leading, spacing: 14) {
+                if let version = updates.availableVersion {
+                    Button { updates.check() } label: {
+                        Label("Atualizar para \(version)", systemImage: "arrow.down.circle.fill")
+                            .font(.callout.weight(.semibold))
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+                    .disabled(!updates.canCheck || panel != nil || syncing || importing)
+                    .help("Revisar a atualização do SharingMD antes de instalar")
+                }
                 Button { NSWorkspace.shared.open(library.root) } label: {
                     HStack {
                         Image(systemName: "folder").foregroundStyle(Color.actionInk)

@@ -1,3 +1,4 @@
+import { checkUpdate } from './appcast.js'
 // Production registry. A release only adds files. Reusing a version must reuse its bytes.
 import { execFileSync } from 'node:child_process'
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs'
@@ -27,6 +28,7 @@ const sources = {
 export function inventory(releases, legacy, targets) {
   const known = new Map(legacy)
   const downloads = []
+  let feed
   const latest = { mac: '0.0.0', cli: '0.0.0' }
   for (const name of legacy.keys()) {
     const kind = name.endsWith('.dmg') ? 'mac' : 'cli'
@@ -39,6 +41,12 @@ export function inventory(releases, legacy, targets) {
     const v = version(suffix)
     if (draft || prerelease || tag !== kind + '-v' + v) throw Error('Confira a release incompleta ' + tag)
     if (compare(v, latest[kind]) > 0) latest[kind] = v
+    if (kind === 'mac' && v === targets.mac) {
+      const asset = assets.find((a) => a.name === 'appcast.xml')
+      if (asset?.state !== 'uploaded' || !Number.isSafeInteger(asset.id) || !/^sha256:[a-f0-9]{64}$/.test(asset.digest))
+        throw Error('Feed de atualização ausente ou incompleto em ' + tag)
+      feed = { id: asset.id, hash: asset.digest.slice(7) }
+    }
     for (const file of files(kind, v)) {
       const asset = assets.find((a) => a.name === file)
       if (
@@ -61,7 +69,7 @@ export function inventory(releases, legacy, targets) {
     fresh[kind] = compare(v, latest[kind]) > 0
     if (!fresh[kind] && !files(kind, v).every((f) => known.has(f))) throw Error('Manifesto incompleto')
   }
-  return { known, downloads, fresh }
+  return { known, downloads, fresh, feed }
 }
 
 export function stage(plan, target, fetchAsset, folder = 'releases', signed = 'macos/out') {
@@ -80,6 +88,9 @@ export function stage(plan, target, fetchAsset, folder = 'releases', signed = 'm
     add(name, bytes, hash)
   }
   for (const { file, hash, id } of plan.downloads) add(file, fetchAsset(id), hash)
+  const xml = plan.fresh.mac ? readFileSync(join(signed, 'appcast.xml')) : fetchAsset(plan.feed.id)
+  if (plan.feed && digest(xml) !== plan.feed.hash) throw Error('SHA-256 inválido em appcast.xml')
+  writeFileSync(join(folder, 'appcast.xml'), xml, { flag: 'wx' })
 }
 
 function main(action) {
@@ -122,6 +133,7 @@ function main(action) {
       gh('api', api + '/releases/assets/' + id, '-H', 'Accept: application/octet-stream'),
     )
   } else if (action === 'archive') {
+    checkUpdate(targets.mac)
     const dir = 'dist/downloads'
     const built = manifest(dir)
     for (const [name, hash] of plan.known)
@@ -150,6 +162,7 @@ function main(action) {
         'SHA-256\n\n' + notes,
         '--latest=false',
         ...paths.map((f) => join(dir, f)),
+        ...(kind === 'mac' ? ['dist/appcast.xml'] : []),
       )
     }
   } else throw Error('Use plan, stage ou archive.')
