@@ -37,10 +37,10 @@ final class ReadingTests: XCTestCase {
             throw XCTSkip("Set SHARINGMD_SCREENSHOTS to export previews")
         }
         let app = NSApplication.shared
-        let originalIcon = app.applicationIconImage
-        defer { app.applicationIconImage = originalIcon }
         let assets = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .appendingPathComponent("../../../assets").standardizedFileURL
+        app.applicationIconImage = try XCTUnwrap(NSImage(contentsOf: assets.appendingPathComponent("sharingmd-avatar.png")))
+        defer { app.applicationIconImage = nil }
         let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: home) }
         let library = Library(home: home, user: home)
