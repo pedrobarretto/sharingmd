@@ -41,6 +41,17 @@ Para compartilhar com uma equipe, crie uma chave do [Cloud](cloud.md) por pessoa
 
 Use `[[plano-do-projeto]]` no corpo de uma nota para citar a memória com esse identificador. No painel local e no portal, abra **Grafo de memórias** para explorar as referências, ver quem citou a nota e encontrar links pendentes. Em **Memórias**, use o alfinete para priorizar uma nota nas listas e buscas. A fixação vale para a instalação ou conta atual e preserva o Markdown.
 
+## Busca de contexto pelos agentes
+
+Com a consulta `publicacao canario`, o agente encontra “Publicação canário” mesmo sem digitar os acentos. A busca exige todos os termos no item. Ela dá mais peso ao identificador, ao título ou à descrição e favorece trechos que reúnem os termos. Em caso de empate, mantém a ordem da lista. Uma consulta vazia lista os itens. As ferramentas MCP aceitam até 256 caracteres de consulta e devolvem até 30 resultados por página. Use `offset` para avançar.
+
+- `search_memories` traz um trecho de até 240 caracteres e até três IDs em cada direção. `links` indica as notas citadas e `backlinks` mostra quem citou a nota. Use `read_memory` para conferir o original antes de editar.
+- `search_skills` pesquisa o texto de `SKILL.md` e devolve uma prévia compacta, sem o cabeçalho YAML. Abra a skill instalada ou use `read_skill` no Cloud antes de executar um procedimento. A prévia pode omitir etapas e condições.
+
+No modo direto, revise e reaplique a conexão existente e reinicie o agente para habilitar a busca de skills. O comando antigo `sharingmd mcp` continua servindo apenas memórias. A conexão configurada para cada agente pesquisa somente as versões aplicadas e ainda habilitadas. Depois de alterar uma skill na biblioteca, revise e aplique novamente. O gateway também respeita bloqueios por ferramenta.
+
+O índice fica na memória do processo. A cada busca, o SharingMD confere os itens disponíveis, reaproveita trechos das versões inalteradas e refaz as conexões visíveis. O Cloud restringe resultados e conexões à seleção da chave. Referências escritas literalmente no Markdown continuam no texto compartilhado, inclusive quando a nota citada está fora da seleção.
+
 ## Uso de skills e MCPs
 
 No painel local ou no app compilado para Mac, abra **Uso → Analisar uso**. Escolha 7 ou 30 dias e Claude Code, Codex ou ambos. O gráfico mostra atividade diária. Os rankings indicam volume, erros registrados e último uso. Selecione um servidor para ver suas ferramentas ou escolha `sharingmd` para acompanhar buscas, leituras e gravações de memórias. A lista de itens sem uso detectado compara nomes da biblioteca com os eventos do período.

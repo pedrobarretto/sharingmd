@@ -51,7 +51,8 @@ function definitions(key, mcps, gateway) {
     command: process.execPath,
     args: [
       fileURLToPath(new URL('./cli.js', import.meta.url)),
-      ...(gateway ? ['gateway', key] : ['mcp']),
+      gateway ? 'gateway' : 'mcp',
+      key,
       '--home',
       home,
     ],
@@ -199,6 +200,23 @@ function claudeConfig(raw, desired, previous) {
     servers[id] = def
   }
   return isDeepStrictEqual(previous, desired) ? raw : json(config)
+}
+
+// Only versions already applied to this agent may contribute text to search.
+export function approvedSkills(key) {
+  target(key)
+  const disabled = new Set(access()[key].disabledSkills)
+  const skills = []
+  for (const [id, version] of Object.entries(state(key)?.skills ?? {})) {
+    if (disabled.has(id)) continue
+    try {
+      const item = getItem('skills', id)
+      if (item && item.version === version) skills.push(item)
+    } catch {
+      // A broken or replaced skill must not hide the other approved skills.
+    }
+  }
+  return skills.sort((a, b) => b.modified - a.modified || a.id.localeCompare(b.id))
 }
 
 function manifest(key) {

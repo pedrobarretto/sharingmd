@@ -37,10 +37,10 @@ final class ReadingTests: XCTestCase {
             throw XCTSkip("Set SHARINGMD_SCREENSHOTS to export previews")
         }
         let app = NSApplication.shared
-        let originalIcon = app.applicationIconImage
-        defer { app.applicationIconImage = originalIcon }
         let assets = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .appendingPathComponent("../../../assets").standardizedFileURL
+        app.applicationIconImage = try XCTUnwrap(NSImage(contentsOf: assets.appendingPathComponent("sharingmd-avatar.png")))
+        defer { app.applicationIconImage = nil }
         let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: home) }
         let library = Library(home: home, user: home)
@@ -117,7 +117,7 @@ final class ReadingTests: XCTestCase {
         let fixture = """
         #!/bin/sh
         echo '[
-          {"name":"cloudflare","transport":{"url":"https://mcp.cloudflare.com/mcp"},"auth_status":"oauth"},
+          {"name":"cloudflare","transport":{"url":"https://mcp.cloudflare.com/mcp"},"auth_status":"o_auth"},
           {"name":"wispr-flow","transport":{"url":"https://api.wisprflow.ai/connect/mcp"},"auth_status":"not_logged_in"}
         ]'
         """
