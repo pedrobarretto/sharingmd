@@ -1,14 +1,15 @@
+import AppKit
 import SwiftUI
 import SharingCore
 
 struct AuthenticationView: View {
     let library: Library
     let servers: [Item]
-    @Binding var agent: Agent
     @Binding var working: Bool
     let configure: (Agent) -> Void
-    @Environment(\.accessibilityReduceMotion) private var reduced
-    @State private var states: [String: AuthenticationStatus] = [:]
+    @State private var routes = LoginRoutes()
+    @State private var statuses: [String: GatewayLoginStatus] = [:]
+    @State private var failures: [String: String] = [:]
     @State private var checking = false
     @State private var signingIn: String?
     @State private var problem: String?
@@ -16,15 +17,9 @@ struct AuthenticationView: View {
     @State private var revision = UUID()
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
+        VStack(alignment: .leading, spacing: 16) {
             HStack {
-                ChoiceBar(values: Agent.allCases, selection: $agent) { key in
-                    HStack(spacing: 6) {
-                        ProviderIcon(agent: key, size: 18)
-                        Text(key.title)
-                    }
-                }
-                .accessibilityElement(children: .contain).accessibilityLabel("Agente")
+                Label("Gateway local", systemImage: "point.3.connected.trianglepath.dotted").font(.headline)
                 Spacer()
                 if working || checking {
                     ProgressView().controlSize(.small)
@@ -34,10 +29,8 @@ struct AuthenticationView: View {
                         .controlSize(.large).disabled(servers.isEmpty)
                 }
             }
-            .disabled(working)
-            Text("Cada agente mantém seus próprios logins neste Mac. Para servidores do gateway, use `sharingmd oauth login ID` no Terminal.")
+            Text("Entre uma vez por serviço neste Mac. Os agentes indicados compartilham a conta e mantêm suas permissões individuais.")
                 .lineSpacing(3).foregroundStyle(Color.muted).fixedSize(horizontal: false, vertical: true)
-                .textSelection(.enabled)
             if let problem { Notice(text: problem) }
             if let message { Notice(text: message, success: true) }
             if servers.isEmpty {
@@ -45,40 +38,143 @@ struct AuthenticationView: View {
                     description: Text("Servidores locais ou com token usam as variáveis de ambiente do agente."))
             } else {
                 ScrollView {
-                    LazyVStack(spacing: 0) {
-                        ForEach(servers) { item in
-                            if item.id != servers.first?.id { Divider().padding(.leading, 72) }
-                            row(item)
+                    VStack(alignment: .leading, spacing: 16) {
+                        VStack(spacing: 0) {
+                            ForEach(servers) { item in
+                                if item.id != servers.first?.id { Divider().padding(.leading, 72) }
+                                sharedRow(item)
+                            }
+                        }.raisedSurface()
+                        ForEach(Agent.allCases) { agent in
+                            if let items = routes.direct[agent] {
+                                DirectLogins(library: library, servers: items, agent: agent, working: $working,
+                                             configure: configure).id(revision.uuidString + agent.id)
+                            }
                         }
-                    }
-                    .raisedSurface().padding(3)
-                }
+                    }.padding(3)
+                }.disabled(working || checking)
             }
         }
-        .animation(reduced ? nil : .easeOut(duration: 0.16), value: checking)
         .onChange(of: servers.map(\.version)) { revision = UUID() }
-        .task(id: agent.id + revision.uuidString) {
-            states = [:]
-            problem = nil
-            message = nil
-            checking = true
-            let client = AgentAuthentication(agent: agent, library: library)
-            if !library.connected(agent) {
-                states = Dictionary(uniqueKeysWithValues: servers.map { ($0.name, AuthenticationStatus.pending) })
-            } else if agent == .claude {
-                // Claude probes each endpoint separately. Show results as they arrive.
-                for server in servers {
-                    let result = await Task.detached { client.statuses([server]) }.value
-                    guard !Task.isCancelled else { return }
-                    states[server.name] = result[server.name]
+        .task(id: revision) { await refresh() }
+    }
+
+    private func sharedRow(_ item: Item) -> some View {
+        let agents = routes.shared[item.name] ?? []
+        let status = statuses[item.name]
+        let active = status == .connected
+        return HStack(spacing: 14) {
+            ProviderIcon(endpoint: item.summary)
+            VStack(alignment: .leading, spacing: 5) {
+                Text(verbatim: item.name).font(.headline)
+                Text(verbatim: item.summary).font(.system(.caption, design: .monospaced))
+                    .foregroundStyle(Color.muted).lineLimit(1).truncationMode(.middle).help(item.summary)
+                if !agents.isEmpty {
+                    Text(agents.map(\.title).joined(separator: " · ")).font(.callout)
                 }
-            } else {
-                let items = servers
-                let results = await Task.detached { client.statuses(items) }.value
-                guard !Task.isCancelled else { return }
-                states = results
+                Text(failures[item.name] ?? status?.label ?? (checking ? "Verificando…" : "Ative e aplique o gateway em Agentes"))
+                    .font(.callout).foregroundStyle(active ? Color.connected : Color.muted)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            checking = false
+            Spacer()
+            if signingIn == item.name {
+                ProgressView().controlSize(.small)
+            } else if let client = routes.clients[item.name], status != nil {
+                Button(active || status == .expired ? "Renovar login" : "Entrar", systemImage: "arrow.up.right") {
+                    login(item, client: client)
+                }.buttonStyle(ActionStyle(prominent: !active))
+            }
+            Menu {
+                ForEach(Agent.allCases) { agent in
+                    Button(agent.title) { configure(agent) }
+                }
+            } label: { Label("Ajustar acesso", systemImage: "slider.horizontal.3") }
+            .labelStyle(.iconOnly).menuStyle(.borderlessButton).fixedSize().help("Ajustar acesso por agente")
+        }.padding(18)
+    }
+
+    private func refresh() async {
+        problem = nil
+        message = nil
+        checking = true
+        statuses = [:]
+        failures = [:]
+        routes = LoginRoutes()
+        defer { if !Task.isCancelled { checking = false } }
+        do {
+            let paths = Dictionary(uniqueKeysWithValues: Agent.allCases.compactMap { agent in
+                UserDefaults.standard.string(forKey: "gatewayCLI." + agent.id).map { (agent, $0) }
+            })
+            let store = library, items = servers
+            let updated = try await Task.detached { try store.loginRoutes(items, paths: paths) }.value
+            guard !Task.isCancelled else { return }
+            routes = updated
+            for item in items where updated.shared[item.name] != nil {
+                guard let client = updated.clients[item.name] else {
+                    failures[item.name] = "Revise e reaplique o acesso para confirmar a CLI."
+                    continue
+                }
+                let result = await Task.detached { Result { try client.status(item) } }.value
+                guard !Task.isCancelled else { return }
+                do { statuses[item.name] = try result.get() }
+                catch { failures[item.name] = error.localizedDescription }
+            }
+        } catch { problem = error.localizedDescription }
+    }
+
+    private func login(_ item: Item, client: GatewayAuthentication) {
+        working = true
+        signingIn = item.name
+        message = nil
+        problem = nil
+        Task {
+            defer { signingIn = nil; working = false }
+            do {
+                let status = try await Task.detached {
+                    try client.login(item) { url in
+                        DispatchQueue.main.sync { NSWorkspace.shared.open(url) }
+                    }
+                }.value
+                statuses[item.name] = status
+                if status == .connected {
+                    message = "Login compartilhado em " + item.name + ". Reinicie os agentes já abertos."
+                } else { problem = "O gateway não confirmou o login. Verifique a configuração do servidor." }
+            } catch { problem = error.localizedDescription }
+        }
+    }
+}
+
+private struct DirectLogins: View {
+    let library: Library
+    let servers: [Item]
+    let agent: Agent
+    @Binding var working: Bool
+    let configure: (Agent) -> Void
+    @State private var expanded = false
+    @State private var states: [String: AuthenticationStatus] = [:]
+    @State private var signingIn: String?
+    @State private var problem: String?
+    @State private var message: String?
+
+    var body: some View {
+        DisclosureGroup("Conexões diretas · " + agent.title, isExpanded: $expanded) {
+            VStack(alignment: .leading) {
+                Text("Estes logins pertencem ao agente. Para compartilhar, ative o gateway e aplique. Servidores próprios do agente continuam diretos.")
+                    .foregroundStyle(Color.muted)
+                Button("Configurar gateway…") { configure(agent) }
+                if let problem { Notice(text: problem) }
+                if let message { Notice(text: message, success: true) }
+                ForEach(servers) { item in row(item) }
+            }.padding(.top, 12)
+        }
+        .padding(16).raisedSurface()
+        .task(id: expanded) {
+            guard expanded else { return }
+            let client = AgentAuthentication(agent: agent, library: library)
+            let items = servers
+            states = [:]
+            let results = await Task.detached { client.statuses(items) }.value
+            if !Task.isCancelled { states = results }
         }
     }
 

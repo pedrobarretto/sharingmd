@@ -26,7 +26,7 @@ extension Item {
     }
 }
 
-// OAuth is owned by each agent. Never return CLI output (which may contain secrets) to the UI.
+// Direct connections use the agent’s own OAuth flow. Never return CLI output (which may contain secrets) to the UI.
 public struct AgentAuthentication {
     public let agent: Agent
     private let executable: URL?
@@ -55,8 +55,9 @@ public struct AgentAuthentication {
         environment["NO_COLOR"] = "1"
         task.environment = environment
         task.standardInput = FileHandle.nullDevice
-        task.standardError = FileHandle.nullDevice
         let pipe = Pipe()
+        let login = arguments.first == "login"
+        task.standardError = login ? pipe.fileHandleForWriting : FileHandle.nullDevice
         task.standardOutput = pipe
         try task.run()
         let stop = DispatchWorkItem { if task.isRunning { task.terminate() } }
@@ -65,7 +66,21 @@ public struct AgentAuthentication {
         let data = pipe.fileHandleForReading.readDataToEndOfFile()
         task.waitUntilExit()
         guard task.terminationStatus == 0 else {
-            throw Failure("Não foi possível concluir. Confira a versão da CLI e se o servidor aceita OAuth.")
+            if login {
+                let output = String(decoding: data, as: UTF8.self).lowercased()
+                if output.contains("unknown command") || output.contains("unrecognized subcommand") {
+                    throw Failure("Atualize a CLI do " + agent.title + " para usar mcp login ou ative o gateway em Agentes.")
+                }
+                if output.contains("access_denied") || output.contains("cancelled") {
+                    throw Failure("Autorização cancelada ou recusada no " + agent.title + ".")
+                }
+                if task.terminationReason == .uncaughtSignal || output.contains("timed out") {
+                    throw Failure("Login interrompido. Tente novamente e conclua a autorização em até três minutos.")
+                }
+                throw Failure("Falha no login direto. Para ver o diagnóstico local, execute " + agent.id
+                              + " mcp login " + (arguments.last ?? "") + " no Terminal.")
+            }
+            throw Failure("Não foi possível consultar a CLI do " + agent.title + ".")
         }
         return data
     }

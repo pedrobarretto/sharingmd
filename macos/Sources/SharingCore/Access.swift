@@ -45,10 +45,13 @@ extension Library {
         } catch { throw Failure("Preferências inválidas. Confira o arquivo access.json.") }
     }
 
-    public func access(_ agent: Agent) throws -> AccessDraft {
+    public func access(_ agent: Agent, suggestGateway: Bool = false) throws -> AccessDraft {
         try locked {
-            let saved = try profiles(readFile(accessFile))[agent.id] ?? AgentAccess()
-            return AccessDraft(agent: agent, settings: saved, original: saved)
+            let profile = try profiles(readFile(accessFile))[agent.id]
+            let saved = profile ?? AgentAccess()
+            var settings = saved
+            if suggestGateway && profile == nil && !connected(agent) { settings.gateway = true }
+            return AccessDraft(agent: agent, settings: settings, original: saved)
         }
     }
 

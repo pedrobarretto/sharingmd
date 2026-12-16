@@ -178,4 +178,51 @@ final class GatewayTests: XCTestCase {
         XCTAssertEqual(calls.first?.durationMs, 10)
         XCTAssertTrue(try library.recentCalls(.claude, now: now.addingTimeInterval(86400 * 7)).isEmpty)
     }
+
+    func testSharedLoginRoutesAndCLI() throws {
+        let item = try library.save(.mcps, name: "docs", body: #"{"type":"http","url":"https://example.org/mcp"}"#)
+        let script = #"""
+        #!/bin/sh
+        test "$1" = oauth && test "$3" = docs || exit 1
+        case "$2" in
+          status)
+            test "$4" = --home && test "$5" -ef "$PWD/.sharingmd" || exit 2
+            echo '{"id":"docs","status":"disconnected"}' ;;
+          login-app)
+            test "$4" = https://example.org/mcp || exit 3
+            echo '{"authorize":"https://example.org/authorize"}'
+            echo '{"id":"docs","status":"connected"}' ;;
+        esac
+        """#
+        try fm.removeItem(at: cli)
+        try writeFile(Data(script.utf8), to: cli)
+        try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: cli.path)
+        let paths: [Agent: String] = [.claude: cli.path, .codex: cli.path]
+        var direct = try library.access(.claude, suggestGateway: true)
+        XCTAssertTrue(direct.settings.gateway)
+        direct.settings.gateway = false
+        try library.apply(library.plan(.claude, helper: helper, draft: direct))
+        XCTAssertFalse(try library.access(.claude, suggestGateway: true).settings.gateway)
+        let codex = try library.access(.codex, suggestGateway: true)
+        try library.apply(library.plan(.codex, helper: helper, draft: codex, gatewayCLI: cli.path))
+        let mixed = try library.loginRoutes([item], paths: paths)
+        XCTAssertEqual(mixed.shared["docs"], [.codex])
+        XCTAssertEqual(mixed.direct[.claude]?.first?.name, "docs")
+        var migration = try library.access(.claude)
+        migration.settings.gateway = true
+        try library.apply(library.plan(.claude, helper: helper, draft: migration, gatewayCLI: cli.path))
+        let shared = try library.loginRoutes([item], paths: paths)
+        XCTAssertEqual(shared.shared["docs"], Agent.allCases)
+        XCTAssertTrue(shared.direct.isEmpty)
+        let client = try XCTUnwrap(shared.clients["docs"])
+        XCTAssertEqual(try client.status(item), .disconnected)
+        XCTAssertEqual(try client.login(item) { $0.absoluteString == "https://example.org/authorize" }, .connected)
+        XCTAssertThrowsError(try client.login(item) { _ in false })
+        let changed = try library.save(.mcps, name: "docs", body: #"{"type":"http","url":"https://other.example/mcp"}"#,
+                                       version: item.version)
+        XCTAssertTrue(try library.loginRoutes([changed], paths: paths).shared.isEmpty)
+        try writeFile(Data((script + "\n# changed").utf8), to: cli)
+        try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: cli.path)
+        XCTAssertThrowsError(try client.status(item))
+    }
 }

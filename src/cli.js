@@ -76,6 +76,8 @@ Biblioteca: ${library}`
     gatewayAccess(arg)
     return (await import('./gateway.js')).serveGateway(arg)
   }
+  if (command === 'oauth' && arg === 'login-app')
+    return (await import('./oauth.js')).appLogin(id, file, (event) => console.log(JSON.stringify(event)))
   if (command === 'oauth') return (await import('./oauth.js')).oauthCommand(arg, id, file)
   if (command === 'activity')
     return (await import('./activity.js')).activity({ days: Number(arg ?? 7), agent: id, server: file })

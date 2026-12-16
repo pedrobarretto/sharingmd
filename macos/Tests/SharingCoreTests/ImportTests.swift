@@ -83,7 +83,9 @@ final class ImportTests: XCTestCase {
               "mcp get docs")
                 echo "URL: https://example.org/mcp"
                 if test -f signed-claude; then echo "Status: ✔ Connected"; else echo "Status: ⚠ Needs authentication"; fi ;;
-              "mcp login docs") touch signed-\(agent.id) ;;
+              "mcp login docs")
+                if test -f denied; then echo "access_denied fixture-private" >&2; exit 1; fi
+                touch signed-\(agent.id) ;;
               *) exit 1 ;;
             esac
             """
@@ -92,6 +94,13 @@ final class ImportTests: XCTestCase {
             let client = AgentAuthentication(agent: agent, library: library)
             XCTAssertEqual(client.statuses([item])["docs"], .signedOut)
             XCTAssertThrowsError(try client.login(token))
+            let denied = base.appendingPathComponent("denied")
+            try writeFile(Data(), to: denied)
+            XCTAssertThrowsError(try client.login(item)) { error in
+                XCTAssertTrue(error.localizedDescription.contains("recusada"))
+                XCTAssertFalse(error.localizedDescription.contains("fixture-private"))
+            }
+            try fm.removeItem(at: denied)
             try client.login(item)
             let status = try XCTUnwrap(client.statuses([item])["docs"])
             XCTAssertEqual(status, agent == .codex ? .oauth : .connected)

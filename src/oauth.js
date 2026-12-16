@@ -102,8 +102,26 @@ function oauthFetch(id, config, origin) {
   }
 }
 
+// Only Vercel's MCP may use these two API endpoints with its web issuer.
+// Keep discovery and browser authorization on the issuer origin.
+export function providerOrigin(resource, issuer, kind, value) {
+  const origin = endpoint(issuer).origin
+  const vercel = ['https://mcp.vercel.com/', 'https://mcp.vercel.com/mcp'].includes(endpoint(resource).href)
+  if (vercel && endpoint(issuer).href === 'https://vercel.com/' &&
+      ['register', 'token'].includes(kind) && value === 'https://api.vercel.com/login/oauth/' + kind)
+    return 'https://api.vercel.com'
+  return origin
+}
+
+class LoginFailure extends Error {
+  constructor(code, message) {
+    super(message)
+    this.code = code
+  }
+}
+
 // Only this interactive command can discover endpoints, register a client or request consent.
-async function login(id, config, trusted) {
+async function login(id, config, trusted, onAuthorize) {
   prepareStorage()
   const server = endpoint(config.url)
   const origin = trusted === undefined ? server.origin : endpoint(trusted).origin
@@ -116,14 +134,16 @@ async function login(id, config, trusted) {
   const resource = resourceInfo.resource
   check(endpoint(resource).href === server.href)
   const issuer = resourceInfo.authorization_servers?.find((value) => new URL(value).origin === origin)
-  check(issuer)
+  if (!issuer) throw new LoginFailure('issuer', 'Emissor OAuth diferente. Confira a origem e use sharingmd oauth login ID ORIGEM.')
   endpoint(issuer, origin)
   const fetchFn = oauthFetch(id, config, origin)
   const metadata = await discoverAuthorizationServerMetadata(issuer, { fetchFn })
   check(metadata?.issuer === issuer && metadata.code_challenge_methods_supported?.includes('S256'))
   endpoint(metadata.authorization_endpoint, origin)
-  endpoint(metadata.registration_endpoint, origin)
-  const tokenEndpoint = endpoint(metadata.token_endpoint, origin).href
+  const registerOrigin = providerOrigin(resource, issuer, 'register', metadata.registration_endpoint)
+  const tokenOrigin = providerOrigin(resource, issuer, 'token', metadata.token_endpoint)
+  endpoint(metadata.registration_endpoint, registerOrigin)
+  const tokenEndpoint = endpoint(metadata.token_endpoint, tokenOrigin).href
   const state = randomBytes(32).toString('base64url')
   const listener = createServer()
   await new Promise((resolve, reject) => {
@@ -135,7 +155,7 @@ async function login(id, config, trusted) {
     const redirectUrl = new URL('http://127.0.0.1:' + listener.address().port + '/callback')
     const registration = await registerClient(issuer, {
       metadata,
-      fetchFn,
+      fetchFn: oauthFetch(id, config, registerOrigin),
       clientMetadata: {
         client_name: 'SharingMD',
         redirect_uris: [redirectUrl.href],
@@ -158,7 +178,7 @@ async function login(id, config, trusted) {
       resource,
     })
     const authorizationCode = await new Promise((resolve, reject) => {
-      timer = setTimeout(() => reject(Error('Tempo esgotado.')), 180000)
+      timer = setTimeout(() => reject(new LoginFailure('timeout', 'Tempo esgotado. Tente novamente e autorize em até três minutos.')), 180000)
       listener.on('request', (req, res) => {
         res.setHeader('Cache-Control', 'no-store')
         res.setHeader('Referrer-Policy', 'no-referrer')
@@ -181,10 +201,11 @@ async function login(id, config, trusted) {
           !params.get('code') ||
           (params.has('iss') && (params.getAll('iss').length !== 1 || params.get('iss') !== issuer))
         )
-          reject(Error('Autorização inválida.'))
+          reject(new LoginFailure('denied', 'Autorização recusada ou retorno inválido. Confira o consentimento.'))
         else resolve(params.get('code'))
       })
-      process.stderr.write(
+      if (onAuthorize) onAuthorize(authorizationUrl.href)
+      else process.stderr.write(
         'Abra no navegador deste computador para autorizar o MCP ' +
           id +
           ':\n' +
@@ -200,7 +221,7 @@ async function login(id, config, trusted) {
       codeVerifier,
       redirectUri: redirectUrl,
       resource,
-      fetchFn,
+      fetchFn: oauthFetch(id, config, tokenOrigin),
     })
     await locked(() => persist(id, config, { issuer, tokenEndpoint, clientInformation, resource }, tokens))
   } finally {
@@ -210,13 +231,33 @@ async function login(id, config, trusted) {
   }
 }
 
+// Only the desktop app uses this line-delimited channel. Never echo SDK errors,
+// provider bodies or tokens. Bind the request to the URL the user reviewed.
+export async function appLogin(id, url, send) {
+  try {
+    validateId('mcps', id)
+    const config = approved(id)
+    if (config.url !== url) return send({ error: 'approval' })
+    const origin = new Map([
+      ['https://mcp.vercel.com/', 'https://vercel.com'],
+      ['https://mcp.vercel.com/mcp', 'https://vercel.com'],
+      ['https://api.wisprflow.ai/connect/mcp', 'https://mcp-auth.wisprflow.com'],
+    ]).get(endpoint(url).href)
+    await login(id, config, origin, (authorize) => send({ authorize }))
+    send(await oauthCommand('status', id))
+  } catch (error) {
+    send({ error: error instanceof LoginFailure ? error.code : 'oauth' })
+  }
+}
+
 export async function oauthCommand(action, id, origin) {
   validateId('mcps', id)
   if (action === 'login') {
     const config = approved(id)
     try {
       await login(id, config, origin)
-    } catch {
+    } catch (error) {
+      if (error instanceof LoginFailure) throw error
       // SDK errors can include the entire provider response.
       throw Error('Falha no login OAuth. Confira a origem confiável, os metadados e o consentimento.')
     }
@@ -250,7 +291,7 @@ function current(id, config) {
 
 async function refresh(id, config, grant) {
   check(grant.refresh)
-  const origin = endpoint(grant.issuer).origin
+  const origin = providerOrigin(config.url, grant.issuer, 'token', grant.tokenEndpoint)
   endpoint(grant.tokenEndpoint, origin)
   check(endpoint(grant.resource).href === endpoint(config.url).href)
   // Two agent processes may share a rotating refresh token. Fail closed if

@@ -37,7 +37,7 @@ struct AgentSettings: View {
                 Label("Gateway local", systemImage: "point.3.connected.trianglepath.dotted").font(.headline)
             }.toggleStyle(.switch)
             if draft.settings.gateway {
-                Text("Requer Node.js e a CLI instalada neste Mac. Escolha um executável de confiança fora da biblioteca.")
+                Text("Um login por serviço para os agentes autorizados neste Mac. Requer Node.js e a CLI sharingmd. Confira o executável antes de aplicar.")
                     .foregroundStyle(Color.muted)
                 HStack {
                     TextField("/opt/homebrew/bin/sharingmd", text: $gatewayCLI)
@@ -54,7 +54,7 @@ struct AgentSettings: View {
                 .pickerStyle(.segmented)
                 ToolRules(server: "sharingmd", denied: $draft.settings.denied)
             } else {
-                Text("Conexão direta pelo app, sem Node.js. Ative o gateway para acompanhar chamadas, bloquear ferramentas e usar o cache.")
+                Text("Conexão direta pelo app, sem Node.js. Cada agente faz seu próprio login. Ative o gateway para compartilhar logins e controlar as ferramentas.")
                     .foregroundStyle(Color.muted)
             }
         }.padding(16).raisedSurface()

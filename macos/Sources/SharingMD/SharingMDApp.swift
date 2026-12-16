@@ -94,7 +94,6 @@ struct LibraryView: View {
     @State private var pending: Page?
     @State private var hasChanges = false
     @State private var working = false
-    @State private var loginAgent: Agent = .codex
     @State private var requestedAgent: Agent?
     @FocusState private var searchFocused: Bool
     @State private var items: [Item] = []
@@ -274,7 +273,7 @@ struct LibraryView: View {
         case .usage: UsageView(library: library, items: items)
         case .authentication:
             AuthenticationView(library: library, servers: items.filter { $0.oauthEndpoint != nil },
-                               agent: $loginAgent, working: $working) { agent in
+                               working: $working) { agent in
                 requestedAgent = agent
                 navigate(to: .agents)
             }
