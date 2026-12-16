@@ -33,10 +33,11 @@ security import "$work/identity.p12" -k "$keychain" -P "$APPLE_CERTIFICATE_PASSW
 security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" >/dev/null
 rm "$work/identity.p12"
 unset APPLE_CERTIFICATE_BASE64 APPLE_CERTIFICATE_PASSWORD password
+# notarytool store-credentials can crash on hosted Macs. Pass the private file
+# directly to notarytool, and let the existing EXIT trap remove it on every path.
 printf '%s' "$APPLE_API_KEY_BASE64" | base64 -D > "$work/auth.p8"
-export NOTARY_KEYCHAIN="$keychain" NOTARY_PROFILE="SharingMD-CI"
-xcrun notarytool store-credentials "$NOTARY_PROFILE" --keychain "$keychain" \
-    --key "$work/auth.p8" --key-id "$APPLE_API_KEY_ID" --issuer "$APPLE_API_ISSUER_ID"
-rm "$work/auth.p8"
-unset APPLE_API_KEY_BASE64 APPLE_API_KEY_ID APPLE_API_ISSUER_ID
-./release.sh --sign-built </dev/null
+unset APPLE_API_KEY_BASE64
+[[ -s "$work/auth.p8" ]]
+umask 022
+NOTARY_API_KEY="$work/auth.p8" NOTARY_KEY_ID="$APPLE_API_KEY_ID" NOTARY_ISSUER="$APPLE_API_ISSUER_ID" \
+    ./release.sh --sign-built </dev/null
