@@ -112,7 +112,7 @@ final class ReadingTests: XCTestCase {
         let fixture = """
         #!/bin/sh
         echo '[
-          {"name":"cloudflare","transport":{"url":"https://mcp.cloudflare.com/mcp"},"auth_status":"oauth"},
+          {"name":"cloudflare","transport":{"url":"https://mcp.cloudflare.com/mcp"},"auth_status":"o_auth"},
           {"name":"wispr-flow","transport":{"url":"https://api.wisprflow.ai/connect/mcp"},"auth_status":"not_logged_in"}
         ]'
         """

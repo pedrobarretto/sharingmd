@@ -15,6 +15,7 @@ public enum AuthenticationStatus: Equatable {
         }
     }
 
+    public var isAuthenticated: Bool { self == .oauth || self == .connected }
     public var canLogin: Bool { self != .pending && self != .unavailable && self != .failed }
 }
 
@@ -76,7 +77,7 @@ public struct AgentAuthentication {
               let url = transport["url"] as? String, url == item.oauthEndpoint else { return .pending }
         switch server["auth_status"] as? String {
         case "not_logged_in": return .signedOut
-        case "oauth": return .oauth
+        case "o_auth", "oauth": return .oauth
         default: return .unknown
         }
     }
