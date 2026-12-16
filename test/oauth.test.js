@@ -70,7 +70,7 @@ test('OAuth restricts discovery, login, refresh and authenticated requests to ap
           })),
         },
         'tools/call': {
-          content: [{ type: 'text', text: params?.name === 'echo' ? 'fixture-second' : 'OK' }],
+          content: [{ type: 'text', text: params?.name === 'echo' ? 'user:grant:fixture-second' : 'OK' }],
         },
       }[method]
       return { jsonrpc: '2.0', id, result }
@@ -94,11 +94,11 @@ test('OAuth restricts discovery, login, refresh and authenticated requests to ap
       if (new URLSearchParams(body).has('code'))
         return {
           token_type: 'Bearer',
-          access_token: 'fixture-first',
+          access_token: 'user:grant:fixture-first',
           refresh_token: 'fixture-refresh',
           expires_in: 0,
         }
-      return { token_type: 'bearer', access_token: 'fixture-second', expires_in: 600 }
+      return { token_type: 'bearer', access_token: 'user:grant:fixture-second', expires_in: 600 }
     }
     return {}
   })
@@ -159,8 +159,8 @@ test('OAuth restricts discovery, login, refresh and authenticated requests to ap
   await assert.rejects(call(resource.origin + '/different'))
   const responses = await Promise.all([call(), call()])
   assert.ok(responses.every((response) => response.ok))
-  assert.ok(seen.has('fixture-second'))
-  assert.equal(resource.calls.at(-1).bearer, 'Bearer fixture-second')
+  assert.ok(seen.has('user:grant:fixture-second'))
+  assert.equal(resource.calls.at(-1).bearer, 'Bearer user:grant:fixture-second')
   assert.equal(provider.calls.filter(({ path }) => path === '/token').length, 2)
   assert.equal(new URLSearchParams(provider.calls.at(-1).body).get('refresh_token'), 'fixture-refresh')
   assert.deepEqual(await oauthCommand('status', 'demo'), { id: 'demo', status: 'connected' })
@@ -183,7 +183,7 @@ test('OAuth restricts discovery, login, refresh and authenticated requests to ap
     assert.ok((await client.listTools()).tools.some((tool) => tool.name === 'demo__check'))
     const invoke = (name) => client.callTool({ name, arguments: {} })
     assert.equal((await invoke('demo__check')).content[0].text, 'OK')
-    assert.equal(resource.calls.at(-1).bearer, 'Bearer fixture-second')
+    assert.equal(resource.calls.at(-1).bearer, 'Bearer user:grant:fixture-second')
     const echoed = await invoke('demo__echo')
     assert.equal(echoed.isError, true)
     assert.doesNotMatch(JSON.stringify(echoed), /fixture-second/)
@@ -279,6 +279,7 @@ test('only the exact Vercel MCP and issuer can use the separate registration and
 })
 
 test('desktop login binds the reviewed URL and only emits a browser link and local status', async (t) => {
+  let access = 'user:grant:fixture-private'
   const provider = await mock(t, (path, body) => {
     if (path === '/.well-known/oauth-protected-resource/mcp')
       return { resource: config.url, authorization_servers: [provider.origin] }
@@ -292,7 +293,7 @@ test('desktop login binds the reviewed URL and only emits a browser link and loc
         code_challenge_methods_supported: ['S256'],
       }
     if (path === '/register') return { ...JSON.parse(body), client_id: 'public' }
-    if (path === '/token') return { token_type: 'Bearer', access_token: 'fixture-private' }
+    if (path === '/token') return { token_type: 'Bearer', access_token: access }
   })
   const config = { type: 'http', url: provider.origin + '/mcp' }
   approve(config)
@@ -312,7 +313,9 @@ test('desktop login binds the reviewed URL and only emits a browser link and loc
         const callback = new URL(link.searchParams.get('redirect_uri'))
         callback.searchParams.set('state', link.searchParams.get('state'))
         callback.searchParams.set('code', 'fixture-code')
-        assert.equal((await fetch(callback)).status, 200)
+        const response = await fetch(callback)
+        assert.equal(response.status, 200)
+        assert.match(await response.text(), /Volte ao SharingMD/)
       }
     }
     return events
@@ -322,5 +325,10 @@ test('desktop login binds the reviewed URL and only emits a browser link and loc
   const events = await run(config.url)
   assert.equal(events.length, 2)
   assert.deepEqual(events[1], { id: 'demo', status: 'connected' })
+  assert.equal(JSON.parse(readFileSync(join(home, 'oauth/demo.json'))).access, access)
+  for (access of ['bad\r\nHeader: injection', 'bad value', '', 'bad\u007f']) {
+    assert.deepEqual((await run(config.url))[1], { error: 'token' })
+    assert.equal(JSON.parse(readFileSync(join(home, 'oauth/demo.json'))).access, 'user:grant:fixture-private')
+  }
   await oauthCommand('logout', 'demo')
 })

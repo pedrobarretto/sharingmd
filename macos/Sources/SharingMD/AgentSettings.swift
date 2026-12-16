@@ -37,13 +37,29 @@ struct AgentSettings: View {
                 Label("Gateway local", systemImage: "point.3.connected.trianglepath.dotted").font(.headline)
             }.toggleStyle(.switch)
             if draft.settings.gateway {
-                Text("Um login por serviço para os agentes autorizados neste Mac. Requer Node.js e a CLI sharingmd. Confira o executável antes de aplicar.")
-                    .foregroundStyle(Color.muted)
-                HStack {
-                    TextField("/opt/homebrew/bin/sharingmd", text: $gatewayCLI)
-                        .font(.body.monospaced()).textFieldStyle(.roundedBorder)
-                        .autocorrectionDisabled().accessibilityLabel("Caminho absoluto da CLI")
-                    Button("Escolher…", action: chooseCLI).buttonStyle(ActionStyle())
+                if let bundled = ManagedGateway.bundled, gatewayCLI == bundled.path {
+                    HStack {
+                        Label("CLI do app " + bundled.cliVersion + " · Node.js " + bundled.nodeVersion,
+                              systemImage: "shippingbox")
+                        Spacer()
+                        Button("Escolher CLI externa…", action: chooseCLI).buttonStyle(ActionStyle())
+                    }
+                    Text("Ao revisar, o SharingMD instala o Node.js privado se necessário. A CLI e o Node.js acompanham as atualizações do app.")
+                        .font(.callout).foregroundStyle(Color.muted).fixedSize(horizontal: false, vertical: true)
+                } else {
+                    if let bundled = ManagedGateway.bundled {
+                        HStack {
+                            Text("CLI externa · requer Node.js instalado").foregroundStyle(Color.muted)
+                            Spacer()
+                            Button("Usar CLI do app") { gatewayCLI = bundled.path }.buttonStyle(ActionStyle())
+                        }
+                    }
+                    HStack {
+                        TextField("/opt/homebrew/bin/sharingmd", text: $gatewayCLI)
+                            .font(.body.monospaced()).textFieldStyle(.roundedBorder)
+                            .autocorrectionDisabled().accessibilityLabel("Caminho absoluto da CLI")
+                        Button("Escolher…", action: chooseCLI).buttonStyle(ActionStyle())
+                    }
                 }
                 Divider()
                 Picker("Cache de leituras elegíveis", selection: $draft.settings.cacheSeconds) {

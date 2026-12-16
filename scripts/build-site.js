@@ -1,3 +1,4 @@
+import { bundleCLI, licenseNotices } from './bundle-cli.js'
 import { checkUpdate } from './appcast.js'
 import { manifest, macVersion as approvedMacVersion, restoreLegacy } from './downloads.js'
 import { build } from 'esbuild'
@@ -46,18 +47,7 @@ await build({
   minify: true,
   format: 'esm',
 })
-const bundle = await build({
-  entryPoints: ['src/cli.js'],
-  outfile: stage + '/src/cli.js',
-  bundle: true,
-  metafile: true,
-  platform: 'node',
-  format: 'esm',
-  target: 'node22.16',
-  banner: {
-    js: "import {createRequire as makeRequire} from 'node:module'; const require = makeRequire(import.meta.url);",
-  },
-})
+const bundle = await bundleCLI(stage + '/src/cli.js')
 chmodSync(stage + '/src/cli.js', 0o755)
 write(
   stage + '/package.json',
@@ -110,12 +100,7 @@ const packages = new Set(
     .map((f) => f.match(/^(.*node_modules\/(?:@[^/]+\/)?[^/]+)\//)?.[1])
     .filter(Boolean),
 )
-let notices = ''
-for (const pkg of packages) {
-  for (const file of readdirSync(pkg).filter((n) => /^(licen[sc]e|notice|ofl)(\.|$)/i.test(n))) {
-    notices += '\n' + pkg + '\n' + readFileSync(pkg + '/' + file, 'utf8') + '\n'
-  }
-}
+const notices = licenseNotices(packages)
 write(stage + '/THIRD-PARTY.txt', notices)
 write(
   'dist/THIRD-PARTY.txt',

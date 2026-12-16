@@ -16,13 +16,18 @@ const api = 'repos/{owner}/{repo}'
 const sources = {
   mac: [
     'macos',
+    'scripts/build-mac-gateway.js',
+    'scripts/bundle-cli.js',
+    'src',
+    'package.json',
+    'package-lock.json',
     'assets/sharingmd-avatar.png',
     'assets/sharingmd-dark.png',
     'LICENSE',
     ':(exclude)macos/README.md',
     ':(exclude)macos/Tests',
   ],
-  cli: ['src', 'public', 'desktop', 'assets', 'package.json', 'package-lock.json', 'LICENSE'],
+  cli: ['scripts/bundle-cli.js', 'src', 'public', 'desktop', 'assets', 'package.json', 'package-lock.json', 'LICENSE'],
 }
 
 export function inventory(releases, legacy, targets) {

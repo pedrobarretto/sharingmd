@@ -1,0 +1,54 @@
+#!/bin/bash
+# This launcher stays at a stable path inside the signed app across Sparkle updates.
+set -euo pipefail
+umask 077
+app="${0%/*}"
+old_path="${PATH:-/usr/bin:/bin}"
+export PATH=/usr/bin:/bin:/usr/sbin:/sbin
+unset NODE_OPTIONS NODE_PATH TAR_OPTIONS
+case "$(uname -m)" in
+    arm64) cpu=arm64 ;;
+    x86_64) cpu=x64 ;;
+    *) exit 1 ;;
+esac
+{
+    read -r version
+    while read -r arch archive_hash node_hash; do
+        if [[ "$arch" == "$cpu" ]]; then break; fi
+    done
+} < "$app/node.txt"
+[[ "$arch" == "$cpu" && "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+name="node-v$version-darwin-$cpu"
+base="${HOME:?}/Library/Application Support/SharingMD/Runtime"
+runtime="$base/$name"
+node="$runtime/bin/node"
+matches() {
+    local actual
+    [[ -f "$1" && ! -L "$1" ]] || return 1
+    actual=$(/usr/bin/openssl dgst -sha256 < "$1") || return 1
+    [[ "${actual##* }" == "$2" ]]
+}
+matches "$app/cli.mjs" "$(cat "$app/cli.sha256")" || exit 70
+if ! matches "$node" "$node_hash" || [[ ! -x "$node" ]]; then
+    # Agent processes never install code. Only the app requests installation.
+    [[ "${1:-}" == --prepare-runtime ]] || exit 71
+    mkdir -p "$base"
+    [[ ! -L "$base" && ! -L "$runtime" && ! -L "$runtime/bin" ]] || exit 72
+    work=$(mktemp -d "$base/.install.XXXXXXXX")
+    trap 'rm -rf "$work"' EXIT
+    curl -q --fail --silent --show-error --proto '=https' --max-time 120 \
+        "https://nodejs.org/dist/v$version/$name.tar.gz" -o "$work/archive" || exit 73
+    matches "$work/archive" "$archive_hash" || exit 74
+    tar -xzf "$work/archive" -C "$work" "$name/bin/node" "$name/LICENSE"
+    matches "$work/$name/bin/node" "$node_hash" || exit 74
+    [[ "$("$work/$name/bin/node" --version)" == "v$version" ]] || exit 75
+    mkdir -p "$runtime/bin"
+    mv -f "$work/$name/LICENSE" "$runtime/LICENSE"
+    mv -f "$work/$name/bin/node" "$node"
+fi
+if [[ "${1:-}" == --prepare-runtime ]]; then
+    [[ "$("$node" --version)" == "v$version" ]]
+    exit 0
+fi
+export PATH="$runtime/bin:$old_path"
+exec "$node" "$app/cli.mjs" "$@"

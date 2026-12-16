@@ -9,9 +9,9 @@ public struct LoginRoutes {
 
 extension Library {
     public func suggestedGatewayPath(_ agent: Agent) -> String {
-        let saved = ([agent] + Agent.allCases).compactMap { UserDefaults.standard.string(forKey: "gatewayCLI." + $0.id) }
+        let saved = UserDefaults.standard.string(forKey: "gatewayCLI." + agent.id)
         let paths = [user.path + "/.local/bin", "/opt/homebrew/bin", "/usr/local/bin"]
-        return saved.first ?? paths.map { $0 + "/sharingmd" }.first { fm.isExecutableFile(atPath: $0) } ?? ""
+        return saved ?? ManagedGateway.bundled?.path ?? paths.map { $0 + "/sharingmd" }.first { fm.isExecutableFile(atPath: $0) } ?? ""
     }
 
     // Only the applied snapshot grants access. Never execute a path from the library.
@@ -89,7 +89,10 @@ public struct GatewayAuthentication {
         let stop = DispatchWorkItem { if task.isRunning { task.terminate() } }
         DispatchQueue.global().asyncAfter(deadline: .now() + (open == nil ? 15 : 270), execute: stop)
         defer { stop.cancel(); if task.isRunning { task.terminate() } }
-        let invalid = Failure("Confira o Node.js e atualize a CLI sharingmd para usar o login pelo app.")
+        let managed = path == ManagedGateway.bundled?.path
+        let invalid = Failure(managed
+            ? "Confira a instalação da CLI e do Node.js em Agentes → Acesso."
+            : "Em Agentes → Acesso, escolha Usar CLI do app ou atualize a CLI externa e o Node.js.")
         var data = Data()
         var opened = false
         while true {
@@ -114,8 +117,11 @@ public struct GatewayAuthentication {
             case "approval": throw Failure("O acesso mudou. Revise e aplique o servidor em Agentes.")
             case "issuer": throw Failure("Emissor diferente. Confira a origem e use sharingmd oauth login ID ORIGEM no Terminal.")
             case "timeout": throw Failure("Tempo esgotado. Tente novamente e autorize em até três minutos.")
+            case "token": throw Failure("O servidor retornou uma credencial incompatível. Confira o provedor OAuth.")
+            case "exchange": throw Failure("Falha ao trocar o código de autorização. Inicie outro login em " + item.name + ".")
+            case "storage": throw Failure("Não foi possível salvar o login. Confira o acesso do agente e as permissões da pasta local.")
             case "denied": throw Failure("Autorização recusada ou retorno inválido. Confira o consentimento.")
-            default: throw Failure("Falha no OAuth. Confira se o servidor aceita registro de cliente público e PKCE.")
+            default: throw Failure("Não foi possível concluir o login em " + item.name + ". Confira a conexão e a configuração OAuth do servidor.")
             }
         }
         guard task.terminationStatus == 0, result["id"] == item.name,
