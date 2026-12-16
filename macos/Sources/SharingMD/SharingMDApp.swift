@@ -211,6 +211,13 @@ struct LibraryView: View {
             GeometryReader { available in
                 workspace(width: available.size.width)
                     .frame(width: available.size.width, height: available.size.height)
+                    // Fade the new page without keeping a departing HSplitView alive.
+                    .keyframeAnimator(initialValue: 1.0, trigger: page) { content, opacity in
+                        content.opacity(opacity)
+                    } keyframes: { _ in
+                        Move(reduced ? 1.0 : 0.65)
+                        CubicKeyframe(1.0, duration: 0.16)
+                    }
             }
             .background(Color.paper)
             .navigationTitle(page.title)

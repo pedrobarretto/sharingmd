@@ -32,6 +32,12 @@ case "${0##*/}" in
     xcrun)
         case "$1 $2" in
             'lipo -archs') echo 'arm64 x86_64' ;;
+            'vtool -arch')
+                [[ "$4" == -show-build && "$5" == */MacOS/SharingMD ]]
+                echo "    minos 14.0"
+                if [[ "$3" == arm64 ]]; then echo "      sdk ${ARM_SDK-26.5}"
+                elif [[ "$3" == x86_64 ]]; then echo "      sdk ${INTEL_SDK-26.5}"
+                else exit 1; fi ;;
             notarytool*) exit 133 ;;
         esac ;;
     node)
@@ -64,6 +70,13 @@ for name in uname security base64 plutil xcrun codesign ditto spctl node aws; do
 ln -s bin/mock create-dmg.sh
 if GITHUB_REF=refs/heads/feature ./ci-sign.sh; then exit 1; fi
 test ! -e cleaned
+(
+    unset APPLE_CERTIFICATE_PASSWORD APPLE_CERTIFICATE_BASE64 APPLE_API_KEY_BASE64
+    if ARM_SDK=14.0 ./sign-app.sh; then exit 1; fi
+    if INTEL_SDK=14.0 ./sign-app.sh; then exit 1; fi
+    if ARM_SDK= ./sign-app.sh; then exit 1; fi
+)
+test ! -e signed
 if ADHOC_FILE=Updater.app ./ci-sign.sh; then exit 1; fi
 test ! -e submitted
 test -e cleaned

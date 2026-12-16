@@ -12,7 +12,11 @@ A consulta usa HTTPS e não envia suas notas, skills, servidores ou sessões. O 
 
 ## Primeiro teste no seu Mac
 
-Instale o Xcode 26 ou posterior (Swift 6.2 ou mais recente). O SDK do macOS 26 habilita a aparência nativa da janela e da barra lateral no Tahoe. O app continua rodando a partir do macOS 14. Abra o Xcode uma vez para instalar os componentes. Na pasta raiz deste checkout, execute os comandos abaixo no Terminal.
+Instale o Xcode 26 ou posterior (Swift 6.2 ou mais recente). O SDK do macOS 26 habilita a aparência nativa da janela e da barra lateral no Tahoe. O app continua rodando a partir do macOS 14. Abra o Xcode uma vez para instalar os componentes.
+
+O build usa o SDK do Xcode selecionado. Antes de assinar, o script confere o SDK gravado no executável para Intel e Apple Silicon. Se alguma arquitetura indicar uma versão inferior a 26, confira `xcode-select -p` e `xcrun --sdk macosx --show-sdk-version` e recompile.
+
+Na pasta raiz deste checkout, execute os comandos abaixo no Terminal.
 
 ```sh
 cd macos
@@ -74,5 +78,5 @@ O CI dos pull requests disponibiliza capturas com dados fictícios no artefato *
 
 ```sh
 mkdir -p out/previews
-SHARINGMD_LIVE=1 SHARINGMD_SCREENSHOTS="$PWD/out/previews" swift test --filter ReadingTests
+SHARINGMD_LIVE=1 SHARINGMD_SCREENSHOTS="$PWD/out/previews" swift test --build-system native --filter ReadingTests
 ```
