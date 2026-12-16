@@ -110,11 +110,7 @@ if [[ "$mode" == "--sign-built" ]]; then
     helper="$app/Contents/Helpers/SharingMCP"
     ./check-universal.sh "$helper"
     ./check-universal.sh "$app/Contents/MacOS/SharingMD"
-    flags=(--force --sign "$SIGNING_IDENTITY" --options runtime --timestamp)
-    plutil -insert SharingMDDistribution -bool YES "$plist"
-    codesign "${flags[@]}" "$app/Contents/Frameworks/Sparkle.framework"
-    codesign "${flags[@]}" --identifier com.sharingmd.mac.mcp "$helper"
-    codesign "${flags[@]}" "$app"
+    SIGNING_IDENTITY="$SIGNING_IDENTITY" ./sign-app.sh
 else
     swift test
     SIGNING_IDENTITY="$SIGNING_IDENTITY" ./build.sh

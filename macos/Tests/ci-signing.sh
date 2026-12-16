@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-cp ci-sign.sh release.sh check-universal.sh VERSION "$tmp/"
+cp ci-sign.sh release.sh check-universal.sh sign-app.sh VERSION "$tmp/"
 cd "$tmp"
 mkdir -p out/SharingMD.app/Contents/{MacOS,Helpers} bin
 export PATH="$tmp/bin:$PATH" RUNNER_TEMP="$tmp" GITHUB_ACTIONS=true GITHUB_REF=refs/heads/main
@@ -39,7 +39,23 @@ case "${0##*/}" in
         [[ $NOTARY_KEY_ID == example && $NOTARY_ISSUER == example ]]
         echo "$2" >> submitted
         [[ "${FAIL_FILE:-}" != "${2##*/}" ]] ;;
-    codesign) if [[ "$1" == -dv ]]; then echo 'Authority=Developer ID Application: Example'; fi ;;
+    codesign)
+        target=${!#}
+        case "$1" in
+            --force)
+                if [[ "$target" == *.dmg ]]; then exit 0; fi
+                [[ "$*" == "--force --sign $SIGNING_IDENTITY --options runtime --timestamp "* ]]
+                [[ "$*" != *"--deep"* ]]
+                if [[ "$target" == */Downloader.xpc ]]; then
+                    [[ "$7" == --preserve-metadata=entitlements ]]
+                else
+                    [[ "$*" != *"--preserve-metadata"* ]]
+                fi
+                echo "${target##*/}" >> signed ;;
+            -dv)
+                if [[ "${target##*/}" == "${ADHOC_FILE:-}" ]]; then echo 'Signature=adhoc'
+                else echo 'Authority=Developer ID Application: Example'; fi ;;
+        esac ;;
     create-dmg.sh) echo 'synthetic disk image' > "$1" ;;
 esac
 STUB
@@ -48,18 +64,31 @@ for name in uname security base64 plutil xcrun codesign ditto spctl node aws; do
 ln -s bin/mock create-dmg.sh
 if GITHUB_REF=refs/heads/feature ./ci-sign.sh; then exit 1; fi
 test ! -e cleaned
+if ADHOC_FILE=Updater.app ./ci-sign.sh; then exit 1; fi
+test ! -e submitted
+test -e cleaned
+rm cleaned signed
 if FAIL_FILE=Submission.zip ./ci-sign.sh; then exit 1; fi
 test -e cleaned
 [[ $(wc -l < submitted) -eq 1 ]]
 [[ -z "$(find . -name 'sign.*')" ]]
-rm cleaned submitted
+rm cleaned submitted signed
 if FAIL_FILE=SharingMD.dmg ./ci-sign.sh; then exit 1; fi
 test -e cleaned
 [[ $(wc -l < submitted) -eq 2 ]]
 test ! -e "out/SharingMD-$(cat VERSION).dmg"
-rm cleaned submitted
+rm cleaned submitted signed
 ./ci-sign.sh
 test -e cleaned
+diff -u - signed <<'EXPECTED'
+Installer.xpc
+Downloader.xpc
+Autoupdate
+Updater.app
+Sparkle.framework
+SharingMCP
+SharingMD.app
+EXPECTED
 [[ $(wc -l < submitted) -eq 2 ]]
 [[ -z "$(find . -name 'sign.*')" ]]
 (cd out && sha256sum -c ./*.sha256)
