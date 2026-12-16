@@ -463,21 +463,21 @@ struct LibraryView: View {
             Color.clear
         } else if visible.isEmpty && filter.isEmpty {
             VStack(spacing: 16) {
-                BrandMark(size: 96)
-                Text(kind.title).font(.system(size: 29, weight: .semibold, design: .serif))
+                Image(systemName: kind.symbol).font(.system(size: 36, weight: .light))
+                    .foregroundStyle(Color.actionInk).accessibilityHidden(true)
+                Text(kind.title).font(.title.weight(.semibold))
                 Text(emptyMessage)
                     .font(.system(size: 14)).lineSpacing(4).foregroundStyle(Color.muted)
                     .multilineTextAlignment(.center).frame(maxWidth: 340)
-                VStack(spacing: 10) {
+                HStack(spacing: 10) {
                     Button(action: add) { Label(kind.addTitle, systemImage: "plus") }
-                        .buttonStyle(ActionStyle(prominent: true))
-                    if kind != .memories {
-                        Button("Criar manualmente") { panel = .editor(Draft(kind)) }.buttonStyle(ActionStyle())
-                    }
-                    Button("Arquivo…", action: importFile).buttonStyle(ActionStyle()).disabled(loading)
+                        .primaryActionStyle()
+                    Button("Importar…", action: importFile).controlSize(.large).disabled(loading)
                 }
-                .padding(.top, 6)
-                Button("Conectar Claude Code e Codex") { navigate(to: .agents) }.buttonStyle(.link)
+                if kind != .memories {
+                    Button("Criar manualmente…") { panel = .editor(Draft(kind)) }.buttonStyle(.link)
+                }
+                Button("Configurar Claude Code e Codex") { navigate(to: .agents) }.buttonStyle(.link)
             }
             .padding(26).foregroundStyle(Color.ink)
             .transition(reduced ? .opacity : .opacity.combined(with: .offset(y: 8)))

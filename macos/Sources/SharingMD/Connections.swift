@@ -12,7 +12,6 @@ struct AgentView: View {
     @State private var message: String?
     @State private var problem: String?
     @Binding var busy: Bool
-
     @Binding var hasChanges: Bool
     @Binding var requestedAgent: Agent?
     @State private var discard = false
@@ -273,7 +272,7 @@ struct SyncView: View {
                         .toggleStyle(.switch).font(.headline)
                     Text(automaticSync
                          ? "Após a primeira sincronização, o app aberto envia mudanças e verifica o remoto a cada minuto. Inclui exclusões."
-                         : "Use Sincronizar para enviar e receber mudanças, inclusive exclusões.")
+                         : "Revise e confirme cada sincronização para enviar e receber mudanças, inclusive exclusões.")
                         .foregroundStyle(Color.muted).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
                     if let lastChecked {
                         Text("Última verificação às \(lastChecked, format: .dateTime.hour().minute().second())")

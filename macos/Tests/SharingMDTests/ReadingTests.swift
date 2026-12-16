@@ -65,16 +65,21 @@ final class ReadingTests: XCTestCase {
             try await capture(Marketplace(library: library, kind: .skills, installed: [], added: { _ in },
                                     tab: .github, input: source.repository, result: repo, selected: [0, 1]), "github", 650, 540)
         }
-        let servers = try ["figma", "linear", "notion"].map { name in
-            try library.save(.mcps, name: name, body: ServerDefinition(input: name == "linear" ? "https://mcp.linear.app/mcp" : "https://mcp." + name + ".com/mcp").json)
+        let endpoints = [
+            ("cloudflare", "https://mcp.cloudflare.com/mcp"),
+            ("wispr-flow", "https://api.wisprflow.ai/connect/mcp"),
+            ("vercel", "https://mcp.vercel.com")
+        ]
+        let servers = try endpoints.map { name, url in
+            try library.save(.mcps, name: name, body: ServerDefinition(input: url).json)
         }
         let bin = home.appendingPathComponent(".local/bin")
         try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
         let fixture = """
         #!/bin/sh
         echo '[
-          {"name":"figma","transport":{"url":"https://mcp.figma.com/mcp"},"auth_status":"oauth"},
-          {"name":"linear","transport":{"url":"https://mcp.linear.app/mcp"},"auth_status":"not_logged_in"}
+          {"name":"cloudflare","transport":{"url":"https://mcp.cloudflare.com/mcp"},"auth_status":"oauth"},
+          {"name":"wispr-flow","transport":{"url":"https://api.wisprflow.ai/connect/mcp"},"auth_status":"not_logged_in"}
         ]'
         """
         try Data(fixture.utf8).write(to: bin.appendingPathComponent("codex"))
@@ -108,6 +113,12 @@ final class ReadingTests: XCTestCase {
         swift test
         ```
         """)
+        try await capture(DocumentView(item: servers[1], items: servers, navigate: { _ in }, edit: {}, reveal: {}, delete: {}),
+                          "servidor-http", 520, 555)
+        let local = try library.save(.mcps, name: "playwright",
+                                     body: ServerDefinition(input: "npx -y @playwright/mcp@latest").json)
+        try await capture(DocumentView(item: local, items: [local], navigate: { _ in }, edit: {}, reveal: {}, delete: {}),
+                          "servidor-local", 520, 555)
         let updates = AppUpdates()
         try await capture(LibraryView(appearance: .constant(.light), library: library, initialKind: .skills)
             .environmentObject(updates), "biblioteca", 1180, 750)

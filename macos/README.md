@@ -26,7 +26,7 @@ O build local tem assinatura ad hoc e serve somente para desenvolvimento no Mac 
 No app, comece em **Memórias → Nova memória**. O app lê os arquivos de `~/.sharingmd/library`, com os mesmos formatos e bloqueio de escrita da CLI. Para separar bibliotecas, defina `SHARINGMD_HOME` antes de iniciar o executável. Isso não muda os perfis pessoais dos agentes.
 
 - Em **Skills → Adicionar skills**, escolha um item do catálogo ou abra **GitHub**. Cole `autor/repositório`, um link HTTPS do repositório ou um comando como `npx skills add anthropics/skills --skill pdf`. O Git baixa a branch padrão de um repositório público em uma pasta temporária. Escolha as skills para copiar com seus arquivos de apoio. O nome vem do cabeçalho do SKILL.md. Confira a origem e os scripts antes de ativar. Alterne entre **Leitura** e **Markdown** para conferir o arquivo original.
-- Em **Servidores MCP → Adicionar MCP**, escolha um servidor do catálogo ou cole uma URL HTTP ou um comando como `npx -y @playwright/mcp@latest`. A prévia mostra a configuração antes de salvar. A aba **GitHub** reconhece definições compatíveis em `.mcp.json`, `mcp.json` e `server.json`. Quando um servidor exigir opções adicionais, confira o README do projeto. Informe apenas nomes de variáveis de ambiente. O app não executa comandos colados. Servidores locais precisam do executável correspondente no agente.
+- Em **Servidores MCP → Adicionar MCP**, escolha um servidor do catálogo ou cole uma URL HTTP ou um comando como `npx -y @playwright/mcp@latest`. Depois de adicionar, alterne entre **Resumo** e **JSON** para conferir os detalhes da conexão e o arquivo original. A aba **GitHub** reconhece definições compatíveis em `.mcp.json`, `mcp.json` e `server.json`. Quando um servidor exigir opções adicionais, confira o README do projeto. Informe apenas nomes de variáveis de ambiente. O app não executa comandos colados. Servidores locais precisam do executável correspondente no agente.
 - **⌘O** importa pastas e arquivos locais. Use **⌘F** para buscar na lista e **⌘R** para recarregar a biblioteca. Para criar manualmente, use o menu ao lado do **+**.
 - Em **Uso**, selecione período e agente e clique em **Analisar uso**. A leitura opcional das sessões ocorre no Mac. Consulte [como as métricas são calculadas](../docs/guide.md#uso-de-skills-e-mcps).
 - Em **Memórias**, escreva `[[identificador]]` no texto para vincular outra memória. Em **Leitura**, confira os links e as menções recebidas abaixo do texto.
@@ -66,11 +66,11 @@ A CI de pull requests usa assinatura ad hoc e valida o app, as duas arquiteturas
 
 ## Aparência no build de desenvolvimento
 
-O seletor no rodapé da barra lateral oferece **Claro**, **Escuro** e **Sistema**. A primeira abertura usa o modo claro. A escolha fica nas preferências locais do Mac. Com o app aberto, a imagem do Dock acompanha o tema da janela. O Finder e o app fechado usam o ícone claro do pacote.
+O seletor no rodapé da barra lateral oferece **Claro**, **Escuro** e **Sistema**. A primeira abertura usa **Sistema** e preserva as preferências de quem já escolheu outro modo. A escolha fica nas preferências locais do Mac. Com o app aberto, a imagem do Dock acompanha o tema da janela. O Finder e o app fechado usam o ícone claro do pacote.
 
 Para conferir o visual, alterne os três modos com uma memória aberta. Teste **Leitura** e **Markdown**, copie o conteúdo e abra o editor com ⌘E. Com **Reduzir Movimento** ativo no macOS, confira a confirmação de cópia e a revisão de alterações em **Agentes**.
 
-Para exportar as capturas das telas SwiftUI com dados de exemplo, execute na pasta `macos` em uma sessão gráfica do Mac. Os logins usam uma CLI simulada. A variável `SHARINGMD_LIVE` habilita a consulta de um repositório público para a imagem da seleção do GitHub. Omita essa variável para gerar as demais imagens sem consultar o GitHub.
+O CI dos pull requests disponibiliza capturas com dados fictícios no artefato **macos-previews** por sete dias. Para exportar as capturas das telas SwiftUI com dados de exemplo, execute na pasta `macos` em uma sessão gráfica do Mac. Os logins usam uma CLI simulada. A variável `SHARINGMD_LIVE` habilita a consulta de um repositório público para a imagem da seleção do GitHub. Omita essa variável para gerar as demais imagens sem consultar o GitHub.
 
 ```sh
 mkdir -p out/previews

@@ -12,6 +12,7 @@ struct DocumentView: View {
     var authenticate: () -> Void = {}
 
     @State private var copied = false
+    @AppStorage("showServerSource") private var serverSource = false
     @AppStorage("showMemorySource") private var memorySource = false
     @AppStorage("showSkillSource") private var skillSource = false
     @Environment(\.accessibilityReduceMotion) private var reduced
@@ -20,20 +21,29 @@ struct DocumentView: View {
         item.kind == .skills ? item.name + "/SKILL.md" : item.name + item.kind.suffix
     }
 
-    private var source: Binding<Bool> { item.kind == .skills ? $skillSource : $memorySource }
+    private var source: Binding<Bool> {
+        switch item.kind {
+        case .skills: $skillSource
+        case .memories: $memorySource
+        case .mcps: $serverSource
+        }
+    }
+
+    private var displayMode: some View {
+        ChoiceBar(values: [false, true], selection: source) { raw in
+            if item.kind == .mcps {
+                Label(raw ? "JSON" : "Resumo", systemImage: raw ? "curlybraces" : "list.bullet")
+            } else {
+                Label(raw ? "Markdown" : "Leitura", systemImage: raw ? "chevron.left.forwardslash.chevron.right" : "book")
+            }
+        }
+        .fixedSize()
+    }
 
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
-                if item.kind != .mcps {
-                    ChoiceBar(values: [false, true], selection: source) { raw in
-                        Label(raw ? "Markdown" : "Leitura", systemImage: raw ? "chevron.left.forwardslash.chevron.right" : "book")
-                            .fixedSize()
-                    }
-                } else if item.oauthEndpoint != nil {
-                    Button("Logins MCP", systemImage: "person.badge.key", action: authenticate)
-                        .controlSize(.large)
-                }
+                displayMode
                 Spacer(minLength: 0)
                 Button {
                     let pasteboard = NSPasteboard.general
@@ -71,8 +81,8 @@ struct DocumentView: View {
                         Image(systemName: "pencil").accessibilityLabel("Editar")
                     }
                 }
-                    .primaryActionStyle().keyboardShortcut("e")
-                    .help("Editar (⌘E)")
+                .primaryActionStyle().keyboardShortcut("e")
+                .help("Editar (⌘E)")
             }
             .padding(.horizontal, 14).frame(height: 62)
             Divider()
@@ -97,7 +107,10 @@ struct DocumentView: View {
                         }
                     }
                     Divider()
-                    if item.kind == .skills && !skillSource, let skill = try? SkillDocument(item.body) {
+                    if item.kind == .mcps && !serverSource,
+                       let config = try? JSONDecoder().decode(ServerSummary.Configuration.self, from: Data(item.body.utf8)) {
+                        ServerSummary(config: config, authenticate: authenticate)
+                    } else if item.kind == .skills && !skillSource, let skill = try? SkillDocument(item.body) {
                         Text(verbatim: skill.description).foregroundStyle(Color.muted).lineSpacing(4)
                         MarkdownReader(source: skill.markdown)
                     } else if item.kind == .memories && !memorySource {
@@ -159,5 +172,49 @@ struct DocumentView: View {
                 Image(systemName: "chevron.right").font(.caption)
             }.contentShape(Rectangle())
         }.buttonStyle(.link).help(target.title)
+    }
+}
+
+private struct ServerSummary: View {
+    struct Configuration: Decodable {
+        let url: String?
+        let tokenEnv: String?
+        let command: String?
+        let args: [String]?
+        let env: [String]?
+    }
+
+    let config: Configuration
+    let authenticate: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            if let url = config.url {
+                field("Endereço HTTP", value: url)
+                if let token = config.tokenEnv {
+                    field("Variável do token", value: token)
+                } else {
+                    Button("Gerenciar logins", systemImage: "person.badge.key", action: authenticate)
+                        .controlSize(.large).textSelection(.disabled)
+                }
+            } else if let command = config.command {
+                field("Comando local · stdio", value: command)
+                if let args = config.args, !args.isEmpty {
+                    field("Argumentos", value: args.joined(separator: "\n"))
+                }
+                if let variables = config.env, !variables.isEmpty {
+                    field("Variáveis de ambiente", value: variables.joined(separator: "\n"))
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func field(_ title: String, value: String) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title).font(.callout.weight(.medium)).foregroundStyle(Color.muted)
+            Text(verbatim: value).font(.body.monospaced()).lineSpacing(4)
+                .fixedSize(horizontal: false, vertical: true)
+        }
     }
 }
