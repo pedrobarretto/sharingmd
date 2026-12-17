@@ -88,18 +88,18 @@ public enum GatewayLoginStatus: String {
 
     public var label: String {
         switch self {
-        case .sharing: "Login salvo · compartilhamento criptografado ativo"
-        case .paired: "Login pareado · renovação no dispositivo de origem"
-        case .waiting: "Login expirado · sincronize o dispositivo de origem e depois este Mac"
-        case .unavailable: "Login pareado indisponível · confira o compartilhamento e sincronize"
-        case .stopped: "Compartilhamento desativado"
-        case .connected: "Login salvo · conexão ainda não verificada"
-        case .verified: "Conexão verificada · ferramentas disponíveis"
-        case .unverified: "Login salvo · não foi possível listar ferramentas"
-        case .merged: "Conexão verificada · duplicata removida. Reinicie o agente."
-        case .disconnected: "Sem login compartilhado"
-        case .expired: "Expirado · renovação automática no próximo uso, se disponível"
-        case .inactive: "Configuração alterada · entre novamente"
+        case .sharing: tr("Login salvo · compartilhamento criptografado ativo", "Signed in · encrypted sharing on")
+        case .paired: tr("Login pareado · renovação no dispositivo de origem", "Paired · renew on the original device")
+        case .waiting: tr("Login expirado · sincronize o dispositivo de origem e depois este Mac", "Sign-in expired · sync the original device, then this Mac")
+        case .unavailable: tr("Login pareado indisponível · confira o compartilhamento e sincronize", "Paired sign-in unavailable · check sharing and sync")
+        case .stopped: tr("Compartilhamento desativado", "Sharing off")
+        case .connected: tr("Login salvo · conexão ainda não verificada", "Signed in · connection not verified yet")
+        case .verified: tr("Conexão verificada · ferramentas disponíveis", "Connection verified · tools available")
+        case .unverified: tr("Login salvo · não foi possível listar ferramentas", "Signed in · couldn’t list tools")
+        case .merged: tr("Conexão verificada · duplicata removida. Reinicie o agente.", "Connection verified · duplicate removed. Restart the agent.")
+        case .disconnected: tr("Sem login compartilhado", "No shared sign-in")
+        case .expired: tr("Expirado · renovação automática no próximo uso, se disponível", "Expired · automatic renewal on next use if available")
+        case .inactive: tr("Configuração alterada · entre novamente", "Settings changed · sign in again")
         }
     }
 }
@@ -127,7 +127,7 @@ public struct GatewayAuthentication {
 
     public func share(_ item: Item) throws -> URL {
         guard try run(item, action: "share", argument: item.oauthEndpoint) == .sharing else {
-            throw Failure("Não foi possível iniciar o compartilhamento.")
+            throw Failure(tr("Não foi possível iniciar o compartilhamento.", "Couldn’t start sharing."))
         }
         return library.home.appendingPathComponent("oauth/" + item.name + ".key")
     }
@@ -146,7 +146,7 @@ public struct GatewayAuthentication {
 
     private func run(_ item: Item, action: String, argument: String? = nil, open: ((URL) -> Bool)? = nil) throws -> GatewayLoginStatus {
         guard item.oauthEndpoint != nil, (try? library.gatewayDigest(path)) == checksum else {
-            throw Failure("A CLI mudou ou está ausente. Revise e aplique o acesso em Agentes.")
+            throw Failure(tr("A CLI mudou ou está ausente. Revise e aplique o acesso em Agentes.", "The CLI is missing or has changed. Review and apply access under Agents."))
         }
         let task = Process(), pipe = Pipe()
         task.executableURL = URL(fileURLWithPath: path)
@@ -166,8 +166,8 @@ public struct GatewayAuthentication {
         defer { stop.cancel(); if task.isRunning { task.terminate() } }
         let managed = path == ManagedGateway.bundled?.path
         let invalid = Failure(managed
-            ? "Confira a instalação da CLI e do Node.js em Agentes → Acesso."
-            : "Em Agentes → Acesso, escolha Usar CLI do app ou atualize a CLI externa e o Node.js.")
+            ? tr("Confira a instalação da CLI e do Node.js em Agentes → Acesso.", "Check the CLI and Node.js installation under Agents → Access.")
+            : tr("Em Agentes → Acesso, escolha Usar CLI do app ou atualize a CLI externa e o Node.js.", "Under Agents → Access, choose Use bundled CLI or update your external CLI and Node.js."))
         var data = Data()
         var opened = false
         while true {
@@ -180,26 +180,26 @@ public struct GatewayAuthentication {
                let link = event["authorize"] {
                 guard let url = URL(string: link), url.user == nil, url.password == nil, url.host != nil,
                       url.scheme == "https" || (url.scheme == "http" && ["127.0.0.1", "[::1]"].contains(url.host ?? "")),
-                      open(url) else { throw Failure("Não foi possível abrir a autorização no navegador.") }
+                      open(url) else { throw Failure(tr("Não foi possível abrir a autorização no navegador.", "Couldn’t open authorization in the browser.")) }
                 opened = true
                 data.removeSubrange(...newline)
             }
         }
         task.waitUntilExit()
         if task.terminationStatus != 0 && ["share", "pair", "unshare"].contains(action) {
-            throw Failure("Confira a sincronização, a chave privada e o login existente. Contas já configuradas ficam separadas.")
+            throw Failure(tr("Confira a sincronização, a chave privada e o login existente. Contas já configuradas ficam separadas.", "Check sync, your private key, and the existing sign-in. Configured accounts stay separate."))
         }
         guard let result = try? JSONDecoder().decode([String: String].self, from: data) else { throw invalid }
         if let code = result["error"] {
             switch code {
-            case "approval": throw Failure("O acesso mudou. Revise e aplique o servidor em Agentes.")
-            case "issuer": throw Failure("Emissor diferente. Confira a origem e use sharingmd oauth login ID ORIGEM no Terminal.")
-            case "timeout": throw Failure("Tempo esgotado. Tente novamente e autorize em até três minutos.")
-            case "token": throw Failure("O servidor retornou uma credencial incompatível. Confira o provedor OAuth.")
-            case "exchange": throw Failure("Falha ao trocar o código de autorização. Inicie outro login em " + item.name + ".")
-            case "storage": throw Failure("Não foi possível salvar o login. Confira o acesso do agente e as permissões da pasta local.")
-            case "denied": throw Failure("Autorização recusada ou retorno inválido. Confira o consentimento.")
-            default: throw Failure("Não foi possível concluir o login em " + item.name + ". Confira a conexão e a configuração OAuth do servidor.")
+            case "approval": throw Failure(tr("O acesso mudou. Revise e aplique o servidor em Agentes.", "Access changed. Review and apply the server under Agents."))
+            case "issuer": throw Failure(tr("Emissor diferente. Confira a origem e use sharingmd oauth login ID ORIGEM no Terminal.", "Issuer mismatch. Check the origin and run sharingmd oauth login ID ORIGIN in Terminal."))
+            case "timeout": throw Failure(tr("Tempo esgotado. Tente novamente e autorize em até três minutos.", "Timed out. Try again and authorize within three minutes."))
+            case "token": throw Failure(tr("O servidor retornou uma credencial incompatível. Confira o provedor OAuth.", "The server returned an incompatible credential. Check the OAuth provider."))
+            case "exchange": throw Failure(tr("Falha ao trocar o código de autorização. Inicie outro login em ", "Couldn’t exchange the authorization code. Start a new sign-in for ") + item.name + ".")
+            case "storage": throw Failure(tr("Não foi possível salvar o login. Confira o acesso do agente e as permissões da pasta local.", "Couldn’t save the sign-in. Check agent access and local folder permissions."))
+            case "denied": throw Failure(tr("Autorização recusada ou retorno inválido. Confira o consentimento.", "Authorization denied or invalid callback. Check consent."))
+            default: throw Failure(tr("Não foi possível concluir o login em ", "Couldn’t sign in to ") + item.name + tr(". Confira a conexão e a configuração OAuth do servidor.", ". Check the connection and server OAuth settings."))
             }
         }
         guard task.terminationStatus == 0, result["id"] == item.name else { throw invalid }

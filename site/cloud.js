@@ -1,3 +1,4 @@
+import { tr, locale } from './language.js'
 import { connectorCard } from './connector-access.js'
 export function mountCloud(request) {
   const dialog = document.querySelector('#cloud')
@@ -24,7 +25,7 @@ export function mountCloud(request) {
     const current = generation
     busy = true
     dialog.setAttribute('aria-busy', 'true')
-    status('Aguarde…')
+    status(tr('Aguarde…', 'Please wait…'))
     try {
       const result = await request(action, input)
       if (current === generation && dialog.open) {
@@ -33,7 +34,7 @@ export function mountCloud(request) {
       }
     } catch (error) {
       if (current === generation && dialog.open)
-        status(error.message || 'Não foi possível concluir. Atualize a lista antes de tentar novamente.')
+        status(error.message || tr('Não foi possível concluir. Atualize a lista antes de tentar novamente.', 'Couldn’t complete the request. Refresh the list before trying again.'))
     } finally {
       if (current === generation) {
         busy = false
@@ -51,34 +52,34 @@ export function mountCloud(request) {
 
   const summary = ({ calls, failures, elapsed }) =>
     [
-      calls + (calls === 1 ? ' chamada' : ' chamadas'),
-      failures + (failures === 1 ? ' falha' : ' falhas'),
-      Math.round(elapsed / calls) + ' ms em média',
+      calls + (calls === 1 ? tr(' chamada', ' call') : tr(' chamadas', ' calls')),
+      failures + (failures === 1 ? tr(' falha', ' failure') : tr(' falhas', ' failures')),
+      Math.round(elapsed / calls) + tr(' ms em média', ' ms on average'),
     ].join(' · ')
-  const category = (item) => ({ skills: 'Skill', mcps: 'Servidor MCP', memories: 'Memória' })[item.kind]
+  const category = (item) => ({ skills: 'Skill', mcps: tr('Servidor MCP', 'MCP server'), memories: tr('Memória', 'Memory') })[item.kind]
   function access(grant) {
     const card = element('article', '')
     const row = element('div', '', 'cloud-row')
     const name = element('strong', grant.name)
-    const revoke = element('button', 'Revogar', 'cloud-danger')
-    revoke.setAttribute('aria-label', 'Revogar acesso de ' + grant.name)
+    const revoke = element('button', tr('Revogar', 'Revoke'), 'cloud-danger')
+    revoke.setAttribute('aria-label', tr('Revogar acesso de ', 'Revoke access for ') + grant.name)
     revoke.onclick = () => {
       if (
         busy ||
-        !confirm('Revogar o acesso de ' + grant.name + '? A chave deixará de funcionar imediatamente.')
+        !confirm(tr('Revogar o acesso de ', 'Revoke access for ') + grant.name + tr('? A chave deixará de funcionar imediatamente.', '? The key will stop working immediately.'))
       )
         return
       run('revoke', { id: grant.id }, () => {
         card.remove()
         if (!$('cloudGrants').childElementCount) empty()
-        status('Acesso revogado.')
+        status(tr('Acesso revogado.', 'Access revoked.'))
         $('refreshCloud').focus()
       })
     }
     const scope = element('details', '')
-    const role = grant.role === 'editor' ? 'Leitura e edição' : 'Somente leitura'
+    const role = grant.role === 'editor' ? tr('Leitura e edição', 'Read and write') : tr('Somente leitura', 'Read only')
     const count = grant.items.length
-    scope.append(element('summary', role + ' · ' + count + (count === 1 ? ' item' : ' itens')))
+    scope.append(element('summary', role + ' · ' + count + (count === 1 ? ' item' : tr(' itens', ' items'))))
     const usage = new Map((grant.usage || []).map((s) => [s.kind + '/' + s.id, s]))
     for (const item of grant.items) {
       const row = element('div', '', 'cloud-resource')
@@ -88,25 +89,25 @@ export function mountCloud(request) {
         const bar = element('meter', '')
         bar.max = grant.calls
         bar.value = metrics.calls
-        bar.setAttribute('aria-label', 'Chamadas de ' + item.id)
+        bar.setAttribute('aria-label', tr('Chamadas de ', 'Calls by ') + item.id)
         row.append(bar, element('small', summary(metrics)))
-      } else row.append(element('small', 'Sem chamadas diretas'))
+      } else row.append(element('small', tr('Sem chamadas diretas', 'No direct calls')))
       scope.append(row)
     }
     row.append(name, revoke)
     card.append(row)
-    if (!grant.calls) card.append(element('small', 'Nenhuma chamada de ferramenta'))
+    if (!grant.calls) card.append(element('small', tr('Nenhuma chamada de ferramenta', 'No tool calls')))
     else
       card.append(
         element('strong', summary(grant), 'cloud-total'),
-        element('small', 'Última chamada em ' + new Date(grant.lastUsed).toLocaleString('pt-BR')),
+        element('small', tr('Última chamada em ', 'Last call on ') + new Date(grant.lastUsed).toLocaleString(locale)),
       )
     card.append(scope)
     return card
   }
 
   function empty() {
-    $('cloudGrants').append(element('p', 'Nenhum acesso ativo. Sua biblioteca continua privada.'))
+    $('cloudGrants').append(element('p', tr('Nenhum acesso ativo. Sua biblioteca continua privada.', 'No active access. Your library is private.')))
   }
   function load() {
     if (busy) return
@@ -124,7 +125,7 @@ export function mountCloud(request) {
       if (!result.grants.length) empty()
       $('newGrant').disabled = !items.length
       if (!items.length && !connections.length)
-        status('Crie uma memória ou skill na biblioteca online para compartilhar.')
+        status(tr('Crie uma memória ou skill na biblioteca online para compartilhar.', 'Create a memory or skill in your online library to share.'))
     })
   }
   function selected() {
@@ -164,7 +165,7 @@ export function mountCloud(request) {
     $('cloudWarning').hidden = form.elements.namedItem('role').value !== 'editor'
     $('issueGrant').disabled = !count || !form.elements.label.value.trim()
     $('issueGrant').textContent =
-      'Gerar chave' + (count ? ' · ' + count + (count === 1 ? ' item' : ' itens') : '')
+      tr('Gerar chave', 'Generate key') + (count ? ' · ' + count + (count === 1 ? ' item' : tr(' itens', ' items')) : '')
   }
   form.onsubmit = (event) => {
     event.preventDefault()
@@ -182,19 +183,19 @@ export function mountCloud(request) {
     try {
       await navigator.clipboard.writeText(key)
       if (key !== secret.value) return
-      status('Chave copiada.')
-      $('copyKey').textContent = 'Copiada'
+      status(tr('Chave copiada.', 'Key copied.'))
+      $('copyKey').textContent = tr('Copiada', 'Copied')
     } catch {
       if (key !== secret.value) return
       secret.type = 'text'
       secret.select()
-      status('Copie a chave selecionada manualmente.')
+      status(tr('Copie a chave selecionada manualmente.', 'Copy the selected key manually.'))
     }
   }
   function clear() {
     secret.value = ''
     secret.type = 'password'
-    $('copyKey').textContent = 'Copiar chave'
+    $('copyKey').textContent = tr('Copiar chave', 'Copy key')
   }
   $('finishGrant').onclick = () => {
     clear()

@@ -80,7 +80,7 @@ final class ReadingTests: XCTestCase {
                 app.applicationIconImage = try XCTUnwrap(NSImage(contentsOf: icon))
             }
             let host = NSHostingView(rootView: view.frame(width: width, height: height, alignment: .topLeading)
-                .background(Color.paper).tint(Color.actionInk).environment(\.locale, Locale(identifier: "pt_BR")))
+                .background(Color.paper).tint(Color.actionInk).environment(\.locale, Locale(identifier: AppLanguage.preferred.rawValue)))
             window.contentView = host
             window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
             window.center()
@@ -180,7 +180,7 @@ final class ReadingTests: XCTestCase {
         // Exercise the transition from the split library through the real sidebar.
         let frame = CGRect(x: 0, y: 0, width: 1000, height: 640)
         let content = NSWindow.contentRect(forFrameRect: frame, styleMask: windowStyle)
-        for (page, name) in [("Uso", "uso-janela"), ("Logins MCP", "logins-janela")] {
+        for (page, name) in [(tr("Uso", "Usage"), "uso-janela"), (tr("Logins MCP", "MCP sign-ins"), "logins-janela")] {
             let image = try await capture(LibraryView(appearance: .constant(.light), library: library)
                 .environmentObject(updates), name, content.width, content.height, titled: true) { window in
                 // The hosted SwiftUI sidebar is absent from the runner's accessibility tree.
@@ -216,11 +216,11 @@ final class ReadingTests: XCTestCase {
                     }
                 }
                 try await press("Skills", top: 155)
-                try await press("Servidores MCP", top: 192)
-                try await press("Uso", top: 263)
-                if page == "Logins MCP" {
-                    try await press("Memórias", top: 118)
-                    try await press("Logins MCP", top: 300)
+                try await press(tr("Servidores MCP", "MCP servers"), top: 192)
+                try await press(tr("Uso", "Usage"), top: 263)
+                if page == tr("Logins MCP", "MCP sign-ins") {
+                    try await press(tr("Memórias", "Memories"), top: 118)
+                    try await press(tr("Logins MCP", "MCP sign-ins"), top: 300)
                 }
             }
             // Sample the content area, excluding the toolbar and sidebar.

@@ -1,6 +1,7 @@
+import { errorMessage, tr, locale, languagePicker, localizePage } from './language.js'
 import { mountCloud } from './cloud.js'
 import { ptBR } from './pt-BR.js'
-import { installAndOpen, instructions } from './setup.js'
+const { installAndOpen, instructions } = await import(locale === 'pt-BR' ? './setup-pt.js' : './setup.js')
 
 const $ = (selector) => document.querySelector(selector)
 const message = (text) => ($('#status').textContent = text)
@@ -17,15 +18,17 @@ function script(src, key) {
 }
 
 async function initialize() {
+  localizePage()
+  $('#landingHeader .appearance').before(languagePicker())
   window.lucide.createIcons()
   const config = await fetch('/api/auth')
-  if (!config.ok) throw Error('Login indisponível')
+  if (!config.ok) throw Error(tr('Login indisponível', 'Sign-in unavailable'))
   const { issuer, key } = await config.json()
   await script(issuer + '/npm/@clerk/ui@1/dist/ui.browser.js')
   await script(issuer + '/npm/@clerk/clerk-js@6/dist/clerk.browser.js', key)
   const clerk = window.Clerk
   await clerk.load({
-    localization: ptBR,
+    localization: locale === 'pt-BR' ? ptBR : undefined,
     appearance: {
       elements: {
         socialButtonsBlockButton: { color: 'var(--ink)', minHeight: '40px' },
@@ -53,7 +56,7 @@ async function initialize() {
   })
   const url = location.origin + '/portal/'
   if (!clerk.session) {
-    message('Acesse suas memórias, skills e MCPs online.')
+    message(tr('Acesse suas memórias, skills e MCPs online.', 'Access your memories, skills, and MCP servers online.'))
     clerk.mountSignIn($('#signin'), { routing: 'hash', forceRedirectUrl: url, signUpForceRedirectUrl: url })
     clerk.addListener(({ session }) => {
       if (session) {
@@ -73,17 +76,17 @@ async function initialize() {
   })
   async function request(action, body, refresh = false) {
     const token = await active.getToken({ skipCache: refresh })
-    if (!token || clerk.session?.id !== active.id) throw Error('Sessão encerrada. Entre novamente.')
+    if (!token || clerk.session?.id !== active.id) throw Error(tr('Sessão encerrada. Entre novamente.', 'Session ended. Sign in again.'))
     const response = await fetch('/api/portal', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
       body: JSON.stringify({ ...body, action }),
     })
     if (response.status === 401 && !refresh) return request(action, body, true)
-    if (response.status === 401) throw Error('Sessão expirada. Recarregue a página para entrar novamente.')
+    if (response.status === 401) throw Error(tr('Sessão expirada. Recarregue a página para entrar novamente.', 'Session expired. Reload the page to sign in again.'))
     const result = await response.json().catch(() => null)
     if (!response.ok || !result)
-      throw Error(result?.error || 'Não foi possível acessar a biblioteca. Tente novamente.')
+      throw Error(errorMessage(result?.error) || tr('Não foi possível acessar a biblioteca. Tente novamente.', 'Couldn’t access your library. Try again.'))
     return result
   }
 
@@ -108,15 +111,15 @@ async function initialize() {
 }
 initialize().catch(() => {
   if ($('#status')) {
-    message('Não foi possível abrir sua biblioteca. Confira a conexão e tente novamente.')
+    message(tr('Não foi possível abrir sua biblioteca. Confira a conexão e tente novamente.', 'Couldn’t open your library. Check your connection and try again.'))
     $('#signin').replaceChildren()
     const reload = document.createElement('button')
     reload.className = 'button primary'
-    reload.textContent = 'Tentar novamente'
+    reload.textContent = tr('Tentar novamente', 'Try again')
     reload.onclick = () => location.reload()
     $('#signin').append(reload)
   } else {
     $('#workspace main').innerHTML =
-      '<p>Não foi possível abrir o painel. <a href="/portal/">Tentar novamente</a></p>'
+      tr('<p>Não foi possível abrir o painel. <a href="/portal/">Tentar novamente</a></p>', '<p>Couldn’t open the dashboard. <a href="/portal/">Try again</a></p>')
   }
 })

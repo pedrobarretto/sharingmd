@@ -81,7 +81,7 @@ public final class ContextIndex {
     public init() {}
 
     public func search(_ items: [Item], query: String, offset: Int) throws -> [String: Any] {
-        guard query.utf16.count <= 256 else { throw Failure("Use até 256 caracteres na busca.") }
+        guard query.utf16.count <= 256 else { throw Failure(tr("Use até 256 caracteres na busca.", "Use up to 256 characters for search.")) }
         var seen = Set<String>()
         let terms = fold(query).split(whereSeparator: \.isWhitespace).map(String.init).filter { seen.insert($0).inserted }
         var current: [String: Document] = [:], incoming: [String: [String]] = [:]

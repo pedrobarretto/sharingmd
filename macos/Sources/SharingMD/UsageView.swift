@@ -16,21 +16,21 @@ struct UsageView: View {
         VStack(alignment: .leading, spacing: 18) {
             HStack(spacing: 12) {
                 ChoiceBar(values: [7, 30], selection: $days) { count in
-                    Text("\(count) dias").monospacedDigit()
+                    Text(tr("\(count) dias", "\(count) days")).monospacedDigit()
                 }
-                .accessibilityElement(children: .contain).accessibilityLabel("Período")
+                .accessibilityElement(children: .contain).accessibilityLabel(tr("Período", "Period"))
                 Menu {
-                    Picker("Agente", selection: $agent) {
-                        Text("Todos os agentes").tag(nil as Agent?)
+                    Picker(tr("Agente", "Agent"), selection: $agent) {
+                        Text(tr("Todos os agentes", "All agents")).tag(nil as Agent?)
                         ForEach(Agent.allCases) { key in Text(key.title).tag(Optional(key)) }
                     }
                     .pickerStyle(.inline)
                 } label: {
-                    Label(agent?.title ?? "Todos os agentes", systemImage: "person.2")
+                    Label(agent?.title ?? tr("Todos os agentes", "All agents"), systemImage: "person.2")
                 }
                 .fixedSize().controlSize(.large)
                 Spacer()
-                Button(report == nil ? "Analisar uso" : "Atualizar",
+                Button(report == nil ? tr("Analisar uso", "Analyze usage") : tr("Atualizar", "Refresh"),
                        systemImage: report == nil ? "play.fill" : "arrow.clockwise", action: analyze)
                     .primaryActionStyle()
             }
@@ -38,17 +38,17 @@ struct UsageView: View {
             .onChange(of: days) { report = nil; server = "" }
             .onChange(of: agent) { report = nil; server = "" }
             if scan != nil {
-                ProgressView("Lendo sessões locais…").frame(maxWidth: .infinity, maxHeight: .infinity)
+                ProgressView(tr("Lendo sessões locais…", "Reading local sessions…")).frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if let report {
                 results(report)
             } else {
                 VStack(alignment: .leading, spacing: 14) {
-                    Text("Atividade neste Mac").font(.title2.weight(.semibold))
-                    Text("Veja quais skills e servidores MCP você usou, quantas chamadas falharam e como o uso variou por dia.")
+                    Text(tr("Atividade neste Mac", "Activity on this Mac")).font(.title2.weight(.semibold))
+                    Text(tr("Veja quais skills e servidores MCP você usou, quantas chamadas falharam e como o uso variou por dia.", "See which skills and MCP servers you used, how many calls failed, and how usage changed each day."))
                         .lineSpacing(3)
                     Divider()
                     Label {
-                        Text("A análise lê as sessões locais dos agentes escolhidos em todos os projetos. O relatório fica apenas na memória e não inclui conversas nem argumentos.")
+                        Text(tr("A análise lê as sessões locais dos agentes escolhidos em todos os projetos. O relatório fica apenas na memória e não inclui conversas nem argumentos.", "Analysis reads local sessions for selected agents across all projects. The report stays in memory and excludes conversations and arguments."))
                             .lineSpacing(3).fixedSize(horizontal: false, vertical: true)
                     } icon: { Image(systemName: "lock") }
                     .foregroundStyle(Color.muted).font(.callout)
@@ -86,57 +86,57 @@ struct UsageView: View {
         let failures = known.filter { $0 }.count
         let rate = known.isEmpty ? "—" : (Double(failures) / Double(known.count)).formatted(.percent.precision(.fractionLength(0...1)))
         HStack {
-            Text("Arquivos de sessão · \(report.files)").foregroundStyle(Color.muted)
+            Text(tr("Arquivos de sessão · \(report.files)", "Session files · \(report.files)")).foregroundStyle(Color.muted)
             Spacer()
             if !servers.isEmpty {
-                Picker("Exibir", selection: $server) {
-                    Text("Todos os MCPs e skills").tag("")
+                Picker(tr("Exibir", "Show"), selection: $server) {
+                    Text(tr("Todos os MCPs e skills", "All MCP servers and skills")).tag("")
                     ForEach(servers, id: \.self) { Text($0).tag($0) }
                 }.controlSize(.large).frame(maxWidth: 310)
             }
         }
-        if report.partial { Notice(text: "Análise parcial. Alguns arquivos ou registros foram ignorados.") }
+        if report.partial { Notice(text: tr("Análise parcial. Alguns arquivos ou registros foram ignorados.", "Partial analysis. Some files or records were skipped.")) }
         if events.isEmpty {
-            ContentUnavailableView("Nenhuma atividade encontrada", systemImage: "tray",
-                description: Text("Confira o período e se o agente salva sessões nesta máquina."))
+            ContentUnavailableView(tr("Nenhuma atividade encontrada", "No activity found"), systemImage: "tray",
+                description: Text(tr("Confira o período e se o agente salva sessões nesta máquina.", "Check the date range and whether the agent saves sessions on this machine.")))
         } else {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     HStack {
-                        if server.isEmpty { metric("Usos de skills", String(skills.count)) }
-                        else { metric("Ferramentas", String(Set(calls.map(\.title)).count)) }
-                        metric("Chamadas MCP", String(calls.count))
-                        metric("Taxa de erro MCP", rate)
+                        if server.isEmpty { metric(tr("Usos de skills", "Skill uses"), String(skills.count)) }
+                        else { metric(tr("Ferramentas", "Tools"), String(Set(calls.map(\.title)).count)) }
+                        metric(tr("Chamadas MCP", "MCP calls"), String(calls.count))
+                        metric(tr("Taxa de erro MCP", "MCP error rate"), rate)
                     }
                     VStack(alignment: .leading, spacing: 16) {
-                        Text("Atividade diária").font(.headline)
+                        Text(tr("Atividade diária", "Daily activity")).font(.headline)
                         activity(events, days: report.days)
                     }
                     .padding(18).raisedSurface()
-                    Text("\(failures) erros em \(known.count) chamadas com resultado conhecido. \(calls.count - known.count) sem resultado.")
+                    Text(tr("\(failures) erros em \(known.count) chamadas com resultado conhecido. \(calls.count - known.count) sem resultado.", "\(failures) errors in \(known.count) calls with known outcomes. \(calls.count - known.count) without an outcome."))
                         .foregroundStyle(Color.muted)
                     if server.isEmpty {
                         let reads = skills.filter { $0.kind == .read }.count
-                        Text("Skills incluem \(skills.count - reads) invocações e \(reads) leituras de SKILL.md. Ler o arquivo não confirma a execução.")
+                        Text(tr("Skills incluem \(skills.count - reads) invocações e \(reads) leituras de SKILL.md. Ler o arquivo não confirma a execução.", "Skills include \(skills.count - reads) invocations and \(reads) SKILL.md reads. Reading a file doesn’t confirm execution."))
                             .foregroundStyle(Color.muted)
                         ranking("Skills", skills, by: \.name)
-                        ranking("Servidores MCP", calls, by: \.name)
+                        ranking(tr("Servidores MCP", "MCP servers"), calls, by: \.name)
                     }
-                    ranking("Ferramentas MCP", calls, by: \.title)
-                    ranking("Atividade por agente", events, by: \.agent.title)
+                    ranking(tr("Ferramentas MCP", "MCP tools"), calls, by: \.title)
+                    ranking(tr("Atividade por agente", "Activity by agent"), events, by: \.agent.title)
                     if server.isEmpty { unusedItems(skills, calls) }
-                    Text("Atividade recente").font(.headline)
+                    Text(tr("Atividade recente", "Recent activity")).font(.headline)
                     ForEach(Array(events.prefix(30).enumerated()), id: \.offset) { _, event in
                         HStack {
                             ProviderIcon(agent: event.agent, size: 24)
                             VStack(alignment: .leading) {
                                 Text(event.title).lineLimit(1)
-                                Text(event.agent.title + " · " + (event.kind == .mcp ? "MCP" : event.kind == .read ? "Leitura" : "Skill"))
+                                Text(event.agent.title + " · " + (event.kind == .mcp ? "MCP" : event.kind == .read ? tr("Leitura", "Reading") : "Skill"))
                                     .foregroundStyle(Color.muted)
                             }
                             Spacer()
                             if let failed = event.failed {
-                                Text(failed ? "Erro" : "Sucesso").foregroundStyle(failed ? Color.actionInk : Color.connected)
+                                Text(failed ? tr("Erro", "Error") : tr("Sucesso", "Success")).foregroundStyle(failed ? Color.actionInk : Color.connected)
                             }
                             Text(event.date, format: .dateTime.day().month().hour().minute())
                         }
@@ -154,9 +154,9 @@ struct UsageView: View {
             ($0.kind == .skills && !usedSkills.contains($0.name)) || ($0.kind == .mcps && !usedServers.contains($0.name))
         }
         if !unused.isEmpty {
-            DisclosureGroup("Sem uso detectado na biblioteca (\(unused.count))") {
+            DisclosureGroup(tr("Sem uso detectado na biblioteca (\(unused.count))", "No detected usage in the library (\(unused.count))")) {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("Comparação por nome, limitada às sessões analisadas.").foregroundStyle(Color.muted)
+                    Text(tr("Comparação por nome, limitada às sessões analisadas.", "Names are compared only within analyzed sessions.")).foregroundStyle(Color.muted)
                     ForEach(unused) { item in Text(item.kind.title + " · " + item.name) }
                 }.frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8)
             }.padding(14).raisedSurface()
@@ -176,10 +176,10 @@ struct UsageView: View {
         return Chart(days, id: \.self) { day in
             let rows = grouped[day] ?? []
             let calls = rows.filter { $0.kind == .mcp }.count
-            BarMark(x: .value("Dia", day, unit: .day), y: .value("Chamadas", calls))
-                .foregroundStyle(by: .value("Tipo", "MCP"))
-            BarMark(x: .value("Dia", day, unit: .day), y: .value("Usos", rows.count - calls))
-                .foregroundStyle(by: .value("Tipo", "Skills"))
+            BarMark(x: .value(tr("Dia", "Day"), day, unit: .day), y: .value(tr("Chamadas", "Calls"), calls))
+                .foregroundStyle(by: .value(tr("Tipo", "Type"), "MCP"))
+            BarMark(x: .value(tr("Dia", "Day"), day, unit: .day), y: .value(tr("Usos", "Uses"), rows.count - calls))
+                .foregroundStyle(by: .value(tr("Tipo", "Type"), "Skills"))
         }
         .chartForegroundStyleScale(["MCP": Color.vermilion, "Skills": Color.connected])
         .frame(height: 175)
@@ -197,7 +197,7 @@ struct UsageView: View {
                     HStack {
                         Text(name).lineLimit(1)
                         Spacer()
-                        if errors > 0 { Text("\(errors) erros").foregroundStyle(Color.actionInk) }
+                        if errors > 0 { Text(tr("\(errors) erros", "\(errors) errors")).foregroundStyle(Color.actionInk) }
                         if let last = rows.first { Text(last.date, format: .dateTime.day().month().hour().minute()).foregroundStyle(Color.muted) }
                         Text("\(rows.count)").bold().monospacedDigit().frame(minWidth: 32, alignment: .trailing)
                     }

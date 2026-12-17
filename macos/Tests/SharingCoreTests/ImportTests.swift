@@ -97,7 +97,7 @@ final class ImportTests: XCTestCase {
             let denied = base.appendingPathComponent("denied")
             try writeFile(Data(), to: denied)
             XCTAssertThrowsError(try client.login(item)) { error in
-                XCTAssertTrue(error.localizedDescription.contains("recusada"))
+                XCTAssertTrue(error.localizedDescription.contains(tr("recusada", "denied")))
                 XCTAssertFalse(error.localizedDescription.contains("fixture-private"))
             }
             try fm.removeItem(at: denied)

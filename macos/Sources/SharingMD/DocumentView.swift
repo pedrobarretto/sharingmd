@@ -32,9 +32,9 @@ struct DocumentView: View {
     private var displayMode: some View {
         ChoiceBar(values: [false, true], selection: source) { raw in
             if item.kind == .mcps {
-                Label(raw ? "JSON" : "Resumo", systemImage: raw ? "curlybraces" : "list.bullet")
+                Label(raw ? "JSON" : tr("Resumo", "Summary"), systemImage: raw ? "curlybraces" : "list.bullet")
             } else {
-                Label(raw ? "Markdown" : "Leitura", systemImage: raw ? "chevron.left.forwardslash.chevron.right" : "book")
+                Label(raw ? "Markdown" : tr("Leitura", "Reading"), systemImage: raw ? "chevron.left.forwardslash.chevron.right" : "book")
             }
         }
         .fixedSize()
@@ -59,30 +59,30 @@ struct DocumentView: View {
                 }
                 .buttonStyle(.borderless)
                 .animation(.easeOut(duration: 0.15), value: copied)
-                .accessibilityLabel(copied ? "Copiado" : "Copiar conteúdo do arquivo")
-                .help(copied ? "Copiado" : "Copiar conteúdo do arquivo")
+                .accessibilityLabel(copied ? tr("Copiado", "Copied") : tr("Copiar conteúdo do arquivo", "Copy file contents"))
+                .help(copied ? tr("Copiado", "Copied") : tr("Copiar conteúdo do arquivo", "Copy file contents"))
                 .task(id: copied) {
                     guard copied else { return }
                     try? await Task.sleep(for: .seconds(1.6))
                     if !Task.isCancelled { copied = false }
                 }
                 Menu {
-                    Button("Mostrar no Finder", systemImage: "folder", action: reveal)
+                    Button(tr("Mostrar no Finder", "Show in Finder"), systemImage: "folder", action: reveal)
                     Divider()
-                    Button("Excluir…", systemImage: "trash", role: .destructive, action: delete)
+                    Button(tr("Excluir…", "Delete…"), systemImage: "trash", role: .destructive, action: delete)
                 } label: {
-                    Label("Mais ações", systemImage: "ellipsis.circle")
+                    Label(tr("Mais ações", "More actions"), systemImage: "ellipsis.circle")
                 }
                 .labelStyle(.iconOnly).menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-                .help("Mais ações")
+                .help(tr("Mais ações", "More actions"))
                 Button(action: edit) {
                     ViewThatFits(in: .horizontal) {
-                        Label("Editar", systemImage: "pencil").fixedSize()
-                        Image(systemName: "pencil").accessibilityLabel("Editar")
+                        Label(tr("Editar", "Edit"), systemImage: "pencil").fixedSize()
+                        Image(systemName: "pencil").accessibilityLabel(tr("Editar", "Edit"))
                     }
                 }
                 .primaryActionStyle().keyboardShortcut("e")
-                .help("Editar (⌘E)")
+                .help(tr("Editar (⌘E)", "Edit (⌘E)"))
             }
             .padding(.horizontal, 14).frame(height: 62)
             Divider()
@@ -145,17 +145,17 @@ struct DocumentView: View {
             Divider()
             VStack(alignment: .leading, spacing: 10) {
                 if !item.links.isEmpty {
-                    Label("Nesta memória", systemImage: "link").font(.headline)
+                    Label(tr("Nesta memória", "In this memory"), systemImage: "link").font(.headline)
                     ForEach(item.links, id: \.self) { name in
                         if let target = byName[name] {
                             reference(target)
                         } else {
-                            Text("[[\(name)]] · Memória ausente").foregroundStyle(Color.muted)
+                            Text(tr("[[\(name)]] · Memória ausente", "[[\(name)]] · Missing memory")).foregroundStyle(Color.muted)
                         }
                     }
                 }
                 if !incoming.isEmpty {
-                    Label("Mencionada em", systemImage: "arrow.turn.down.right").font(.headline)
+                    Label(tr("Mencionada em", "Mentioned in"), systemImage: "arrow.turn.down.right").font(.headline)
                         .padding(.top, item.links.isEmpty ? 0 : 6)
                     ForEach(incoming) { reference($0) }
                 }
@@ -190,20 +190,20 @@ private struct ServerSummary: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             if let url = config.url {
-                field("Endereço HTTP", value: url)
+                field(tr("Endereço HTTP", "HTTP address"), value: url)
                 if let token = config.tokenEnv {
-                    field("Variável do token", value: token)
+                    field(tr("Variável do token", "Token variable"), value: token)
                 } else {
-                    Button("Gerenciar logins", systemImage: "person.badge.key", action: authenticate)
+                    Button(tr("Gerenciar logins", "Manage sign-ins"), systemImage: "person.badge.key", action: authenticate)
                         .controlSize(.large).textSelection(.disabled)
                 }
             } else if let command = config.command {
-                field("Comando local · stdio", value: command)
+                field(tr("Comando local · stdio", "Local command · stdio"), value: command)
                 if let args = config.args, !args.isEmpty {
-                    field("Argumentos", value: args.joined(separator: "\n"))
+                    field(tr("Argumentos", "Arguments"), value: args.joined(separator: "\n"))
                 }
                 if let variables = config.env, !variables.isEmpty {
-                    field("Variáveis de ambiente", value: variables.joined(separator: "\n"))
+                    field(tr("Variáveis de ambiente", "Environment variables"), value: variables.joined(separator: "\n"))
                 }
             }
         }

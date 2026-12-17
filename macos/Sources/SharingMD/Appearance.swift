@@ -1,3 +1,4 @@
+import SharingCore
 import AppKit
 import SwiftUI
 
@@ -6,9 +7,9 @@ enum Appearance: String, CaseIterable {
 
     var title: String {
         switch self {
-        case .light: "Claro"
-        case .dark: "Escuro"
-        case .system: "Sistema"
+        case .light: tr("Claro", "Light")
+        case .dark: tr("Escuro", "Dark")
+        case .system: tr("Sistema", "System")
         }
     }
 
@@ -152,7 +153,7 @@ struct Notice: View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Image(systemName: success ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
                 .foregroundStyle(color)
-                .accessibilityLabel(success ? "Sucesso" : "Erro")
+                .accessibilityLabel(success ? tr("Sucesso", "Success") : tr("Erro", "Error"))
             ViewThatFits(in: .vertical) {
                 Text(text).fixedSize(horizontal: false, vertical: true)
                 ScrollView { Text(text).frame(maxWidth: .infinity, alignment: .leading) }

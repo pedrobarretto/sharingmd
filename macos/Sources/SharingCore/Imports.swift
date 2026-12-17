@@ -8,7 +8,7 @@ public struct SkillFolder {
         guard try fileType(folder) == .typeDirectory,
               let data = try readFile(folder.appendingPathComponent("SKILL.md")),
               let source = String(data: data, encoding: .utf8) else {
-            throw Failure("Selecione uma pasta com SKILL.md em UTF-8.")
+            throw Failure(tr("Selecione uma pasta com SKILL.md em UTF-8.", "Select a folder with a UTF-8 SKILL.md file."))
         }
         document = try SkillDocument(source)
         try validateName(document.name, kind: .skills)
@@ -56,14 +56,14 @@ extension Library {
                 let destination = try location(choice.kind, choice.name)
                 let temp = stage.appendingPathComponent(UUID().uuidString)
                 guard try fileType(destination) == nil, !moves.contains(where: { $0.1 == destination }) else {
-                    throw Failure("Identificador duplicado ou já adicionado: " + choice.name)
+                    throw Failure(tr("Identificador duplicado ou já adicionado: ", "Duplicate or previously added identifier: ") + choice.name)
                 }
                 switch choice {
                 case .skill(let skill):
                     let version = try treeDigest(skill.folder)
                     try fm.copyItem(at: skill.folder, to: temp)
                     guard try treeDigest(temp) == version, try SkillFolder(temp).document.name == choice.name else {
-                        throw Failure("A skill mudou durante a importação.")
+                        throw Failure(tr("A skill mudou durante a importação.", "The skill changed during import."))
                     }
                 case .server(let server):
                     try writeFile(Data(server.json.utf8), to: temp)
@@ -90,7 +90,7 @@ public struct GitHubSource {
 
     public init(_ input: String) throws {
         var words = trim(input).split(whereSeparator: \.isWhitespace).map(String.init)
-        let invalid = Failure("Use autor/repositório, um link do GitHub ou npx skills add autor/repositório.")
+        let invalid = Failure(tr("Use autor/repositório, um link do GitHub ou npx skills add autor/repositório.", "Use owner/repository, a GitHub link, or npx skills add owner/repository."))
         if words.first == "npx" || words.first == "bunx" { words.removeFirst() }
         if words.starts(with: ["skills", "add"]) { words.removeFirst(2) }
         guard !words.isEmpty else { throw invalid }
@@ -142,17 +142,17 @@ public final class RepositoryImport {
             let deadline = ContinuousClock.now.advanced(by: .seconds(90))
             defer { if task.isRunning { task.terminate() } }
             while task.isRunning {
-                guard ContinuousClock.now < deadline else { throw Failure("O GitHub demorou para responder. Tente de novo.") }
+                guard ContinuousClock.now < deadline else { throw Failure(tr("O GitHub demorou para responder. Tente de novo.", "GitHub took too long to respond. Try again.")) }
                 try await Task.sleep(for: .milliseconds(100))
             }
             guard task.terminationStatus == 0 else {
-                throw Failure("Não foi possível baixar o repositório. Confira o endereço, o acesso público e a instalação do Git.")
+                throw Failure(tr("Não foi possível baixar o repositório. Confira o endereço, o acesso público e a instalação do Git.", "Couldn’t download the repository. Check the address, public access, and Git installation."))
             }
             try fm.removeItem(at: checkout.appendingPathComponent(".git"))
             choices = try Self.discover(in: checkout, kind: kind)
             if choices.isEmpty {
-                throw Failure(kind == .skills ? "Nenhum SKILL.md válido neste repositório." :
-                    "Nenhum MCP compatível. Procure um comando ou URL no README e use a aba Comando ou URL.")
+                throw Failure(kind == .skills ? tr("Nenhum SKILL.md válido neste repositório.", "No valid SKILL.md in this repository.") :
+                    tr("Nenhum MCP compatível. Procure um comando ou URL no README e use a aba Comando ou URL.", "No compatible MCP server. Look for a command or URL in the README and use the Command or URL tab."))
             }
         } catch {
             try? fm.removeItem(at: temporary)
@@ -164,7 +164,7 @@ public final class RepositoryImport {
 
     static func discover(in checkout: URL, kind: Kind) throws -> [ImportChoice] {
         guard let paths = fm.enumerator(at: checkout, includingPropertiesForKeys: nil) else {
-            throw Failure("Não foi possível ler o repositório.")
+            throw Failure(tr("Não foi possível ler o repositório.", "Couldn’t read the repository."))
         }
         var results: [ImportChoice] = []
         for case let file as URL in paths {

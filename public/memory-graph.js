@@ -1,3 +1,4 @@
+import { tr } from './language.js'
 import { artwork } from './artwork.js'
 
 // Match the public memory ID format. Titles need not be unique.
@@ -70,7 +71,7 @@ export function buildMemoryGraph(memories) {
 const title = (node) => node.item?.title || node.id
 const degree = (node) => node.incoming.size + node.outgoing.size
 const kind = (node) => (!node.item ? 'missing' : degree(node) ? 'linked' : 'alone')
-const labels = { linked: 'Conectada', alone: 'Isolada', missing: 'Ausente' }
+const labels = { linked: tr('Conectada', 'Connected'), alone: tr('Isolada', 'Isolated'), missing: tr('Ausente', 'Missing') }
 const normalize = (s) =>
   s
     .normalize('NFD')
@@ -172,12 +173,12 @@ function references(heading, ids, nodes, group) {
     .map((id) => {
       const node = nodes.get(id)
       return `<button type="button" data-follow="${id}" class="mg-ref mg-${kind(node)}">
-      <span class="mg-dot"></span><span>${escape(title(node))}<small>${node.item ? id : 'Memória ausente'}</small></span>
+      <span class="mg-dot"></span><span>${escape(title(node))}<small>${node.item ? id : tr('Memória ausente', 'Missing memory')}</small></span>
       <span aria-hidden="true">›</span></button>`
     })
     .join(
       '',
-    )}${ids.size > pageSize ? `<button type="button" class="secondary" data-more="${group}">Ver no grafo (${ids.size})</button>` : ''}`
+    )}${ids.size > pageSize ? `<button type="button" class="secondary" data-more="${group}">${tr("Ver no grafo (", "View in graph (")}${ids.size})</button>` : ''}`
 }
 
 function details(node, nodes, focused) {
@@ -186,15 +187,15 @@ function details(node, nodes, focused) {
     <div class="mg-slug">[[${node.id}]]</div>
     ${
       node.item
-        ? '<button type="button" class="primary" data-open>Abrir memória</button>'
-        : '<p>Esta memória não existe. Abra uma das memórias abaixo para corrigir o link.</p>'
+        ? tr('<button type="button" class="primary" data-open>Abrir memória</button>', '<button type="button" class="primary" data-open>Open memory</button>')
+        : tr('<p>Esta memória não existe. Abra uma das memórias abaixo para corrigir o link.</p>', '<p>This memory doesn’t exist. Open one of the memories below to fix the link.</p>')
     }
     ${
       degree(node)
-        ? `${focused ? '' : '<button type="button" class="secondary" data-focus>Ver conexões</button>'}
-        ${references('Aponta para', node.outgoing, nodes, 'outgoing')}
-        ${references('Citada por', node.incoming, nodes, 'incoming')}`
-        : '<p>Memória isolada. Adicione um link como <code>[[outra-memoria]]</code> ao texto para conectá-la.</p>'
+        ? `${focused ? '' : tr('<button type="button" class="secondary" data-focus>Ver conexões</button>', '<button type="button" class="secondary" data-focus>View connections</button>')}
+        ${references(tr('Aponta para', 'Links to'), node.outgoing, nodes, 'outgoing')}
+        ${references(tr('Citada por', 'Referenced by'), node.incoming, nodes, 'incoming')}`
+        : tr('<p>Memória isolada. Adicione um link como <code>[[outra-memoria]]</code> ao texto para conectá-la.</p>', '<p>Isolated memory. Add a link like <code>[[other-memory]]</code> to the text to connect it.</p>')
     }
     </div>`
 }
@@ -204,18 +205,18 @@ export function mountGraph(container, { memories, open, refresh }) {
   const all = overview(nodes)
   const graph = document.createElement('section')
   graph.className = 'panel memory-graph'
-  graph.setAttribute('aria-label', 'Grafo de memórias')
+  graph.setAttribute('aria-label', tr('Grafo de memórias', 'Memory graph'))
   container.replaceChildren(graph)
   if (!all.length) {
-    graph.innerHTML = `<div class="mg-empty">${artwork('memories')}<h2>Nenhuma memória ainda</h2>
-      <p>Crie sua primeira memória. Para ligar duas memórias, escreva o identificador da outra entre colchetes duplos, como <code>[[meu-projeto]]</code>.</p></div>`
+    graph.innerHTML = `<div class="mg-empty">${artwork('memories')}<h2>${tr("Nenhuma memória ainda", "No memories yet")}</h2>
+      <p>${tr("Crie sua primeira memória. Para ligar duas memórias, escreva o identificador da outra entre colchetes duplos, como", "Create your first memory. To link two memories, put the other identifier in double brackets, like")} <code>${tr("[[meu-projeto]]", "[[my-project]]")}</code>.</p></div>`
     return
   }
 
   graph.innerHTML = `<div class="mg-tools">
-    <input type="search" aria-label="Buscar no grafo" placeholder="Buscar no grafo…" title="Título, identificador ou texto" autocomplete="off">
-    <select aria-label="Filtrar por conexão">
-      <option value="all">Todas (${all.length})</option>
+    <input type="search" aria-label="${tr("Buscar no grafo", "Search graph")}" placeholder="${tr("Buscar no grafo…", "Search graph…")}" title="${tr("Título, identificador ou texto", "Title, identifier, or text")}" autocomplete="off">
+    <select aria-label="${tr("Filtrar por conexão", "Filter by connection")}">
+      <option value="all">${tr("Todas (", "All (")}${all.length})</option>
       ${Object.entries(labels)
         .map(
           ([key, name]) =>
@@ -223,15 +224,15 @@ export function mountGraph(container, { memories, open, refresh }) {
         )
         .join('')}
     </select>
-    ${refresh ? '<button type="button" class="secondary" data-refresh>Atualizar</button>' : ''}
+    ${refresh ? tr('<button type="button" class="secondary" data-refresh>Atualizar</button>', '<button type="button" class="secondary" data-refresh>Refresh</button>') : ''}
     </div>
     <div class="mg-body">
       <div class="mg-view">
         <div class="mg-nav">
-          <button type="button" data-back hidden>← Visão geral</button>
+          <button type="button" data-back hidden>${tr("← Visão geral", "← Overview")}</button>
           <span role="status"></span>
-          <button type="button" aria-label="Página anterior" data-prev>‹</button>
-          <button type="button" aria-label="Próxima página" data-next>›</button>
+          <button type="button" aria-label="${tr("Página anterior", "Previous page")}" data-prev>‹</button>
+          <button type="button" aria-label="${tr("Próxima página", "Next page")}" data-next>›</button>
         </div>
         <div class="mg-map"></div>
         <div class="mg-key">${Object.entries(labels)
@@ -269,26 +270,26 @@ export function mountGraph(container, { memories, open, refresh }) {
     prev.hidden = next.hidden = list.length <= size
     prev.disabled = page === 0
     next.disabled = start + size >= list.length
-    const count = list.length > size ? `${start + 1}–${Math.min(start + size, list.length)} de ` : ''
+    const count = list.length > size ? `${start + 1}–${Math.min(start + size, list.length)} ${tr("de", "of")} ` : ''
     const unit = neighbors
       ? list.length === 1
-        ? 'conexão'
-        : 'conexões'
+        ? tr('conexão', 'connection')
+        : tr('conexões', 'connections')
       : list.length === 1
         ? 'item'
-        : 'itens'
+        : tr('itens', 'items')
     const prefix =
-      direction === 'outgoing' ? 'Aponta para · ' : direction === 'incoming' ? 'Citada por · ' : ''
+      direction === 'outgoing' ? tr('Aponta para · ', 'Links to · ') : direction === 'incoming' ? tr('Citada por · ', 'Referenced by · ') : ''
     status.textContent =
       neighbors && !list.length
-        ? 'Link para si mesma'
+        ? tr('Link para si mesma', 'Self-link')
         : `${neighbors ? prefix : ''}${count}${list.length} ${unit}`
     info.hidden = get('.mg-key').hidden = !current
     info.innerHTML = current ? details(current, nodes, neighbors) : ''
     info.scrollTop = 0
     map.innerHTML = current
       ? diagram(visible, current, neighbors)
-      : '<div class="mg-empty"><h2>Nenhum resultado</h2><button type="button" class="secondary" data-reset>Limpar filtros</button></div>'
+      : tr('<div class="mg-empty"><h2>Nenhum resultado</h2><button type="button" class="secondary" data-reset>Limpar filtros</button></div>', '<div class="mg-empty"><h2>No results</h2><button type="button" class="secondary" data-reset>Clear filters</button></div>')
   }
 
   function update() {
@@ -316,7 +317,7 @@ export function mountGraph(container, { memories, open, refresh }) {
       try {
         await refresh()
       } catch {
-        status.textContent = 'Não foi possível atualizar. Tente novamente.'
+        status.textContent = tr('Não foi possível atualizar. Tente novamente.', 'Couldn’t refresh. Try again.')
       } finally {
         button.disabled = false
       }

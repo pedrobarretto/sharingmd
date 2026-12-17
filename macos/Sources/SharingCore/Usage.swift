@@ -94,7 +94,7 @@ private final class SessionScan {
 
     private func readLines(_ url: URL, offset: Int, count: Int) throws {
         let fd = open(url.path, O_RDONLY | O_NOFOLLOW)
-        guard fd >= 0 else { throw Failure("Arquivo de sessão indisponível.") }
+        guard fd >= 0 else { throw Failure(tr("Arquivo de sessão indisponível.", "Session file unavailable.")) }
         let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
         defer { try? handle.close() }
         var remaining = count

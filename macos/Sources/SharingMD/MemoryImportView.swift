@@ -13,25 +13,25 @@ struct MemoryImportView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Importar memórias existentes").font(.title2.bold())
-            Text("Revise as notas de Claude Code e Codex. Os agentes conectados e a sincronização Git podem compartilhar dados privados.")
+            Text(tr("Importar memórias existentes", "Import existing memories")).font(.title2.bold())
+            Text(tr("Revise as notas de Claude Code e Codex. Os agentes conectados e a sincronização Git podem compartilhar dados privados.", "Review Claude Code and Codex notes. Connected agents and Git sync may share private data."))
                 .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             if let preview {
                 results(preview)
             } else if busy {
-                ProgressView("Procurando memórias…").frame(maxWidth: .infinity, maxHeight: .infinity)
+                ProgressView(tr("Procurando memórias…", "Looking for memories…")).frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                ContentUnavailableView("Memórias deste Mac", systemImage: "doc.text.magnifyingglass",
-                    description: Text("A busca é local. No primeiro uso, o app pode baixar o Node.js verificado. Os arquivos originais serão preservados."))
+                ContentUnavailableView(tr("Memórias deste Mac", "Memories on this Mac"), systemImage: "doc.text.magnifyingglass",
+                    description: Text(tr("A busca é local. No primeiro uso, o app pode baixar o Node.js verificado. Os arquivos originais serão preservados.", "Search runs locally. On first use, the app may download a verified copy of Node.js. Original files will be preserved.")))
             }
             if let problem { Text(problem).foregroundStyle(.red) }
             HStack {
-                Button("Cancelar") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button(tr("Cancelar", "Cancel")) { dismiss() }.keyboardShortcut(.cancelAction)
                 if busy { ProgressView().controlSize(.small) }
                 Spacer()
-                Button(preview == nil ? "Buscar memórias" : "Atualizar") { run(copy: false) }
+                Button(preview == nil ? tr("Buscar memórias", "Search memories") : tr("Atualizar", "Refresh")) { run(copy: false) }
                 if preview != nil {
-                    Button("Importar (\(selection.count))") { run(copy: true) }
+                    Button(tr("Importar (\(selection.count))", "Import (\(selection.count))")) { run(copy: true) }
                         .primaryActionStyle().disabled(selection.isEmpty)
                 }
             }
@@ -45,18 +45,18 @@ struct MemoryImportView: View {
         let groups = Dictionary(grouping: notes, by: \.group)
         let available = Set(notes.filter { !$0.duplicate }.map(\.key))
         let duplicates = notes.count - available.count
-        Text("Disponíveis: \(notes.count - duplicates) · Duplicadas: \(duplicates) · Ignoradas: \(preview.skipped)")
+        Text(tr("Disponíveis: \(notes.count - duplicates) · Duplicadas: \(duplicates) · Ignoradas: \(preview.skipped)", "Available: \(notes.count - duplicates) · Duplicates: \(duplicates) · Skipped: \(preview.skipped)"))
             .font(.callout)
         if preview.skipped > 0 {
-            Text("Itens ignorados por possível segredo, formato ou erro de leitura.").font(.caption)
+            Text(tr("Itens ignorados por possível segredo, formato ou erro de leitura.", "Items skipped due to possible secrets, formatting, or read errors.")).font(.caption)
         }
-        if preview.truncated { Text("Limite de leitura atingido. A lista está incompleta.").foregroundStyle(.orange) }
+        if preview.truncated { Text(tr("Limite de leitura atingido. A lista está incompleta.", "Read limit reached. This list is incomplete.")).foregroundStyle(.orange) }
         if notes.isEmpty {
-            ContentUnavailableView("Nenhuma memória encontrada", systemImage: "tray")
+            ContentUnavailableView(tr("Nenhuma memória encontrada", "No memories found"), systemImage: "tray")
         } else {
             HStack {
-                check(keys: available, label: "Selecionar todas as disponíveis").disabled(available.isEmpty)
-                Text("Selecionar todas as disponíveis")
+                check(keys: available, label: tr("Selecionar todas as disponíveis", "Select all available")).disabled(available.isEmpty)
+                Text(tr("Selecionar todas as disponíveis", "Select all available"))
             }
             HStack(spacing: 0) {
                 List(selection: $focused) {
@@ -69,7 +69,7 @@ struct MemoryImportView: View {
                                     check(keys: [note.key], label: note.source).disabled(note.duplicate)
                                     VStack(alignment: .leading) {
                                         Text(verbatim: note.source).lineLimit(2)
-                                        if note.duplicate { Text("Duplicada").font(.caption).foregroundStyle(.secondary) }
+                                        if note.duplicate { Text(tr("Duplicada", "Duplicate")).font(.caption).foregroundStyle(.secondary) }
                                     }
                                 }.tag(note.key)
                             }
@@ -106,7 +106,7 @@ struct MemoryImportView: View {
 
     private func run(copy: Bool) {
         guard let cli = ManagedGateway.bundled else {
-            problem = "A CLI integrada não foi encontrada. Use o app completo do SharingMD."
+            problem = tr("A CLI integrada não foi encontrada. Use o app completo do SharingMD.", "Bundled CLI not found. Use the full SharingMD app.")
             return
         }
         busy = true

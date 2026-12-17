@@ -6,25 +6,27 @@ import SharingCore
 @main
 struct SharingMDApp: App {
     @StateObject private var updates = AppUpdates()
+    @AppStorage(AppLanguage.key) private var language = AppLanguage.preferred
     @AppStorage("appearance") private var appearance = Appearance.system
 
     var body: some Scene {
         Window("SharingMD", id: "library") {
             LibraryView(appearance: $appearance)
+                .id(language)
                 .environmentObject(updates)
                 .frame(minWidth: 960, minHeight: 555)
                 .tint(Color.actionInk)
                 .onChange(of: appearance, initial: true) { _, mode in NSApp.appearance = mode.appAppearance }
-                .environment(\.locale, Locale(identifier: "pt_BR"))
+                .environment(\.locale, Locale(identifier: language.rawValue))
         }
         .defaultSize(width: 1180, height: 750)
         .windowToolbarStyle(.unified)
         .commands {
             CommandGroup(after: .appInfo) {
                 if updates.isEnabled {
-                    Button("Buscar atualizações…") { updates.check() }
+                    Button(tr("Buscar atualizações…", "Check for updates…")) { updates.check() }
                         .disabled(!updates.canCheck)
-                    Toggle("Buscar atualizações automaticamente", isOn: Binding(
+                    Toggle(tr("Buscar atualizações automaticamente", "Check for updates automatically"), isOn: Binding(
                         get: { updates.automatic }, set: { updates.setAutomatic($0) }
                     ))
                 }
@@ -43,16 +45,16 @@ extension Kind {
     }
     var action: String {
         switch self {
-        case .memories: return "Nova memória"
-        case .skills: return "Nova skill"
-        case .mcps: return "Novo servidor MCP"
+        case .memories: return tr("Nova memória", "New memory")
+        case .skills: return tr("Nova skill", "New skill")
+        case .mcps: return tr("Novo servidor MCP", "New MCP server")
         }
     }
     var addTitle: String {
         switch self {
-        case .memories: "Nova memória"
-        case .skills: "Adicionar skills"
-        case .mcps: "Adicionar MCP"
+        case .memories: tr("Nova memória", "New memory")
+        case .skills: tr("Adicionar skills", "Add skills")
+        case .mcps: tr("Adicionar MCP", "Add MCP server")
         }
     }
 }
@@ -76,10 +78,10 @@ private enum Page: Equatable {
     var title: String {
         switch self {
         case .library(let kind): kind.title
-        case .usage: "Uso"
-        case .authentication: "Logins MCP"
-        case .agents: "Agentes"
-        case .sync: "Sincronização"
+        case .usage: tr("Uso", "Usage")
+        case .authentication: tr("Logins MCP", "MCP sign-ins")
+        case .agents: tr("Agentes", "Agents")
+        case .sync: tr("Sincronização", "Sync")
         }
     }
 }
@@ -87,6 +89,7 @@ private enum Page: Equatable {
 struct LibraryView: View {
     @EnvironmentObject private var updates: AppUpdates
     @Binding var appearance: Appearance
+    @AppStorage(AppLanguage.key) private var language = AppLanguage.preferred
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduced
     private let library: Library
@@ -175,17 +178,17 @@ struct LibraryView: View {
                 }
             }
         }
-        .confirmationDialog("Mover para a lixeira local?", isPresented: Binding(
+        .confirmationDialog(tr("Mover para a lixeira local?", "Move to local trash?"), isPresented: Binding(
             get: { deletion != nil }, set: { if !$0 { deletion = nil } }
         ), titleVisibility: .visible, presenting: deletion) { item in
-            Button("Mover para a lixeira", role: .destructive) {
+            Button(tr("Mover para a lixeira", "Move to trash"), role: .destructive) {
                 do { try library.remove(item); scheduleSync(); refresh() }
                 catch { problem = error.localizedDescription }
             }
         } message: { item in
-            Text("A exclusão de “\(item.title)” será enviada na próxima sincronização Git.")
+            Text(tr("A exclusão de “\(item.title)” será enviada na próxima sincronização Git.", "The next Git sync will propagate the deletion of “\(item.title)”."))
         }
-        .alert("Não foi possível concluir", isPresented: Binding(
+        .alert(tr("Não foi possível concluir", "Couldn’t complete the operation"), isPresented: Binding(
             get: { problem != nil }, set: { if !$0 { problem = nil } }
         )) {
             Button("OK") { problem = nil }
@@ -246,21 +249,21 @@ struct LibraryView: View {
             if importing {
                 HStack(spacing: 12) {
                     ProgressView().controlSize(.small)
-                    Text("Importando…").font(.headline)
+                    Text(tr("Importando…", "Importing…")).font(.headline)
                 }
                 .padding(18).raisedSurface()
             }
         }
-        .confirmationDialog("Descartar alterações de acesso?", isPresented: Binding(
+        .confirmationDialog(tr("Descartar alterações de acesso?", "Discard access changes?"), isPresented: Binding(
             get: { pending != nil }, set: { if !$0 { pending = nil } }
         ), titleVisibility: .visible, presenting: pending) { destination in
-            Button("Descartar e sair", role: .destructive) {
+            Button(tr("Descartar e sair", "Discard and leave"), role: .destructive) {
                 hasChanges = false
                 navigate(to: destination)
             }
-            Button("Continuar editando", role: .cancel) {}
+            Button(tr("Continuar editando", "Keep editing"), role: .cancel) {}
         } message: { _ in
-            Text("As alterações ainda não foram aplicadas ao agente.")
+            Text(tr("As alterações ainda não foram aplicadas ao agente.", "Changes haven’t been applied to the agent yet."))
         }
     }
 
@@ -317,12 +320,12 @@ struct LibraryView: View {
                         Text("SharingMD").font(.system(size: 16, weight: .semibold)).tracking(-0.4)
                     }
                     .padding(.horizontal, 6).padding(.vertical, 12)
-                    sectionTitle("Biblioteca")
+                    sectionTitle(tr("Biblioteca", "Library"))
                     ForEach(Kind.allCases) { value in
                         sidebarRow(.library(value), symbol: value.symbol,
                                    count: items.filter { $0.kind == value }.count)
                     }
-                    sectionTitle("Integrações")
+                    sectionTitle(tr("Integrações", "Integrations"))
                     sidebarRow(.usage, symbol: "chart.xyaxis.line")
                     sidebarRow(.authentication, symbol: "person.badge.key")
                     sidebarRow(.agents, symbol: "person.2")
@@ -366,29 +369,34 @@ struct LibraryView: View {
         VStack(spacing: 12) {
             if let version = updates.availableVersion {
                 Button { updates.check() } label: {
-                    Label("Atualizar para \(version)", systemImage: "arrow.down.circle.fill")
+                    Label(tr("Atualizar para \(version)", "Update to \(version)"), systemImage: "arrow.down.circle.fill")
                         .font(.callout.weight(.semibold))
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
                 .disabled(!updates.canCheck || panel != nil || syncing || importing || working || hasChanges)
-                .help("Revisar a atualização do SharingMD antes de instalar")
+                .help(tr("Revisar a atualização do SharingMD antes de instalar", "Review the SharingMD update before installing"))
             }
             Button { NSWorkspace.shared.open(library.root) } label: {
                 HStack {
                     Image(systemName: "folder").foregroundStyle(Color.actionInk)
-                    Text("Biblioteca local")
+                    Text(tr("Biblioteca local", "Local library"))
                     Spacer()
                     Image(systemName: "arrow.up.right").font(.caption).foregroundStyle(.secondary)
                 }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help("Mostrar no Finder — " + library.root.path)
+            .help(tr("Mostrar no Finder — ", "Show in Finder — ") + library.root.path)
             Divider()
+            Picker(tr("Idioma", "Language"), selection: $language) {
+                Text("English").tag(AppLanguage.english)
+                Text("Português").tag(AppLanguage.portuguese)
+            }
+            .disabled(working || syncing || importing || hasChanges)
             HStack(spacing: 2) {
-                Text("Aparência").font(.callout).foregroundStyle(.secondary)
+                Text(tr("Aparência", "Appearance")).font(.callout).foregroundStyle(.secondary)
                 Spacer(minLength: 4)
                 ChoiceBar(values: Appearance.allCases, selection: $appearance) { mode in
                     Image(systemName: mode.symbol).frame(width: 14)
@@ -402,14 +410,14 @@ struct LibraryView: View {
     @ViewBuilder private var importButton: some View {
         if kind == .memories {
             Menu {
-                Button("Memórias existentes de Claude Code e Codex…") { panel = .memoryImport }
-                Button("Arquivo Markdown…", action: importFile).keyboardShortcut("o")
+                Button(tr("Memórias existentes de Claude Code e Codex…", "Existing Claude Code and Codex memories…")) { panel = .memoryImport }
+                Button(tr("Arquivo Markdown…", "Markdown file…"), action: importFile).keyboardShortcut("o")
             } label: {
-                Label("Importar", systemImage: "square.and.arrow.down")
-            }.menuStyle(.button).fixedSize().help("Importar memórias")
+                Label(tr("Importar", "Import"), systemImage: "square.and.arrow.down")
+            }.menuStyle(.button).fixedSize().help(tr("Importar memórias", "Import memories"))
         } else {
-            Button("Importar", systemImage: "square.and.arrow.down", action: importFile)
-                .keyboardShortcut("o").help("Importar (⌘O)")
+            Button(tr("Importar", "Import"), systemImage: "square.and.arrow.down", action: importFile)
+                .keyboardShortcut("o").help(tr("Importar (⌘O)", "Import (⌘O)"))
         }
     }
 
@@ -420,7 +428,7 @@ struct LibraryView: View {
                     Button(value.action, systemImage: value.symbol) { panel = .editor(Draft(value)) }
                 }
             } label: {
-                Label(kind == .memories ? "Criar" : "Adicionar", systemImage: "plus")
+                Label(kind == .memories ? tr("Criar", "Create") : tr("Adicionar", "Add"), systemImage: "plus")
                     .labelStyle(.titleAndIcon).fixedSize()
             } primaryAction: { add() }
             .menuStyle(.button).fixedSize().keyboardShortcut("n")
@@ -428,8 +436,8 @@ struct LibraryView: View {
             .help(kind.addTitle + " (⌘N)")
             Spacer(minLength: 0)
             importButton
-            Button("Atualizar", systemImage: "arrow.clockwise") { refresh() }
-                .keyboardShortcut("r").help("Atualizar biblioteca (⌘R)")
+            Button(tr("Atualizar", "Refresh"), systemImage: "arrow.clockwise") { refresh() }
+                .keyboardShortcut("r").help(tr("Atualizar biblioteca (⌘R)", "Refresh library (⌘R)"))
         }
         .labelStyle(.iconOnly)
         .controlSize(.regular)
@@ -442,12 +450,12 @@ struct LibraryView: View {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
             }
             .buttonStyle(.plain).keyboardShortcut("f")
-            .accessibilityLabel("Buscar").help("Buscar (⌘F)")
-            TextField("Buscar em " + kind.title, text: $filter)
+            .accessibilityLabel(tr("Buscar", "Search")).help(tr("Buscar (⌘F)", "Search (⌘F)"))
+            TextField(tr("Buscar em ", "Search ") + kind.title, text: $filter)
                 .textFieldStyle(.plain).focused($searchFocused)
                 .onExitCommand { filter = ""; searchFocused = false }
             if !filter.isEmpty {
-                Button("Limpar busca", systemImage: "xmark.circle.fill") { filter = "" }
+                Button(tr("Limpar busca", "Clear search"), systemImage: "xmark.circle.fill") { filter = "" }
                     .labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(.secondary)
             }
         }
@@ -481,10 +489,10 @@ struct LibraryView: View {
             .padding(.vertical, 10).padding(.horizontal, 4)
             .contentShape(Rectangle())
             .contextMenu {
-                Button("Editar", systemImage: "pencil") { panel = .editor(Draft(item)) }
-                Button("Mostrar no Finder", systemImage: "folder") { reveal(item) }
+                Button(tr("Editar", "Edit"), systemImage: "pencil") { panel = .editor(Draft(item)) }
+                Button(tr("Mostrar no Finder", "Show in Finder"), systemImage: "folder") { reveal(item) }
                 Divider()
-                Button("Excluir…", systemImage: "trash", role: .destructive) { deletion = item }
+                Button(tr("Excluir…", "Delete…"), systemImage: "trash", role: .destructive) { deletion = item }
             }
         }
         .listStyle(.inset)
@@ -494,7 +502,7 @@ struct LibraryView: View {
             if loading && items.isEmpty {
                 ProgressView().controlSize(.small)
             } else if visible.isEmpty {
-                Text(filter.isEmpty ? "Nenhum item" : "Nenhum resultado").foregroundStyle(Color.muted)
+                Text(filter.isEmpty ? tr("Nenhum item", "No items") : tr("Nenhum resultado", "No results")).foregroundStyle(Color.muted)
             }
         }
     }
@@ -523,30 +531,30 @@ struct LibraryView: View {
                     importButton.controlSize(.large).disabled(loading)
                 }
                 if kind != .memories {
-                    Button("Criar manualmente…") { panel = .editor(Draft(kind)) }.buttonStyle(.link)
+                    Button(tr("Criar manualmente…", "Create manually…")) { panel = .editor(Draft(kind)) }.buttonStyle(.link)
                 }
-                Button("Configurar Claude Code e Codex") { navigate(to: .agents) }.buttonStyle(.link)
+                Button(tr("Configurar Claude Code e Codex", "Set up Claude Code and Codex")) { navigate(to: .agents) }.buttonStyle(.link)
             }
             .padding(26).foregroundStyle(Color.ink)
             .transition(reduced ? .opacity : .opacity.combined(with: .offset(y: 8)))
         } else if visible.isEmpty {
             ContentUnavailableView {
-                Label("Nenhum resultado", systemImage: "magnifyingglass")
+                Label(tr("Nenhum resultado", "No results"), systemImage: "magnifyingglass")
             } description: {
-                Text("Tente outro título, identificador ou trecho do texto.")
+                Text(tr("Tente outro título, identificador ou trecho do texto.", "Try another title, identifier, or phrase."))
             } actions: {
-                Button("Limpar busca") { filter = "" }.buttonStyle(ActionStyle())
+                Button(tr("Limpar busca", "Clear search")) { filter = "" }.buttonStyle(ActionStyle())
             }
         } else {
-            ContentUnavailableView("Selecione um item", systemImage: "sidebar.left")
+            ContentUnavailableView(tr("Selecione um item", "Select an item"), systemImage: "sidebar.left")
         }
     }
 
     private var emptyMessage: String {
         switch kind {
-        case .memories: return "Registre uma decisão ou preferência em Markdown para os agentes consultarem."
-        case .skills: return "Escolha uma skill no catálogo ou importe várias de um repositório do GitHub."
-        case .mcps: return "Explore o catálogo ou cole um comando, uma URL ou um repositório do GitHub."
+        case .memories: return tr("Registre uma decisão ou preferência em Markdown para os agentes consultarem.", "Record a decision or preference in Markdown for your agents to look up.")
+        case .skills: return tr("Escolha uma skill no catálogo ou importe várias de um repositório do GitHub.", "Choose a skill from the catalog or import several from a GitHub repository.")
+        case .mcps: return tr("Explore o catálogo ou cole um comando, uma URL ou um repositório do GitHub.", "Browse the catalog or paste a command, URL, or GitHub repository.")
         }
     }
 
@@ -574,7 +582,7 @@ struct LibraryView: View {
             if changed { refresh() }
             if (try? store.remote().isEmpty) == false {
                 let merged = try await Task.detached { try store.reconcileLogins() }.value
-                if !merged.isEmpty { syncIssue = "Conexões mescladas · " + merged.joined(separator: ", ") + ". Reinicie os agentes." }
+                if !merged.isEmpty { syncIssue = tr("Conexões mescladas · ", "Merged connections · ") + merged.joined(separator: ", ") + tr(". Reinicie os agentes.", ". Restart your agents.") }
             }
         } catch {
             syncIssue = error.localizedDescription
@@ -605,8 +613,8 @@ struct LibraryView: View {
         picker.canChooseDirectories = kind == .skills
         picker.canChooseFiles = kind != .skills
         picker.allowsMultipleSelection = false
-        picker.prompt = "Importar"
-        picker.message = kind == .skills ? "Selecione a pasta que contém SKILL.md. Verifique scripts e segredos antes de copiar." : "Confira o conteúdo antes de salvar."
+        picker.prompt = tr("Importar", "Import")
+        picker.message = kind == .skills ? tr("Selecione a pasta que contém SKILL.md. Verifique scripts e segredos antes de copiar.", "Select the folder containing SKILL.md. Check for scripts and secrets before copying.") : tr("Confira o conteúdo antes de salvar.", "Review the contents before saving.")
         if kind != .skills { picker.allowedContentTypes = kind == .mcps ? [.json] : [UTType(filenameExtension: "md") ?? .plainText, .plainText] }
         guard picker.runModal() == .OK, let url = picker.url else { return }
         let destination = kind, store = library

@@ -24,7 +24,7 @@ public struct ServerDefinition {
     }
 
     public init(input: String, identifier: String = "", variables: String = "") throws {
-        let invalid = Failure("Cole uma URL HTTP ou um comando simples, sem credenciais, pipes ou redirecionamentos.")
+        let invalid = Failure(tr("Cole uma URL HTTP ou um comando simples, sem credenciais, pipes ou redirecionamentos.", "Paste an HTTP URL or a simple command without credentials, pipes, or redirects."))
         var words = try Self.arguments(input)
         var name = trim(identifier)
         if words.starts(with: ["codex", "mcp", "add"]) || words.starts(with: ["claude", "mcp", "add"]) {
@@ -41,7 +41,7 @@ public struct ServerDefinition {
         guard let command = words.first, !command.hasPrefix("-") else { throw invalid }
         if command.contains("://") {
             guard words.count == 1, env.count <= 1, let host = URLComponents(string: command)?.host else {
-                throw Failure("Use uma única URL HTTP e, se necessário, o nome de uma variável de token.")
+                throw Failure(tr("Use uma única URL HTTP e, se necessário, o nome de uma variável de token.", "Use a single HTTP URL and, if needed, a token variable name."))
             }
             let parts = host.split(separator: ".").filter { !["www", "api", "mcp"].contains($0) }
             if name.isEmpty { name = Self.slug(parts.dropLast().last.map(String.init) ?? host) }
@@ -69,7 +69,7 @@ public struct ServerDefinition {
 
     // Tokenize a pasted command as data. Never evaluate shell expansions or execute it.
     private static func arguments(_ input: String) throws -> [String] {
-        let invalid = Failure("Confira as aspas e use uma única linha, sem operadores de shell.")
+        let invalid = Failure(tr("Confira as aspas e use uma única linha, sem operadores de shell.", "Check quotation marks and use a single line without shell operators."))
         var result: [String] = [], word = ""
         var quote: Character?, escaped = false, started = false
         for char in trim(input) {

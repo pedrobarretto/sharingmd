@@ -17,11 +17,11 @@ struct ActivityView: View {
     var body: some View {
         VStack(spacing: 12) {
             HStack {
-                Text("Últimos 7 dias (UTC) · até 100 chamadas")
+                Text(tr("Últimos 7 dias (UTC) · até 100 chamadas", "Last 7 days (UTC) · up to 100 calls"))
                     .foregroundStyle(Color.muted).font(.callout)
                 Spacer()
                 if busy { ProgressView().controlSize(.small) }
-                Button("Atualizar", systemImage: "arrow.clockwise") { revision += 1 }
+                Button(tr("Atualizar", "Refresh"), systemImage: "arrow.clockwise") { revision += 1 }
                     .controlSize(.large).disabled(busy)
             }
             if let problem {
@@ -29,13 +29,13 @@ struct ActivityView: View {
                 Spacer()
             } else if !calls.isEmpty {
                 HStack(spacing: 0) {
-                    metric("Chamadas", "\(calls.count)")
+                    metric(tr("Chamadas", "Calls"), "\(calls.count)")
                     Divider()
-                    metric("Tempo médio", average.formatted(.number.precision(.fractionLength(0))) + " ms")
+                    metric(tr("Tempo médio", "Average time"), average.formatted(.number.precision(.fractionLength(0))) + " ms")
                     Divider()
-                    metric("Em cache", "\(calls.filter(\.cached).count)")
+                    metric(tr("Em cache", "Cached"), "\(calls.filter(\.cached).count)")
                     Divider()
-                    metric("Falhas", "\(calls.filter { !$0.ok }.count)")
+                    metric(tr("Falhas", "Failures"), "\(calls.filter { !$0.ok }.count)")
                 }.frame(height: 74).raisedSurface()
                 ScrollView {
                     LazyVStack(spacing: 0) {
@@ -49,9 +49,9 @@ struct ActivityView: View {
                 Spacer()
             } else {
                 ContentUnavailableView {
-                    Label("Nenhuma chamada recente", systemImage: "waveform.path.ecg")
+                    Label(tr("Nenhuma chamada recente", "No recent calls"), systemImage: "waveform.path.ecg")
                 } description: {
-                    Text("Apenas chamadas pelo gateway aparecem aqui. Em Acesso, confira se o gateway está ativo e reinicie \(agent.title) após aplicar alterações.")
+                    Text(tr("Apenas chamadas pelo gateway aparecem aqui. Em Acesso, confira se o gateway está ativo e reinicie \(agent.title) após aplicar alterações.", "Only gateway calls appear here. Under Access, check that the gateway is enabled and restart \(agent.title) after applying changes."))
                 }
             }
         }
@@ -77,7 +77,7 @@ struct ActivityView: View {
         HStack(spacing: 10) {
             Image(systemName: call.ok ? "checkmark.circle.fill" : "xmark.circle.fill")
                 .foregroundStyle(call.ok ? Color.connected : Color.red)
-                .accessibilityLabel(call.ok ? "Sucesso" : "Falha")
+                .accessibilityLabel(call.ok ? tr("Sucesso", "Success") : tr("Falha", "Failure"))
             VStack(alignment: .leading, spacing: 3) {
                 Text(verbatim: call.tool).font(.body.monospaced()).lineLimit(1).help(call.tool)
                 Text(verbatim: call.server).font(.callout).foregroundStyle(Color.muted).lineLimit(1)

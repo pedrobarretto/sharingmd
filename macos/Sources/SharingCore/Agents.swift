@@ -52,7 +52,7 @@ private func section(_ text: String, old: String?, content: String?, markdown: B
     guard let old, old.hasPrefix(start + "\n"), old.hasSuffix("\n" + end),
           let match = text.range(of: old), text.components(separatedBy: start).count == 2,
           text.components(separatedBy: end).count == 2 else {
-        throw Failure("Bloco SharingMD alterado fora do app. Preserve as edições antes de conectar.")
+        throw Failure(tr("Bloco SharingMD alterado fora do app. Preserve as edições antes de conectar.", "The SharingMD block was edited outside the app. Preserve your changes before connecting."))
     }
     var rest = text[match.upperBound...]
     if block.isEmpty && rest.first == "\n" { rest = rest.dropFirst() }
@@ -119,7 +119,7 @@ func codexServers(_ text: String) throws -> Object {
         let table = try TOMLTable(source: text)
         guard table.contains(key: "mcp_servers") else { return [:] }
         return try Dictionary(table.table(forKey: "mcp_servers"))
-    } catch { throw Failure("Conflito no config.toml. Verifique nomes duplicados no Codex.") }
+    } catch { throw Failure(tr("Conflito no config.toml. Verifique nomes duplicados no Codex.", "Conflict in config.toml. Check for duplicate names in Codex.")) }
 }
 
 extension Library {
@@ -140,7 +140,7 @@ extension Library {
             let manifest = home.appendingPathComponent(agent.id + ".json")
             let previous = try readFile(manifest)
             let old = try previous.map { try JSONSerialization.jsonObject(with: $0) as? Object } ?? [:]
-            guard let old, !disconnect || previous != nil else { throw Failure("Manifesto de conexão inválido.") }
+            guard let old, !disconnect || previous != nil else { throw Failure(tr("Manifesto de conexão inválido.", "Invalid connection manifest.")) }
             let env = ProcessInfo.processInfo.environment
             let custom = env[agent == .claude ? "CLAUDE_CONFIG_DIR" : "CODEX_HOME"]
             let base = custom.map { URL(fileURLWithPath: $0) } ?? user.appendingPathComponent("." + agent.id)
@@ -154,7 +154,7 @@ extension Library {
                 if old["instructions"] as? String == override.path || (previous == nil && active) { instructions = override }
             }
             if let prior = old["instructions"] as? String, prior != instructions.path {
-                throw Failure("O diretório do agente mudou. Revise a conexão anterior.")
+                throw Failure(tr("O diretório do agente mudou. Revise a conexão anterior.", "The agent directory changed. Review the previous connection."))
             }
             var next: Object = ["instructions": instructions.path]
             let raw = try readFile(config)
@@ -174,13 +174,13 @@ extension Library {
             if agent == .claude {
                 guard let object = try JSONSerialization.jsonObject(with: raw ?? Data("{}".utf8)) as? Object,
                       let servers = (object["mcpServers"] ?? Object()) as? Object else {
-                    throw Failure("Configuração do Claude inválida.")
+                    throw Failure(tr("Configuração do Claude inválida.", "Invalid Claude configuration."))
                 }
                 claude = object
                 native = servers
                 for (id, value) in old["servers"] as? [String: Object] ?? [:] {
                     guard let present = native[id] as? Object, (present as NSDictionary).isEqual(to: value) else {
-                        throw Failure("MCP editado fora do app: " + id)
+                        throw Failure(tr("MCP editado fora do app: ", "MCP server edited outside the app: ") + id)
                     }
                     native.removeValue(forKey: id)
                 }
@@ -193,7 +193,7 @@ extension Library {
             if !disconnect {
                 if let draft {
                     guard draft.agent == agent, draft.original == saved else {
-                        throw Failure("As permissões mudaram. Reabra os ajustes do agente.")
+                        throw Failure(tr("As permissões mudaram. Reabra os ajustes do agente.", "Permissions changed. Reopen the agent settings."))
                     }
                     try access.validate()
                     if access != saved || profiles[agent.id] == nil {
@@ -203,13 +203,13 @@ extension Library {
                         replace(accessFile, accessBytes, try encoder.encode(profiles))
                     }
                 } else if let previousGateway, previousGateway != access.gateway {
-                    throw Failure("O modo de conexão mudou. Revise os ajustes antes de aplicar.")
+                    throw Failure(tr("O modo de conexão mudou. Revise os ajustes antes de aplicar.", "Connection mode changed. Review settings before applying."))
                 }
-                guard native["sharingmd"] == nil else { throw Failure("O agente já possui um MCP chamado sharingmd.") }
+                guard native["sharingmd"] == nil else { throw Failure(tr("O agente já possui um MCP chamado sharingmd.", "The agent already has an MCP server named sharingmd.")) }
                 if access.gateway {
                     command = gatewayCLI
                     commandDigest = try gatewayDigest(command)
-                } else if !fm.isExecutableFile(atPath: command) { throw Failure("Executável MCP ausente no app.") }
+                } else if !fm.isExecutableFile(atPath: command) { throw Failure(tr("Executável MCP ausente no app.", "MCP executable missing from the app.")) }
                 let args = (access.gateway ? ["gateway", agent.id] : ["--agent", agent.id]) + ["--home", home.path]
                 var local: Object = ["command": command, "args": args]
                 if agent == .claude { local["type"] = "stdio" }
@@ -219,7 +219,7 @@ extension Library {
                         if access.disabledServers.contains(item.name) { continue }
                         guard let entry = native[item.name] as? Object,
                               try equivalent(entry, to: serverConfig(item.body), agent: agent) else {
-                            throw Failure("Já existe um MCP local diferente chamado " + item.name)
+                            throw Failure(tr("Já existe um MCP local diferente chamado ", "A different local MCP server already uses the name ") + item.name)
                         }
                         if access.gateway && item.oauthEndpoint != nil { approved[item.name] = try serverConfig(item.body) }
                         continue
@@ -257,7 +257,7 @@ extension Library {
                 let parsed = try codexServers(newText)
                 for (id, expected) in definitions {
                     guard let entry = parsed[id] as? Object, (entry as NSDictionary).isEqual(to: expected) else {
-                        throw Failure("Conflito no MCP " + id)
+                        throw Failure(tr("Conflito no MCP ", "MCP conflict for ") + id)
                     }
                 }
                 next["toml"] = block
@@ -280,11 +280,11 @@ extension Library {
                 if adopted.contains(name) || (prior[name] == nil && before == wanted[name]) {
                     preserved.append("Skill · " + name)
                     if wanted[name] == nil { continue }
-                    guard before == wanted[name] else { throw Failure("Skill local diferente em " + target.path) }
+                    guard before == wanted[name] else { throw Failure(tr("Skill local diferente em ", "Different local skill at ") + target.path) }
                     keep.append(name)
                 }
                 if before == wanted[name] { continue }
-                if before != nil && before != prior[name] { throw Failure("Skill local diferente em " + target.path) }
+                if before != nil && before != prior[name] { throw Failure(tr("Skill local diferente em ", "Different local skill at ") + target.path) }
                 changes.append(Change(path: target, before: before, after: wanted[name], bytes: nil, source: source))
             }
             next["skills"] = wanted
@@ -303,7 +303,7 @@ extension Library {
 
     public func apply(_ plan: AgentPlan) throws {
         try locked {
-            let stale = Failure("Os arquivos mudaram. Revise a conexão novamente.")
+            let stale = Failure(tr("Os arquivos mudaram. Revise a conexão novamente.", "Files changed. Review the connection again."))
             for (file, version) in plan.inputs {
                 guard try readFile(file).map(digest) == version else { throw stale }
             }
@@ -317,7 +317,7 @@ extension Library {
             var completed: [(URL, URL?)] = []
             do {
                 for step in plan.changes {
-                    guard try step.current() == step.before else { throw Failure("Arquivo alterado. Revise a conexão novamente.") }
+                    guard try step.current() == step.before else { throw Failure(tr("Arquivo alterado. Revise a conexão novamente.", "File changed. Review the connection again.")) }
                     let copy = backup.appendingPathComponent(String(step.path.path.dropFirst()))
                     if step.before != nil {
                         try directory(copy.deletingLastPathComponent())
@@ -331,7 +331,7 @@ extension Library {
                         if let source = step.source, let after = step.after {
                             try directory(step.path.deletingLastPathComponent())
                             try fm.copyItem(at: source, to: step.path)
-                            guard try treeDigest(step.path) == after else { throw Failure("A skill mudou. Revise de novo.") }
+                            guard try treeDigest(step.path) == after else { throw Failure(tr("A skill mudou. Revise de novo.", "The skill changed. Review it again.")) }
                         }
                     }
                 }
@@ -346,7 +346,7 @@ extension Library {
     }
 
     private func utf8(_ bytes: Data?) throws -> String {
-        guard let value = String(data: bytes ?? Data(), encoding: .utf8) else { throw Failure("Configuração fora de UTF-8.") }
+        guard let value = String(data: bytes ?? Data(), encoding: .utf8) else { throw Failure(tr("Configuração fora de UTF-8.", "Configuration must use UTF-8.")) }
         return value
     }
 }

@@ -43,7 +43,7 @@ extension Library {
         task.waitUntilExit()
         guard task.terminationStatus == 0 else {
             let text = try String(contentsOf: log, encoding: .utf8)
-            throw Failure(text.isEmpty ? "Git indisponível. Confira as ferramentas de linha de comando do Xcode." : trim(text))
+            throw Failure(text.isEmpty ? tr("Git indisponível. Confira as ferramentas de linha de comando do Xcode.", "Git unavailable. Check your Xcode command line tools.") : trim(text))
         }
         return String(decoding: data, as: UTF8.self).trimmingCharacters(in: .newlines)
     }
@@ -54,7 +54,7 @@ extension Library {
             guard fields.count == 2, fields[0].hasPrefix("100644 blob ") || fields[0].hasPrefix("100755 blob "),
                   matches(String(fields[1]), "^(memories/[^/]+[.]md|mcps/[^/]+[.]json|logins/[a-f0-9]{64}[.]enc|skills/[^/]+/.+)$"),
                   !fields[1].split(separator: "/").contains(where: { [".git", ".gitattributes", ".gitmodules"].contains($0.lowercased()) })
-            else { throw Failure("Use um repositório exclusivo do SharingMD, sem links ou arquivos externos.") }
+            else { throw Failure(tr("Use um repositório exclusivo do SharingMD, sem links ou arquivos externos.", "Use a dedicated SharingMD repository without links or external files.")) }
         }
     }
 
@@ -65,7 +65,7 @@ extension Library {
             && address?.query == nil && address?.fragment == nil
         guard !remote.contains(where: { $0.isWhitespace || $0 == "\0" }),
               web || remote.hasPrefix("/") || (matches(remote, "^([a-zA-Z0-9_][a-zA-Z0-9_.-]*@)?[a-zA-Z0-9_][a-zA-Z0-9_.-]*:[a-zA-Z0-9_./~+-]+$") && !remote.contains("://"))
-        else { throw Failure("Use um endereço SSH, HTTPS sem credenciais ou caminho absoluto.") }
+        else { throw Failure(tr("Use um endereço SSH, HTTPS sem credenciais ou caminho absoluto.", "Use an SSH address, HTTPS without credentials, or an absolute path.")) }
     }
 
     // Poll the remote without holding the library lock during an idle network round trip.
@@ -98,7 +98,7 @@ extension Library {
         }
         guard try fileType(repo) == .typeDirectory, try git("branch", "--show-current") == "main",
               try fileType(repo.appendingPathComponent("MERGE_HEAD")) == nil
-        else { throw Failure("Conclua a operação Git pendente e volte à branch main em " + root.path) }
+        else { throw Failure(tr("Conclua a operação Git pendente e volte à branch main em ", "Finish the pending Git operation and switch back to the main branch in ") + root.path) }
         try git("add", "-f", "-A", "--", "memories", "skills", "mcps", "logins")
         try validateTree(git("write-tree"))
         if try !git("diff", "--cached", "--name-only").isEmpty {
@@ -107,7 +107,7 @@ extension Library {
         let heads = try git("ls-remote", "--heads", remote)
         if !heads.isEmpty {
             guard heads.split(separator: "\n").contains(where: { $0.hasSuffix("refs/heads/main") })
-            else { throw Failure("O remoto precisa ter a branch main ou estar vazio.") }
+            else { throw Failure(tr("O remoto precisa ter a branch main ou estar vazio.", "The remote must be empty or have a main branch.")) }
             try git("fetch", "--no-tags", remote, "refs/heads/main")
             try validateTree("FETCH_HEAD")
             do {

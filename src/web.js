@@ -27,6 +27,7 @@ const files = {
   '/app.js': ['public/app.js', 'text/javascript'],
   '/artwork.js': ['public/artwork.js', 'text/javascript'],
   '/theme.js': ['public/theme.js', 'text/javascript'],
+  '/language.js': ['public/language.js', 'text/javascript'],
   '/style.css': ['public/style.css', 'text/css'],
   '/icon.svg': ['assets/icon.svg', 'image/svg+xml'],
   '/icons.js': ['node_modules/lucide/dist/umd/lucide.min.js', 'text/javascript'],

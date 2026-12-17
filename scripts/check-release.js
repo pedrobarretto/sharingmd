@@ -29,6 +29,8 @@ try {
   for (const file of [
     'LICENSE.txt',
     'theme.js',
+    'language.js',
+    'setup-pt.js',
     'artwork.js',
     'cloud.js',
     'cloud.css',
@@ -120,6 +122,7 @@ try {
         '/',
         '/icons.js',
         '/app.js',
+        '/language.js',
         '/gateway-ui.js',
         '/memory-graph.js',
         '/memory-graph.css',
