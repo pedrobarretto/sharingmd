@@ -3,7 +3,7 @@ import { cpSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { bundleCLI, licenseNotices } from './bundle-cli.js'
 
-// The app only invokes gateway and oauth, so it needs no web UI or npm installation.
+// The app invokes gateway, oauth and memory imports, so it needs no web UI or npm installation.
 const dir = process.argv[2]
 cpSync('macos/Gateway', dir, { recursive: true })
 const file = join(dir, 'cli.mjs')

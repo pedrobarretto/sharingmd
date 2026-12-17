@@ -39,6 +39,7 @@ Também dá para [compilar o app nativo para Mac](macos/README.md), [instalar em
 
 | Quero… | Onde começar |
 | --- | --- |
+| Trazer memórias existentes | Em **Memórias**, [importe notas de Claude Code e Codex](docs/guide.md#importar-memórias-existentes) por projeto ou individualmente. |
 | Compartilhar uma skill entre agentes | Importe a pasta com `SKILL.md`, confira os scripts e escolha os agentes em [Gateway](docs/gateway.md). |
 | Entender quais ferramentas valem a pena manter | Em [Uso](docs/guide.md#uso-de-skills-e-mcps), analise 7 ou 30 dias. Leituras de arquivos aparecem separadas das invocações. |
 | Bloquear uma ferramenta de escrita | Ative o [gateway local](docs/gateway.md) para o agente e desmarque a ferramenta. Servidores próprios do agente continuam independentes. |

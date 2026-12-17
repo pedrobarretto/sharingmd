@@ -487,7 +487,8 @@ function render() {
           : key === 'gateway'
             ? button('retry', 'Atualizar', 'refresh-cw')
             : ''
-  const head = `<div class="title"><div><h1>${names[key]}</h1><p>${subtitles[key]}</p></div><div class="buttons">${key === 'skills' && !online ? '<a href="#import" class="secondary">' + icon('download', 16) + 'Importar</a>' : ''}${add}</div></div>`
+  const importNotes = key === 'memories' && !online ? button('memoryImport', 'Importar memórias', 'download') : ''
+  const head = `<div class="title"><div><h1>${names[key]}</h1><p>${subtitles[key]}</p></div><div class="buttons">${importNotes}${key === 'skills' && !online ? '<a href="#import" class="secondary">' + icon('download', 16) + 'Importar</a>' : ''}${add}</div></div>`
   let content
   if (key === 'home') content = homeContent()
   else if (key === 'gateway' || key === 'graph')
@@ -552,13 +553,105 @@ function dialog(title, content) {
   modal.setAttribute('aria-labelledby', 'dialogTitle')
   modal.innerHTML = `<div class="modal-head"><h2 id="dialogTitle">${esc(title)}</h2><button data-action="close" aria-label="Fechar">${icon('x', 20)}</button></div><div class="modal-body">${content}<div class="error-text" role="alert"></div></div>`
   const first =
-    modal.querySelector('input:not([readonly],[type=file]),textarea,select') || modal.querySelector('button')
+    modal.querySelector('input:not([readonly],[type=file],:disabled),textarea,select') || modal.querySelector('button')
   first.autofocus = true
   if (!modal.open) modal.showModal()
   draw()
   first.focus()
   $('.modal-body').scrollTop = 0
 }
+async function memoryImport() {
+  dialog(
+    'Importar memórias existentes',
+    '<p id="scanning" role="status">Procurando notas de Claude Code e Codex…</p>',
+  )
+  const pending = $('#scanning')
+  const { notes, skipped, truncated } = await api('memoryPreview')
+  if (!modal.open || !pending.isConnected) return
+  const groups = new Map()
+  for (const note of notes) {
+    const group = note.agent + ' · ' + note.project
+    if (!groups.has(group)) groups.set(group, [])
+    groups.get(group).push(note)
+  }
+  const available = notes.filter((n) => !n.duplicate)
+  const choices = [...groups]
+    .map(
+      ([group, entries]) =>
+        `<section class="memory-group">
+      <label class="gw-choice"><input type="checkbox" class="project" ${entries.every((n) => n.duplicate) ? 'disabled' : ''}>
+      <strong>${esc(group)} (${entries.length})</strong></label>
+      ${entries
+        .map(
+          (note) => `<div class="memory-option">
+        <label class="gw-choice"><input type="checkbox" name="note" value="${note.key}" ${note.duplicate ? 'disabled' : ''}>
+        <span>${esc(note.source)}${note.duplicate ? ' · Duplicada' : ''}</span></label>
+        <details><summary>Prévia</summary><strong>${esc(note.title)}</strong><pre></pre></details>
+      </div>`,
+        )
+        .join('')}
+    </section>`,
+    )
+    .join('')
+  dialog(
+    'Importar memórias existentes',
+    `
+    <p>${notes.length ? `Disponíveis: ${available.length} · Duplicadas: ${notes.length - available.length}` : 'Nenhuma memória encontrada neste computador.'}</p>
+    ${skipped ? `<p>Itens ignorados por possível segredo, formato ou erro de leitura: ${skipped}.</p>` : ''}
+    ${truncated ? '<p>Limite de leitura atingido. A lista está incompleta.</p>' : ''}
+    ${notes.length ? '<p>Confira os textos antes de copiar. Os agentes conectados e a sincronização Git podem compartilhar dados privados.</p>' : ''}
+    <div id="memoryChoices">
+      ${available.length ? '<label class="gw-choice"><input type="checkbox" id="allNotes">Selecionar todas as disponíveis</label>' : ''}
+      ${choices}
+    </div>
+    <div class="form-actions"><button class="secondary" data-action="close">Cancelar</button>
+    <button class="primary" id="copyMemories" disabled>Importar (0)</button></div>`,
+  )
+  const list = $('#memoryChoices')
+  const submit = $('#copyMemories')
+  const byKey = new Map(notes.map((n) => [n.key, n]))
+  for (const detail of list.querySelectorAll('details')) {
+    detail.ontoggle = () => {
+      const key = detail.parentElement.querySelector('input').value
+      detail.querySelector('pre').textContent = detail.open ? byKey.get(key).body : ''
+    }
+  }
+  const selection = () => [...list.querySelectorAll('input[name=note]:checked')].map((el) => el.value)
+  list.onchange = ({ target }) => {
+    const all = $('#allNotes')
+    if (target === all) {
+      for (const item of list.querySelectorAll('input:enabled')) {
+        item.checked = all.checked
+        item.indeterminate = false
+      }
+    } else {
+      const group = target.closest('section')
+      const project = group.querySelector('.project')
+      const items = [...group.querySelectorAll('input[name=note]:enabled')]
+      if (target === project) items.forEach((item) => (item.checked = project.checked))
+      project.checked = items.every((item) => item.checked)
+      project.indeterminate = !project.checked && items.some((item) => item.checked)
+    }
+    const count = selection().length
+    all.checked = count === available.length
+    all.indeterminate = count > 0 && !all.checked
+    submit.textContent = 'Importar (' + count + ')'
+    submit.disabled = !count
+  }
+  submit.onclick = () => {
+    const keys = selection()
+    change('importMemories', { keys }, 'Memórias importadas: ' + keys.length).catch(failure)
+  }
+  modal.addEventListener(
+    'close',
+    () => {
+      list.remove()
+      submit.onclick = null
+    },
+    { once: true },
+  )
+}
+
 function editor(kind, id, preview) {
   const item = data[kind].find((entry) => entry.id === id)
   const cfg = item?.config || preview
@@ -899,6 +992,9 @@ async function handle(command) {
         )
       break
     }
+    case 'memoryImport':
+      if (!online) await memoryImport()
+      break
     case 'import':
       if (
         confirm(

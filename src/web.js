@@ -15,6 +15,7 @@ import {
 import { access, saveAccess } from './access.js'
 import { toolList } from './tool-list.js'
 import { activity, clearActivity } from './activity.js'
+import { discoverMemories, importMemories } from './memory-import.js'
 import { usage } from './usage.js'
 import { sync, syncInfo } from './sync.js'
 
@@ -68,6 +69,10 @@ async function api(url, data, desktop) {
       return remove(data)
     case '/api/preview':
       return previewServer(data.key, data.id)
+    case '/api/memoryPreview':
+      return discoverMemories()
+    case '/api/importMemories':
+      return importMemories(data.keys)
     case '/api/import':
       return importSkill(data.key, data.id)
     case '/api/apply':

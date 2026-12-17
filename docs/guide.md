@@ -31,6 +31,18 @@ ssh -N -L 4317:127.0.0.1:4317 usuario@servidor
 
 O painel pode ser fechado. Os agentes iniciam o MCP sob demanda. Só as memórias gravadas na biblioteca são compartilhadas. Conversas, memórias automáticas privadas e arquivos internos dos agentes permanecem fora dela.
 
+## Importar memórias existentes
+
+No Mac, abra **Memórias → Importar → Memórias existentes de Claude Code e Codex** e clique em **Buscar memórias**. No primeiro uso, o app pode baixar a versão verificada do Node.js que acompanha a CLI. No painel local, abra **Memórias → Importar memórias**. Cada busca consulta o computador onde o app ou painel está rodando. Para trazer notas do Mac e da VPS, repita a busca em cada um e sincronize a biblioteca entre eles.
+
+A seleção começa vazia. Marque projetos inteiros ou notas individuais, revise os textos e confirme a quantidade em **Importar**. A cópia preserva os originais. A prévia identifica corpos iguais, mesmo com títulos diferentes, e bloqueia a substituição de uma nota existente. Se uma fonte mudar, atualize a prévia. O portal online continua aceitando arquivos individuais.
+
+- Claude Code usa `~/.claude/projects/*/memory/*.md`. Índices compostos só de links e títulos ficam de fora.
+- Codex usa `~/.codex/memories/`. Quando há grupos em `MEMORY.md`, cada grupo vira uma nota. Sem esse arquivo, a busca considera `raw_memories.md` ou, na ausência de ambos, as memórias geradas em `memories_1.sqlite` em modo de leitura.
+- A busca respeita `CLAUDE_CONFIG_DIR` e `CODEX_HOME` do processo. Ela deixa de fora sessões, instruções globais e links simbólicos. A prévia tem limite de 5 mil notas e 32 MiB de leitura, com até 4 MiB por arquivo Markdown e 200 mil caracteres por nota.
+
+Revise dados privados mesmo quando a prévia não indicar problemas. O filtro reconhece apenas alguns formatos de credencial. Agentes com acesso à biblioteca podem ler as cópias e a sincronização Git pode enviá-las ao remoto configurado.
+
 ## Gateway e permissões
 
 Em **Gateway → Configurar**, escolha as skills e os MCPs de cada agente. O padrão é **Direto**. Ative **Gateway local** para centralizar as chamadas, bloquear ferramentas e acompanhar erros, latência e acertos de cache. Clique em **Salvar e revisar**, confira os comandos, aplique e reinicie o agente. Consulte o [guia de configuração](gateway.md) e o [login OAuth](oauth.md).
