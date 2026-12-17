@@ -203,6 +203,7 @@ public struct Library {
 
     func initialize() throws {
         try directory(root)
+        try directory(root.appendingPathComponent("logins"))
         for kind in Kind.allCases { try directory(root.appendingPathComponent(kind.rawValue)) }
     }
 

@@ -107,6 +107,11 @@ final class SharingCoreTests: XCTestCase {
         try library.sync(remote.path)
         XCTAssertFalse(try library.syncIfNeeded())
         try second.sync(remote.path)
+        let envelope = "logins/" + String(repeating: "a", count: 64) + ".enc"
+        try writeFile(Data("encrypted".utf8), to: library.root.appendingPathComponent(envelope))
+        XCTAssertTrue(try library.syncIfNeeded())
+        XCTAssertTrue(try second.syncIfNeeded())
+        XCTAssertEqual(try readFile(second.root.appendingPathComponent(envelope)), Data("encrypted".utf8))
         let note = try XCTUnwrap(second.memory("abc"))
         try second.save(.memories, name: "abc", title: "ABC", body: "Two", version: note.version)
         XCTAssertTrue(try second.syncIfNeeded())

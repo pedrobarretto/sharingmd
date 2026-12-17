@@ -287,7 +287,7 @@ struct SyncView: View {
                         Text("Última verificação às \(lastChecked, format: .dateTime.hour().minute().second())")
                             .font(.callout).foregroundStyle(Color.connected)
                     }
-                    Text("Revise novas skills e servidores em Agentes antes de ativá-los.").font(.callout)
+                    Text("Revise novos servidores e skills em Agentes. Logins pareados são criptografados. Conexões diretas sem login são mescladas após verificar o gateway, com backup local.").font(.callout)
                 }
                 .padding(16).frame(maxWidth: .infinity, alignment: .leading).raisedSurface()
                 if let message { Notice(text: message, success: success) }
@@ -323,10 +323,15 @@ struct SyncView: View {
         Task {
             defer { busy = false }
             do {
-                try await Task.detached { try store.sync(target) }.value
-                success = true
-                message = "Biblioteca sincronizada."
+                try await Task.detached {
+                    _ = try? store.reconcileLogins(renewOnly: true)
+                    try store.sync(target)
+                }.value
                 didSync()
+                let merged = try await Task.detached { try store.reconcileLogins() }.value
+                success = true
+                message = merged.isEmpty ? "Biblioteca sincronizada."
+                    : "Conexões mescladas · " + merged.joined(separator: ", ") + ". Reinicie os agentes."
             } catch { message = error.localizedDescription }
         }
     }

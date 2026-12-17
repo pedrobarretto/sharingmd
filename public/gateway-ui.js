@@ -103,7 +103,7 @@ export function mountGateway(root, ui) {
       .map((server) => {
         const deniedTools = denied[server] || []
         const config = data.mcps.find((item) => item.id === server)?.config
-        const hasLogin = config?.type === 'http' && !config.tokenEnv && !native.includes(server)
+        const hasLogin = config?.type === 'http' && !config.tokenEnv
         const known =
           server === 'sharingmd'
             ? builtins
@@ -112,7 +112,7 @@ export function mountGateway(root, ui) {
                 ...(report?.tools || []).filter((t) => t.server === server).map((t) => t.tool),
               ]
         return `<details class="gw-group" data-server="${esc(server)}"><summary>${esc(server)} <span></span></summary>
-        ${native.includes(server) ? '<small>Este MCP é nativo. Bloqueios só valem para chamadas pelo Gateway.</small>' : ''}
+        ${native.includes(server) ? '<small>A conexão direta tem permissões próprias. A sincronização mescla conexões HTTP sem login após verificar o gateway e criar um backup.</small>' : ''}
         ${discovered[server] === null ? '<small>Falha na última descoberta. Confira as credenciais e reinicie o agente.</small>' : ''}
         ${hasLogin ? '<small>Se o servidor usa OAuth, aplique a conexão e execute <code>sharingmd oauth login ' + esc(server) + '</code> no terminal.</small>' : ''}
         ${[...new Set([...known, ...deniedTools])].map((tool) => check('tool', tool, deniedTools)).join('')}

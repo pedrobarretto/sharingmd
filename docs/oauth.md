@@ -30,3 +30,38 @@ O estado é local, sem consulta ao provedor. `connected` indica uma credencial s
 - Os tokens ficam em texto simples em `~/.sharingmd/oauth/ID.json`, fora de `library/`. A pasta usa permissões POSIX `0700` e o arquivo `0600`. Use uma conta e um diretório privados, fora de repositórios Git e pastas sincronizadas. `--home` e `SHARINGMD_HOME` também mudam esse local. Processos do mesmo usuário podem ler os arquivos.
 - O cliente exige HTTPS, exceto em `127.0.0.1` e `[::1]`. A descoberta exige metadados de recurso protegido (RFC 9728) com a URL do MCP e o emissor indicado. O emissor deve publicar metadados com PKCE S256 e registro dinâmico de cliente público. O app reconhece os emissores de `https://api.wisprflow.ai/connect/mcp` (`https://mcp-auth.wisprflow.com`) e `https://mcp.vercel.com` (raiz ou `/mcp`, emissor `https://vercel.com`). Para outros emissores externos, use o terminal com a origem conferida. Registro, autorização e troca de código devem usar a origem confiável. A única exceção é o MCP da Vercel com esse emissor, que pode registrar em `https://api.vercel.com/login/oauth/register` e trocar ou renovar em `https://api.vercel.com/login/oauth/token`. O cliente rejeita redirecionamentos HTTP nas chamadas diretas e URLs de endpoints com parâmetros, fragmentos ou credenciais.
 - Cada login registra um cliente e solicita os escopos padrão do provedor. O gateway só renova tokens com vencimento conhecido no endereço salvo. Uma resposta 401 ou 403 não abre o navegador, não amplia permissões e não repete a chamada. Se o provedor invalidar a credencial, refaça o login. Em uma renovação simultânea entre processos, uma das chamadas pode falhar. Confira o resultado antes de tentar novamente.
+
+## Compartilhar um login entre dispositivos
+
+Atualize todos os clientes antes de ativar o pareamento. Versões anteriores rejeitam a pasta `logins/` no repositório. Use uma biblioteca Git privada e apenas dispositivos de confiança. Por padrão cada instalação mantém suas credenciais locais.
+
+1. Nos dois dispositivos, revise os servidores e aplique o gateway em **Agentes**. O identificador e a configuração precisam coincidir. Cada dispositivo mantém suas próprias aprovações e permissões.
+2. Na origem, em **Logins MCP**, abra o menu do servidor e escolha **Compartilhar login…**. Confirme e transfira somente o arquivo `.key` selecionado no Finder por um canal privado, fora do Git. Trate a chave como uma senha.
+3. Sincronize a origem e depois o destino. No destino sem login, escolha **Usar chave de outro dispositivo…** e selecione o arquivo privado. Não substitua uma conta diferente. Para usar as duas contas, cadastre outro ID e aprove-o separadamente.
+4. Use **Verificar logins** para testar a listagem de ferramentas. Reinicie os agentes. A sincronização automática inclui renovações enquanto o app de origem estiver aberto e configurado para sincronizar. Em instalações com CLI, execute a sincronização em cada máquina.
+
+Na origem, o primeiro comando mostra o caminho da chave. O segundo envia o arquivo criptografado.
+
+```sh
+sharingmd oauth share tarefas
+sharingmd sync
+```
+
+No destino, após transferir a chave para uma pasta privada, execute
+
+```sh
+sharingmd sync
+chmod 600 /caminho/privado/tarefas.key
+sharingmd oauth pair tarefas /caminho/privado/tarefas.key
+sharingmd reconcile
+```
+
+Cada pareamento usa uma chave aleatória de 256 bits. O Git recebe o token de acesso e a validade criptografados com AES-256-GCM em `logins/<hash>.enc`. A autenticação do arquivo inclui o ID e a configuração do servidor. O segredo de renovação e o registro OAuth permanecem na origem. Se a origem ficar offline e o acesso expirar, sincronize a origem e depois o destino. Um novo login interativo na origem encerra o compartilhamento anterior para evitar uma troca de conta silenciosa.
+
+**Parar de compartilhar** ou `sharingmd oauth unshare tarefas` na origem remove a chave de publicação e a cópia atual na próxima sincronização. No destino, `sharingmd oauth logout tarefas` remove o vínculo local. O histórico Git pode conter versões antigas ainda válidas. Para invalidar acessos anteriores, revogue a autorização no provedor.
+
+## Conexões duplicadas
+
+A sincronização e `sharingmd reconcile` procuram entradas HTTP simples no Codex e no Claude Code com o mesmo ID e URL de um servidor aprovado. A remoção automática requer uma conexão direta explicitamente sem login, o gateway aplicado e uma listagem bem-sucedida com pelo menos uma ferramenta permitida. O app salva uma cópia da configuração em `~/.sharingmd/backups/` antes de alterá-la. Reinicie o agente após a mesclagem.
+
+Um endereço igual pode representar contas diferentes. Conexões autenticadas ficam separadas até você confirmar **Confirmar mesma conta** no menu do agente em **Logins MCP**. A CLI equivalente é `sharingmd oauth confirm-codex tarefas https://exemplo.org/mcp` ou `confirm-claude`. Se a CLI não informar o estado, se o arquivo mudar durante a verificação ou se houver opções específicas, como cabeçalhos, a configuração direta é preservada.

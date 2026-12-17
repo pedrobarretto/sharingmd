@@ -102,6 +102,21 @@ async function discover(peer) {
   throw Error()
 }
 
+// Exercise the real transport without invoking any tools or exposing SDK errors.
+export async function verifyLogin(id, config) {
+  let peer
+  try {
+    peer = await open(id, config)
+    if (!peer.oauth) return false
+    const tools = await Promise.race([discover(peer), delay(8000, null, { ref: false })])
+    return tools?.map((tool) => tool.name)
+  } catch {
+    return false
+  } finally {
+    await peer?.close().catch(() => {})
+  }
+}
+
 export async function serveGateway(agent) {
   const server = new Server(identity, { capabilities: { tools: {} } })
   const memories = new Map()
