@@ -108,7 +108,7 @@ async function copy(button) {
   try {
     await navigator.clipboard.writeText(value)
     $('#toast').textContent =
-      button.dataset.copy === 'full' ? 'Prompt copiado. Cole no seu agente.' : 'Comando copiado.'
+      button.dataset.copy === 'full' ? 'Prompt copied. Paste it into your agent.' : 'Command copied.'
   } catch {
     const details = source.closest('details')
     if (details) details.open = true
@@ -117,7 +117,7 @@ async function copy(button) {
     const selection = getSelection()
     selection.removeAllRanges()
     selection.addRange(range)
-    $('#toast').textContent = 'Texto selecionado. Pressione Ctrl+C ou ⌘C.'
+    $('#toast').textContent = 'Text selected. Press Ctrl+C or ⌘C.'
   }
   $('#toast').className = 'visible'
   clearTimeout(timer)
@@ -139,25 +139,25 @@ toggle($('#menu'), $('#nav'))
 
 const examples = {
   memory: [
-    'projeto.md',
-    'Use sempre <code>pnpm</code> neste projeto.',
-    'Memória salva',
-    'Vou rodar <code>pnpm install</code>.',
-    'Memória lida',
+    'project.md',
+    'Always use <code>pnpm</code> in this project.',
+    'Memory saved',
+    'I’ll run <code>pnpm install</code>.',
+    'Memory read',
   ],
   skill: [
     'SKILL.md',
-    'Criei a skill <code>revisar</code>.',
-    'Skill compartilhada',
-    'Vou usar <code>revisar</code> neste PR.',
-    'Skill disponível',
+    'I created the skill <code>review</code>.',
+    'Skill shared',
+    'I’ll use <code>review</code> on this PR.',
+    'Skill available',
   ],
   server: [
     'docs.json',
-    'Uso o MCP <code>docs</code> para a API.',
-    'MCP configurado',
-    'Vou buscar a rota com <code>docs</code>.',
-    'MCP conectado',
+    'I use <code>docs</code> for the API.',
+    'MCP configured',
+    'I’ll look it up with <code>docs</code>.',
+    'MCP connected',
   ],
 }
 const hero = $('.hero')
@@ -222,7 +222,7 @@ function updatePlayback() {
   const running = inView && !document.hidden && !paused && !reduced.matches
   hero.classList.toggle('running', running)
   hero.classList.toggle('paused', paused)
-  playback.title = paused ? 'Reproduzir animação' : 'Pausar animação'
+  playback.title = paused ? 'Play animation' : 'Pause animation'
   playback.setAttribute('aria-label', playback.title)
   if (running) replay()
   else stop()

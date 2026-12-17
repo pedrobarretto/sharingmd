@@ -3,10 +3,10 @@ import { version, sha } from './version.js'
 const url = location.origin + '/downloads/sharingmd-' + version + '.tgz'
 export const setup = {
   local:
-    'Instale o SharingMD neste computador e configure o Claude Code e o Codex para compartilhar memórias, skills e MCPs.',
+    'Install SharingMD on this computer and set up Claude Code and Codex to share memories, skills, and MCP servers.',
   server:
-    'Instale o SharingMD no servidor Linux e prepare um repositório Git privado para sincronizar a biblioteca por SSH.',
-  both: 'Configure o SharingMD neste computador e no meu servidor Linux. Conecte as duas bibliotecas com Git via SSH.',
+    'Install SharingMD on my Linux server and set up a private Git repository to sync my library over SSH.',
+  both: 'Set up SharingMD on this computer and my Linux server. Connect the two libraries with Git over SSH.',
 }
 
 export function instructions(mode) {
@@ -15,26 +15,26 @@ export function instructions(mode) {
   return [
     setup[mode],
     local
-      ? 'Trabalhe só nesta máquina. Não configure um remoto.'
+      ? 'Work only on this machine. Do not configure a remote.'
       : both
-        ? 'Identifique qual é a máquina local. Pergunte o destino SSH se ainda não o conhecer. Use apenas um acesso já autorizado. Se não puder acessar a outra máquina, entregue os comandos que faltam para executar nela.'
-        : 'Confirme que a sessão é a do servidor pretendido. Se não for, peça o destino SSH e use somente acesso já autorizado.',
-    'Em cada máquina, verifique Node.js >= 22.16, npm e Git >= 2.30. Use a conta do usuário, sem sudo. Se já existir uma instalação funcional do SharingMD, preserve-a e confira a versão antes de atualizar.',
-    'Para instalar, baixe ' +
+        ? 'Identify the local machine. Ask for the SSH destination if unknown. Use only authorized access. If the other machine is unreachable, give me the remaining commands to run there.'
+        : 'Confirm that this session is on the intended server. Otherwise, ask for the SSH destination and use only authorized access.',
+    'On each machine, check for Node.js >= 22.16, npm, and Git >= 2.30. Use my account without sudo. Preserve any working SharingMD installation and check its version before upgrading.',
+    'Download ' +
       url +
-      ' para um arquivo temporário. Confira o SHA-256 esperado ' +
+      ' to a temporary file. Verify the expected SHA-256 digest ' +
       sha +
-      ' com shasum -a 256 ou sha256sum. Pare se o hash divergir. Instale o arquivo verificado com npm install --global --prefix "$HOME/.local" --ignore-scripts <arquivo.tgz>. Use export PATH="$HOME/.local/bin:$PATH". Mantenha entradas existentes no perfil do shell.',
-    'Rode sharingmd status, sharingmd discover e sharingmd servers. Identifique os agentes instalados. Mostre só os nomes dos itens para eu escolher quais importar. Use sharingmd import <claude|codex> <id> para skills e sharingmd import-mcp <claude|codex> <id> --dry-run antes de importar um MCP sem a flag. Preserve configurações e dados existentes. Revise scripts e argumentos localmente e não copie credenciais, tokens ou históricos.',
+      ' with shasum -a 256 or sha256sum. Stop on mismatch. Install the verified file with npm install --global --prefix "$HOME/.local" --ignore-scripts <file.tgz>. Use export PATH="$HOME/.local/bin:$PATH". Preserve existing shell profile entries.',
+    'Run sharingmd status, sharingmd discover, and sharingmd servers. Identify installed agents. Show only item names so I can choose what to import. Use sharingmd import <claude|codex> <id> for skills and sharingmd import-mcp <claude|codex> <id> --dry-run before importing an MCP server without the flag. Preserve existing settings and data. Review scripts and arguments locally. Never copy credentials, tokens, or chat histories.',
     !local &&
-      'No servidor, use um remoto Git privado exclusivo. Confira o remoto já configurado. Se necessário, crie apenas em uma pasta nova com umask 077 e git init --bare -b main "$HOME/sharingmd.git". Não publique nem sobrescreva dados. Confirme comigo o destino e os itens antes do primeiro envio. Execute sharingmd sync "$HOME/sharingmd.git" se esse for o remoto criado.',
+      'Use a dedicated private Git remote on the server. Check any existing remote first. If needed, create one only in a new directory with umask 077 and git init --bare -b main "$HOME/sharingmd.git". Never publish or overwrite data. Confirm the destination and items with me before the first push. Run sharingmd sync "$HOME/sharingmd.git" if that is the remote you created.',
     both &&
-      'No computador local, use sharingmd sync usuario@servidor:sharingmd.git com o usuário e o host confirmados. Repita sharingmd sync no servidor. Preserve as duas versões em caso de conflito, sem push forçado.',
-    'Em cada dispositivo, execute sharingmd apply <claude|codex> --dry-run para cada agente instalado. Mostre as mudanças e solicite minha confirmação antes de aplicar sem --dry-run. Verifique com sharingmd status. Não desative proteções nem encerre sessões em andamento.',
+      'Locally, run sharingmd sync user@host:sharingmd.git with the confirmed username and host. Repeat sharingmd sync on the server. Keep both versions on conflict. Never force push.',
+    'On each device, run sharingmd apply <claude|codex> --dry-run for each installed agent. Show the changes and ask for confirmation before applying without --dry-run. Verify with sharingmd status. Keep safeguards enabled and active sessions running.',
     local
-      ? 'Mostre como iniciar o painel local com sharingmd app. A biblioteca online em sharingmd.com/portal é independente. Explique como importar arquivos revisados sem enviar dados automaticamente.'
-      : 'Mantenha o painel em loopback. Explique como executar sharingmd web e encaminhar a porta com ssh -N -L 4317:127.0.0.1:4317 usuario@servidor. Explique o uso manual de sharingmd sync na origem e depois no destino.',
-    'Não publique o link privado do terminal no chat. Informe o que ficou pendente e como reiniciar os agentes e testar uma nota de exemplo entre eles.',
+      ? 'Show how to open the local dashboard with sharingmd app. The online library at sharingmd.com/portal is separate. Explain how to import reviewed files without automatic uploads.'
+      : 'Keep the dashboard on loopback. Explain how to run sharingmd web and forward the port with ssh -N -L 4317:127.0.0.1:4317 user@host. Explain how to run sharingmd sync manually on the source and then the destination.',
+    'Never paste the private terminal link into chat. List any unfinished steps and explain how to restart the agents and test sharing a sample note.',
   ]
     .filter(Boolean)
     .join('\n\n')

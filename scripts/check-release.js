@@ -20,7 +20,7 @@ try {
   assert.ok(!readdirSync(base).some((file) => file.endsWith('.zip')))
   const homepage = readFileSync('dist/index.html', 'utf8')
   const portalPage = readFileSync('dist/portal/index.html', 'utf8')
-  assert.match(homepage, /href="\/portal\/"[^>]*>\s*Abrir biblioteca/)
+  assert.match(homepage, /href="\/portal\/"[^>]*>\s*Open library/)
   assert.doesNotMatch(homepage + portalPage, /href="http:\/\/(127\.0\.0\.1|localhost)|macOS-.*\.zip/)
   assert.match(portalPage, /rel="manifest" href="\/manifest.webmanifest"/)
   for (const html of [homepage, portalPage]) {
