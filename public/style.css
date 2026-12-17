@@ -1914,3 +1914,33 @@ body:has(#modal[open]) {
 .memory-row .row { min-width: 0; padding-right: 4px; }
 .memory-row .icon-button[aria-pressed="true"] { color: var(--accent); background: var(--peach); }
 .memory-row .icon-button[aria-pressed="true"] svg { fill: currentColor; }
+
+#memoryChoices {
+  max-height: 46dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.memory-group {
+  border-top: 1px solid var(--line);
+}
+.memory-group > label {
+  background: var(--surface);
+  position: sticky;
+  top: 0;
+}
+.memory-option {
+  padding: 0 12px 10px 24px;
+  overflow-wrap: anywhere;
+}
+.memory-option details {
+  margin-left: 41px;
+  font-size: 13px;
+}
+.memory-option summary {
+  cursor: pointer;
+  color: var(--muted);
+}
+.memory-option pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

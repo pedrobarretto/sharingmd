@@ -60,9 +60,11 @@ extension Kind {
 private enum Panel: Identifiable {
     case editor(Draft)
     case marketplace
+    case memoryImport
     var id: String {
         switch self {
         case .editor: "editor"
+        case .memoryImport: "memoryImport"
         case .marketplace: "marketplace"
         }
     }
@@ -157,6 +159,12 @@ struct LibraryView: View {
                     navigate(to: .library(item.kind))
                     filter = ""
                     selection = item.id
+                    scheduleSync()
+                }
+            case .memoryImport:
+                MemoryImportView(library: library) { id in
+                    filter = ""
+                    selection = id
                     scheduleSync()
                 }
             case .marketplace:
@@ -391,6 +399,20 @@ struct LibraryView: View {
         .padding(16)
     }
 
+    @ViewBuilder private var importButton: some View {
+        if kind == .memories {
+            Menu {
+                Button("Memórias existentes de Claude Code e Codex…") { panel = .memoryImport }
+                Button("Arquivo Markdown…", action: importFile).keyboardShortcut("o")
+            } label: {
+                Label("Importar", systemImage: "square.and.arrow.down")
+            }.menuStyle(.button).fixedSize().help("Importar memórias")
+        } else {
+            Button("Importar", systemImage: "square.and.arrow.down", action: importFile)
+                .keyboardShortcut("o").help("Importar (⌘O)")
+        }
+    }
+
     private var listHeader: some View {
         HStack(spacing: 6) {
             Menu {
@@ -405,8 +427,7 @@ struct LibraryView: View {
             .accessibilityLabel(kind.addTitle)
             .help(kind.addTitle + " (⌘N)")
             Spacer(minLength: 0)
-            Button("Importar", systemImage: "square.and.arrow.down", action: importFile)
-                .keyboardShortcut("o").help("Importar (⌘O)")
+            importButton
             Button("Atualizar", systemImage: "arrow.clockwise") { refresh() }
                 .keyboardShortcut("r").help("Atualizar biblioteca (⌘R)")
         }
@@ -499,7 +520,7 @@ struct LibraryView: View {
                 HStack(spacing: 10) {
                     Button(action: add) { Label(kind.addTitle, systemImage: "plus") }
                         .primaryActionStyle()
-                    Button("Importar…", action: importFile).controlSize(.large).disabled(loading)
+                    importButton.controlSize(.large).disabled(loading)
                 }
                 if kind != .memories {
                     Button("Criar manualmente…") { panel = .editor(Draft(kind)) }.buttonStyle(.link)

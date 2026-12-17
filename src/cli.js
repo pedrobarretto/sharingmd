@@ -40,6 +40,8 @@ async function execute() {
   sharingmd import claude|codex ID    Copiar uma skill para a biblioteca
   sharingmd servers                   Listar MCPs pessoais disponíveis
   sharingmd import-mcp claude|codex ID  Importar MCP (prévia com --dry-run)
+  sharingmd import-memories --dry-run  Revisar memórias de Claude Code e Codex
+  sharingmd import-memories           Copiar seleção (lista JSON de chaves via stdin)
   sharingmd add memories ID ARQUIVO   Importar uma memória Markdown
   sharingmd add mcps ID ARQUIVO       Importar uma definição JSON
   sharingmd add skills ID ARQUIVO     Adicionar um SKILL.md
@@ -70,6 +72,13 @@ Biblioteca: ${library}`
       })
     }
     return 'SharingMD · ' + url
+  }
+  if (command === 'import-memories') {
+    const { discoverMemories, importMemories } = await import('./memory-import.js')
+    if (values['dry-run']) return locked(discoverMemories)
+    if (process.stdin.isTTY) throw Error('Use --dry-run para revisar e envie as chaves selecionadas via stdin.')
+    const keys = JSON.parse(readFileSync(0, 'utf8'))
+    return locked(() => importMemories(keys))
   }
   if (command === 'gateway') {
     const { gatewayAccess } = await import('./access.js')
