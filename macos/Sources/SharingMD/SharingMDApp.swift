@@ -566,11 +566,16 @@ struct LibraryView: View {
         defer { syncing = false }
         do {
             let changed = try await Task.detached {
-                try store.syncIfNeeded()
+                if try !store.remote().isEmpty { _ = try? store.reconcileLogins(renewOnly: true) }
+                return try store.syncIfNeeded()
             }.value
             syncIssue = nil
             if (try? store.remote().isEmpty) == false { lastChecked = Date() }
             if changed { refresh() }
+            if (try? store.remote().isEmpty) == false {
+                let merged = try await Task.detached { try store.reconcileLogins() }.value
+                if !merged.isEmpty { syncIssue = "Conexões mescladas · " + merged.joined(separator: ", ") + ". Reinicie os agentes." }
+            }
         } catch {
             syncIssue = error.localizedDescription
             nextSync = Date().addingTimeInterval(120)

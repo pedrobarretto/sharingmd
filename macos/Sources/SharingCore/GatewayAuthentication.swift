@@ -14,6 +14,17 @@ extension Library {
         return saved ?? ManagedGateway.bundled?.path ?? paths.map { $0 + "/sharingmd" }.first { fm.isExecutableFile(atPath: $0) } ?? ""
     }
 
+    private func liveServers(_ agent: Agent) throws -> Object {
+        let custom = ProcessInfo.processInfo.environment[agent == .claude ? "CLAUDE_CONFIG_DIR" : "CODEX_HOME"]
+        let base = custom.map { URL(fileURLWithPath: $0) } ?? user
+        if agent == .claude {
+            guard let raw = try readFile(base.appendingPathComponent(".claude.json")) else { return [:] }
+            return (try JSONSerialization.jsonObject(with: raw) as? Object)?["mcpServers"] as? Object ?? [:]
+        }
+        let path = base.appendingPathComponent(custom == nil ? ".codex/config.toml" : "config.toml")
+        return try codexServers(String(decoding: readFile(path) ?? Data(), as: UTF8.self))
+    }
+
     // Only the applied snapshot grants access. Never execute a path from the library.
     public func loginRoutes(_ items: [Item], paths: [Agent: String]) throws -> LoginRoutes {
         try locked {
@@ -24,12 +35,16 @@ extension Library {
                       let state = try JSONSerialization.jsonObject(with: data) as? Object else { continue }
                 let policy = policies[agent.id] ?? AgentAccess()
                 let servers = state["gatewayServers"] as? [String: Object]
-                let preserved = state["preserved"] as? [String] ?? []
+                let live = try liveServers(agent)
+                let route = live["sharingmd"] as? Object
+                let args = route?["args"] as? [String] ?? []
+                let active = Array(args.suffix(4)) == ["gateway", agent.id, "--home", home.path]
+                    && route?["command"] as? String == paths[agent] && route?["enabled"] as? Bool != false
                 for item in items where item.oauthEndpoint != nil && !policy.disabledServers.contains(item.name) {
-                    if (!policy.gateway && servers == nil) || preserved.contains(item.name) {
+                    if (live[item.name] as? Object)?["url"] as? String == item.oauthEndpoint {
                         routes.direct[agent, default: []].append(item)
                     }
-                    guard policy.gateway, let snapshot = servers?[item.name],
+                    guard active, policy.gateway, let snapshot = servers?[item.name],
                           (snapshot as NSDictionary).isEqual(to: try serverConfig(item.body)) else { continue }
                     routes.shared[item.name, default: []].append(agent)
                     if routes.clients[item.name] == nil, let path = paths[agent],
@@ -43,12 +58,45 @@ extension Library {
     }
 }
 
+extension Library {
+    // Network and CLI checks run outside the library lock. The CLI revalidates
+    // both the approval and the live agent file under lock before replacing it.
+    public func reconcileLogins(renewOnly: Bool = false) throws -> [String] {
+        let paths = Dictionary(uniqueKeysWithValues: Agent.allCases.compactMap { agent in
+            UserDefaults.standard.string(forKey: "gatewayCLI." + agent.id).map { (agent, $0) }
+        })
+        let servers = try items([.mcps])
+        let routes = try loginRoutes(servers, paths: paths)
+        var merged: [String] = []
+        for item in servers {
+            guard let agents = routes.shared[item.name], let client = routes.clients[item.name] else { continue }
+            if renewOnly {
+                let key = home.appendingPathComponent("oauth/" + item.name + ".key")
+                if try fileType(key) == .typeRegular { _ = try client.renewShared(item) }
+            } else if agents.contains(where: { routes.direct[$0]?.contains(where: { $0.name == item.name }) == true }),
+                      try client.reconcile(item) == .merged {
+                merged.append(item.name)
+            }
+        }
+        return merged
+    }
+}
+
 public enum GatewayLoginStatus: String {
-    case disconnected, connected, expired, inactive
+    case disconnected, connected, expired, inactive, verified, unverified, merged
+    case sharing, paired, waiting, unavailable, stopped = "private"
 
     public var label: String {
         switch self {
-        case .connected: "Login salvo"
+        case .sharing: "Login salvo · compartilhamento criptografado ativo"
+        case .paired: "Login pareado · renovação no dispositivo de origem"
+        case .waiting: "Login expirado · sincronize o dispositivo de origem e depois este Mac"
+        case .unavailable: "Login pareado indisponível · confira o compartilhamento e sincronize"
+        case .stopped: "Compartilhamento desativado"
+        case .connected: "Login salvo · conexão ainda não verificada"
+        case .verified: "Conexão verificada · ferramentas disponíveis"
+        case .unverified: "Login salvo · não foi possível listar ferramentas"
+        case .merged: "Conexão verificada · duplicata removida. Reinicie o agente."
         case .disconnected: "Sem login compartilhado"
         case .expired: "Expirado · renovação automática no próximo uso, se disponível"
         case .inactive: "Configuração alterada · entre novamente"
@@ -62,32 +110,59 @@ public struct GatewayAuthentication {
     let checksum: String
 
     public func status(_ item: Item) throws -> GatewayLoginStatus {
-        try run(item, open: nil)
+        try run(item, action: "status")
+    }
+
+    public func verify(_ item: Item) throws -> GatewayLoginStatus {
+        try run(item, action: "verify", argument: item.oauthEndpoint)
+    }
+
+    public func reconcile(_ item: Item, confirmed: Agent? = nil) throws -> GatewayLoginStatus {
+        try run(item, action: confirmed.map { "confirm-" + $0.id } ?? "reconcile", argument: item.oauthEndpoint)
+    }
+
+    func renewShared(_ item: Item) throws -> GatewayLoginStatus {
+        try run(item, action: "renew-shared", argument: item.oauthEndpoint)
+    }
+
+    public func share(_ item: Item) throws -> URL {
+        guard try run(item, action: "share", argument: item.oauthEndpoint) == .sharing else {
+            throw Failure("Não foi possível iniciar o compartilhamento.")
+        }
+        return library.home.appendingPathComponent("oauth/" + item.name + ".key")
+    }
+
+    public func pair(_ item: Item, key: URL) throws {
+        _ = try run(item, action: "pair", argument: key.path)
+    }
+
+    public func unshare(_ item: Item) throws {
+        _ = try run(item, action: "unshare")
     }
 
     public func login(_ item: Item, open: @escaping (URL) -> Bool) throws -> GatewayLoginStatus {
-        try run(item, open: open)
+        try run(item, action: "login-app", argument: item.oauthEndpoint, open: open)
     }
 
-    private func run(_ item: Item, open: ((URL) -> Bool)?) throws -> GatewayLoginStatus {
-        guard let endpoint = item.oauthEndpoint, (try? library.gatewayDigest(path)) == checksum else {
+    private func run(_ item: Item, action: String, argument: String? = nil, open: ((URL) -> Bool)? = nil) throws -> GatewayLoginStatus {
+        guard item.oauthEndpoint != nil, (try? library.gatewayDigest(path)) == checksum else {
             throw Failure("A CLI mudou ou está ausente. Revise e aplique o acesso em Agentes.")
         }
         let task = Process(), pipe = Pipe()
         task.executableURL = URL(fileURLWithPath: path)
         task.currentDirectoryURL = library.user
-        let args = open == nil ? ["status", item.name] : ["login-app", item.name, endpoint]
+        let args = [action, item.name] + (argument.map { [$0] } ?? [])
         task.arguments = ["oauth"] + args + ["--home", library.home.path]
         var env = ProcessInfo.processInfo.environment
         let bin = URL(fileURLWithPath: path).deletingLastPathComponent().path
-        env["PATH"] = [bin, "/opt/homebrew/bin", "/usr/local/bin", env["PATH"] ?? "/usr/bin:/bin"].joined(separator: ":")
+        env["PATH"] = [bin, library.user.path + "/.local/bin", "/Applications/Codex.app/Contents/Resources", "/opt/homebrew/bin", "/usr/local/bin", env["PATH"] ?? "/usr/bin:/bin"].joined(separator: ":")
         task.environment = env
         task.standardInput = FileHandle.nullDevice
         task.standardError = FileHandle.nullDevice
         task.standardOutput = pipe
         try task.run()
         let stop = DispatchWorkItem { if task.isRunning { task.terminate() } }
-        DispatchQueue.global().asyncAfter(deadline: .now() + (open == nil ? 15 : 270), execute: stop)
+        DispatchQueue.global().asyncAfter(deadline: .now() + (open == nil ? 45 : 270), execute: stop)
         defer { stop.cancel(); if task.isRunning { task.terminate() } }
         let managed = path == ManagedGateway.bundled?.path
         let invalid = Failure(managed
@@ -111,6 +186,9 @@ public struct GatewayAuthentication {
             }
         }
         task.waitUntilExit()
+        if task.terminationStatus != 0 && ["share", "pair", "unshare"].contains(action) {
+            throw Failure("Confira a sincronização, a chave privada e o login existente. Contas já configuradas ficam separadas.")
+        }
         guard let result = try? JSONDecoder().decode([String: String].self, from: data) else { throw invalid }
         if let code = result["error"] {
             switch code {
@@ -124,8 +202,8 @@ public struct GatewayAuthentication {
             default: throw Failure("Não foi possível concluir o login em " + item.name + ". Confira a conexão e a configuração OAuth do servidor.")
             }
         }
-        guard task.terminationStatus == 0, result["id"] == item.name,
-              let status = GatewayLoginStatus(rawValue: result["status"] ?? ""), open == nil || opened else { throw invalid }
+        guard task.terminationStatus == 0, result["id"] == item.name else { throw invalid }
+        guard let status = GatewayLoginStatus(rawValue: result["status"] ?? ""), open == nil || opened else { throw invalid }
         return status
     }
 }

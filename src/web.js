@@ -82,8 +82,6 @@ async function api(url, data, desktop) {
         false,
         data.disconnect ? undefined : (data.revision ?? ''),
       )
-    case '/api/sync':
-      return sync(data.remote)
     default:
       throw Error('Rota inválida.')
   }
@@ -137,7 +135,8 @@ export function start(port, desktop = false) {
       const body = JSON.parse(raw)
       let result
       // Session history is independent of the library. Don't block MCP writes during a scan.
-      if (req.url === '/api/activity') result = await activity(body)
+      if (req.url === '/api/sync') result = await sync(body.remote)
+      else if (req.url === '/api/activity') result = await activity(body)
       else if (req.url === '/api/clearActivity') clearActivity()
       else if (req.url === '/api/usage') {
         if (analyzing) throw Error('Uma análise já está em andamento.')

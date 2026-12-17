@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { join, isAbsolute } from 'node:path'
-import { catalog, home, initialize, json, library, read, stat, write } from './store.js'
+import { catalog, home, initialize, json, library, locked, read, stat, write } from './store.js'
 
 const settings = join(home, 'sync.json')
 const run = promisify(execFile)
@@ -61,7 +61,7 @@ export async function syncInfo() {
   const info = JSON.parse(read(settings) || '{}')
   const initialized = !!stat(join(library, '.git'))
   const pending = initialized
-    ? !!(await git('status', '--porcelain', '--untracked-files=all', '--', 'memories', 'skills', 'mcps'))
+    ? !!(await git('status', '--porcelain', '--untracked-files=all', '--', 'memories', 'skills', 'mcps', 'logins'))
     : false
   const unpublished = initialized && info.revision && info.revision !== (await git('rev-parse', 'HEAD'))
   return { ...info, pending: pending || !!unpublished }
@@ -73,7 +73,7 @@ function validateTree(tree) {
     if (
       entry.split('\t').length !== 2 ||
       !/^100(644|755) blob /.test(mode) ||
-      !/^(memories\/[^/]+\.md|skills\/[^/]+\/.+|mcps\/[^/]+\.json)$/.test(file) ||
+      !/^(memories\/[^/]+\.md|skills\/[^/]+\/.+|mcps\/[^/]+\.json|logins\/[a-f0-9]{64}\.enc)$/.test(file) ||
       /(^|\/)\.(git|gitattributes|gitmodules)(\/|$)/i.test(file) ||
       entry.includes('\n')
     )
@@ -81,7 +81,16 @@ function validateTree(tree) {
   }
 }
 
+// Do not hold the Git lock while the gateway talks to providers. OAuth refresh
+// takes the same lock only to commit a rotated credential.
 export async function sync(remote) {
+  const { renewShared, reconcileAll } = await import('./reconcile.js')
+  const renewalFailures = await renewShared()
+  const result = await locked(() => synchronize(remote))
+  return { ...result, renewalFailures, logins: await reconcileAll() }
+}
+
+async function synchronize(remote) {
   const previous = JSON.parse(read(settings) || '{}')
   const url = remote ?? previous.remote
   validateRemote(url)
@@ -93,7 +102,7 @@ export async function sync(remote) {
   if ((await git('branch', '--show-current')) !== 'main' || stat(join(library, '.git/MERGE_HEAD')))
     throw Error('Conclua a operação Git pendente e volte à branch main em ' + library)
 
-  await git('add', '-f', '-A', '--', 'memories', 'skills', 'mcps')
+  await git('add', '-f', '-A', '--', 'memories', 'skills', 'mcps', 'logins')
   validateTree(await git('ls-tree', '-r', '-z', await git('write-tree')))
   if (await git('diff', '--cached', '--name-only'))
     await git('commit', '-m', 'SharingMD · ' + new Date().toISOString())

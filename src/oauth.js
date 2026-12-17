@@ -11,6 +11,7 @@ import {
   registerClient,
   startAuthorization,
 } from '@modelcontextprotocol/sdk/client/auth.js'
+import { pairingFile, pairingKey, publish, receive, stopPublishing } from './login-sync.js'
 import { gatewayAccess } from './access.js'
 import { validateId } from './items.js'
 import { directory, hash, home, json, locked, read, stat, write } from './store.js'
@@ -52,7 +53,7 @@ function privatePath(info) {
   check((info.mode & 0o077) === 0 && info.uid === process.getuid())
 }
 
-function load(id) {
+function load(id, resolvePair = true) {
   const dir = stat(folder)
   if (!dir) return null
   check(dir.isDirectory())
@@ -62,6 +63,7 @@ function load(id) {
   privatePath(info)
   try {
     const grant = JSON.parse(read(file(id)))
+    if (grant?.paired) return resolvePair ? receive(Buffer.from(grant.paired, 'base64url'), grant.binding) : grant
     check(grant?.binding && grant?.access)
     return grant
   } catch {
@@ -86,16 +88,17 @@ function persist(id, config, grant, tokens) {
   if (tokens.token_type.toLowerCase() !== 'bearer' || !/^[\x21-\x7e]+$/.test(tokens.access_token))
     throw new LoginFailure('token', 'O servidor retornou uma credencial OAuth inválida.')
   prepareStorage()
-  write(
-    file(id),
-    json({
-      ...grant,
-      binding: binding(id, config),
-      access: tokens.access_token,
-      refresh: tokens.refresh_token,
-      expires: tokens.expires_in == null ? null : Date.now() + tokens.expires_in * 1000,
-    }),
-  )
+  const next = {
+    ...grant,
+    binding: binding(id, config),
+    access: tokens.access_token,
+    refresh: tokens.refresh_token,
+    expires: tokens.expires_in == null ? null : Date.now() + tokens.expires_in * 1000,
+  }
+  // An interactive login could select a different account. Never inherit a pairing.
+  if (!grant.binding) stopPublishing(id)
+  write(file(id), json(next))
+  if (stat(pairingFile(id))) publish(pairingKey(pairingFile(id)), next)
 }
 
 function oauthFetch(id, config, origin) {
@@ -277,6 +280,42 @@ export async function appLogin(id, url, send) {
 
 export async function oauthCommand(action, id, origin) {
   validateId('mcps', id)
+  if (action === 'renew-shared') {
+    const config = approved(id)
+    check(config.url === origin && stat(pairingFile(id)))
+    const grant = current(id, config)
+    if (grant.refresh && grant.expires !== null && grant.expires <= Date.now() + 60000) {
+      try { await refresh(id, config, grant) }
+      catch { throw Error('Não foi possível renovar o login compartilhado.') }
+    }
+    return oauthCommand('status', id)
+  }
+  if (action === 'share' || action === 'pair' || action === 'unshare') {
+    return locked(() => {
+      prepareStorage()
+      if (action === 'unshare') {
+        stopPublishing(id)
+        return { id, status: 'private' }
+      }
+      const config = approved(id)
+      const path = pairingFile(id)
+      if (action === 'share') {
+        if (origin && config.url !== origin) throw Error('Revise o endereço do servidor.')
+        const grant = current(id, config)
+        check(!grant.paired && (grant.expires === null || grant.expires > Date.now()))
+        if (!stat(path)) write(path, randomBytes(32).toString('base64url'))
+        publish(pairingKey(path), grant)
+        return { id, status: 'sharing', keyFile: path }
+      }
+      if (!origin || stat(file(id)) || stat(path))
+        throw Error('Informe o arquivo da chave. Um login existente deve ser mantido separado ou desconectado primeiro.')
+      const key = pairingKey(origin)
+      const digest = binding(id, config)
+      receive(key, digest)
+      write(file(id), json({ binding: digest, paired: key.toString('base64url') }))
+      return { id, status: 'paired' }
+    })
+  }
   if (action === 'login') {
     const config = approved(id)
     try {
@@ -289,14 +328,19 @@ export async function oauthCommand(action, id, origin) {
   } else if (action === 'logout' && origin === undefined) {
     await locked(() => {
       if (stat(folder)) {
-        directory(folder)
+        prepareStorage()
+        stopPublishing(id)
         fs.rmSync(file(id), { force: true })
       }
     })
   } else if (action !== 'status' || origin !== undefined) {
     throw Error('Use oauth login ID [ORIGEM], oauth status ID ou oauth logout ID.')
   }
-  const grant = load(id)
+  let grant = load(id, false)
+  if (grant?.paired) {
+    try { grant = load(id) }
+    catch { return { id, status: 'unavailable' } }
+  }
   if (!grant) return { id, status: 'disconnected' }
   let matches = false
   try {
@@ -305,7 +349,9 @@ export async function oauthCommand(action, id, origin) {
     // A disconnected or deleted server can still be logged out locally.
   }
   const expired = grant.expires !== null && grant.expires <= Date.now()
-  return { id, status: !matches ? 'inactive' : expired ? 'expired' : 'connected' }
+  if (!matches) return { id, status: 'inactive' }
+  if (grant.paired) return { id, status: expired ? 'waiting' : 'paired' }
+  return { id, status: expired ? 'expired' : stat(pairingFile(id)) ? 'sharing' : 'connected' }
 }
 
 function current(id, config) {

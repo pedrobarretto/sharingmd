@@ -35,6 +35,9 @@ async function execute() {
   sharingmd access claude|codex [direct|gateway]  Ver ou escolher o modo de conexão
   sharingmd gateway claude|codex      Servir MCPs aprovados por stdio
   sharingmd oauth login|logout|status ID [ORIGEM]  Autorizar um MCP HTTP
+  sharingmd oauth share|unshare ID    Iniciar ou parar o compartilhamento criptografado
+  sharingmd oauth pair ID ARQUIVO     Parear com uma chave privada após sincronizar
+  sharingmd reconcile                 Mesclar conexões sem login no gateway verificado
   sharingmd status                    Ver biblioteca e agentes
   sharingmd discover                  Listar skills locais disponíveis
   sharingmd import claude|codex ID    Copiar uma skill para a biblioteca
@@ -85,6 +88,10 @@ Biblioteca: ${library}`
     gatewayAccess(arg)
     return (await import('./gateway.js')).serveGateway(arg)
   }
+  if (command === 'sync') return sync(arg)
+  if (command === 'reconcile') return { logins: await (await import('./reconcile.js')).reconcileAll() }
+  if (command === 'oauth' && ['verify', 'reconcile', 'confirm-codex', 'confirm-claude'].includes(arg))
+    return (await import('./reconcile.js')).reconcile(id, file, arg)
   if (command === 'oauth' && arg === 'login-app')
     return (await import('./oauth.js')).appLogin(id, file, (event) => console.log(JSON.stringify(event)))
   if (command === 'oauth') return (await import('./oauth.js')).oauthCommand(arg, id, file)
@@ -150,8 +157,6 @@ Biblioteca: ${library}`
           keys.map((key) => [key, apply(key, command === 'disconnect', values['dry-run'])]),
         )
       }
-      case 'sync':
-        return sync(arg)
       default:
         throw Error('Comando desconhecido. Veja sharingmd --help.')
     }

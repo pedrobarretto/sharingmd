@@ -37,6 +37,7 @@ export function write(file, value, mode = 0o600) {
 export function initialize() {
   directory(home)
   directory(library)
+  directory(join(library, 'logins'))
   for (const kind of folders) directory(join(library, kind))
 }
 
