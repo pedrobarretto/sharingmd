@@ -43,7 +43,14 @@ function describe(def) {
   return { remote: false, transport: type, summary: [command, ...redactArgs(def?.args)].join(' ') }
 }
 
-const fingerprint = (def) => hash(JSON.stringify(def ?? null))
+// Portable across the Node and Swift implementations, which publish and check the same inventory.
+export function fingerprint(def) {
+  const url = typeof def?.url === 'string' ? def.url : typeof def?.serverUrl === 'string' ? def.serverUrl : ''
+  const type = typeof def?.type === 'string' ? def.type : url ? 'http' : 'stdio'
+  const command = typeof def?.command === 'string' ? def.command : ''
+  const args = Array.isArray(def?.args) ? def.args.map(String) : []
+  return hash([type, url, command, ...args].join('\0'))
+}
 
 function manifest(key) {
   try {

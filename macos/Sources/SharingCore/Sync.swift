@@ -52,7 +52,7 @@ extension Library {
         for entry in try git("ls-tree", "-r", "-z", revision).split(separator: "\0") {
             let fields = entry.split(separator: "\t")
             guard fields.count == 2, fields[0].hasPrefix("100644 blob ") || fields[0].hasPrefix("100755 blob "),
-                  matches(String(fields[1]), "^(memories/[^/]+[.]md|mcps/[^/]+[.]json|logins/[a-f0-9]{64}[.]enc|skills/[^/]+/.+)$"),
+                  matches(String(fields[1]), "^(memories/[^/]+[.]md|mcps/[^/]+[.]json|logins/[a-f0-9]{64}[.]enc|skills/[^/]+/.+|" + devicePaths + ")$"),
                   !fields[1].split(separator: "/").contains(where: { [".git", ".gitattributes", ".gitmodules"].contains($0.lowercased()) })
             else { throw Failure("Use um repositório exclusivo do SharingMD, sem links ou arquivos externos.") }
         }
@@ -77,7 +77,8 @@ extension Library {
         let revision = heads.split(separator: "\t").first.map(String.init)
         return try locked {
             guard try remote() == target else { return false }
-            let status = try git("status", "--porcelain", "--ignored", "--", "memories", "skills", "mcps", "logins")
+            try publishInventory()
+            let status = try git("status", "--porcelain", "--ignored", "--", "memories", "skills", "mcps", "logins", "devices")
             if status.isEmpty, try git("rev-parse", "HEAD") == revision { return false }
             try synchronize(target)
             return true
@@ -99,11 +100,8 @@ extension Library {
         guard try fileType(repo) == .typeDirectory, try git("branch", "--show-current") == "main",
               try fileType(repo.appendingPathComponent("MERGE_HEAD")) == nil
         else { throw Failure("Conclua a operação Git pendente e volte à branch main em " + root.path) }
-        try git("add", "-f", "-A", "--", "memories", "skills", "mcps", "logins")
-        try validateTree(git("write-tree"))
-        if try !git("diff", "--cached", "--name-only").isEmpty {
-            try git("commit", "-m", "SharingMD · sincronização")
-        }
+        try publishInventory()
+        try commit()
         let heads = try git("ls-remote", "--heads", remote)
         if !heads.isEmpty {
             guard heads.split(separator: "\n").contains(where: { $0.hasSuffix("refs/heads/main") })
@@ -129,9 +127,20 @@ extension Library {
                 throw error
             }
         }
+        // Removals other devices asked for, then this device's updated list.
+        try processRequests()
+        try commit()
         try git("push", remote, "HEAD:refs/heads/main")
         let state = SyncState(remote: remote, lastSync: ISO8601DateFormatter().string(from: Date()),
                               revision: try git("rev-parse", "HEAD"))
         try writeFile(JSONEncoder().encode(state), to: settings)
+    }
+
+    private func commit() throws {
+        try git("add", "-f", "-A", "--", "memories", "skills", "mcps", "logins", "devices")
+        try validateTree(git("write-tree"))
+        if try !git("diff", "--cached", "--name-only").isEmpty {
+            try git("commit", "-m", "SharingMD · sincronização")
+        }
     }
 }

@@ -1,12 +1,15 @@
 import SwiftUI
 import SharingCore
 
-// Every MCP the agents load on this Mac, including servers added outside SharingMD.
+// Every MCP the agents load on this Mac and on the other devices that sync the library,
+// including servers added outside SharingMD. Other devices apply removals on their next sync.
 struct InstalledView: View {
     let library: Library
     @Binding var working: Bool
     let configure: (Agent) -> Void
     @State private var servers: [InstalledServer] = []
+    @State private var devices: [DeviceInventory] = []
+    @State private var selected = ""
     @State private var problems: [String] = []
     @State private var statuses: [String: AuthenticationStatus] = [:]
     @State private var loading = true
@@ -16,10 +19,13 @@ struct InstalledView: View {
     @State private var message: String?
     @State private var revision = UUID()
 
+    private var other: DeviceInventory? { devices.first { $0.id == selected } }
+    private var shown: [InstalledServer] { other?.servers ?? servers }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack {
-                Label("Instalados neste Mac", systemImage: "server.rack").font(.headline)
+                Label("MCPs nos agentes", systemImage: "server.rack").font(.headline)
                 Spacer()
                 if loading || checking {
                     ProgressView().controlSize(.small)
@@ -28,19 +34,28 @@ struct InstalledView: View {
                     Button("Atualizar", systemImage: "arrow.clockwise") { revision = UUID() }.controlSize(.large)
                 }
             }
-            Text("Servidores que Claude Code e Codex carregam neste Mac, inclusive os adicionados fora do SharingMD. Os locais executam um comando no Mac. Os remotos se conectam por HTTP.")
-                .lineSpacing(3).foregroundStyle(Color.muted).fixedSize(horizontal: false, vertical: true)
+            if !devices.isEmpty {
+                ChoiceBar(values: [""] + devices.map(\.id), selection: $selected) { id in
+                    Text(id.isEmpty ? "Este Mac" : devices.first(where: { $0.id == id })?.name ?? "Dispositivo").lineLimit(1)
+                }
+            }
+            Text(explanation).lineSpacing(3).foregroundStyle(Color.muted).fixedSize(horizontal: false, vertical: true)
             if let problem { Notice(text: problem) }
             if let message { Notice(text: message, success: true) }
-            ForEach(problems, id: \.self) { Notice(text: $0) }
-            if servers.isEmpty && !loading {
+            if other == nil { ForEach(problems, id: \.self) { Notice(text: $0) } }
+            if let other {
+                ForEach(other.results.filter { !$0.removed }.prefix(3)) { result in
+                    Notice(text: "Remoção recusada em " + other.name + " · " + result.name + ". " + (result.reason ?? ""))
+                }
+            }
+            if shown.isEmpty && !loading {
                 ContentUnavailableView("Nenhum MCP instalado", systemImage: "powerplug",
                     description: Text("Os servidores configurados no Claude Code e no Codex aparecem aqui."))
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
                         ForEach(Agent.allCases) { agent in
-                            let rows = servers.filter { $0.agent == agent }
+                            let rows = shown.filter { $0.agent == agent }
                             if !rows.isEmpty { section(agent, rows) }
                         }
                     }.padding(3)
@@ -49,15 +64,30 @@ struct InstalledView: View {
         }
         .disabled(working)
         .task(id: revision) { await refresh() }
-        .confirmationDialog("Remover este MCP do agente?", isPresented: Binding(
+        .onChange(of: selected) { message = nil; problem = nil }
+        .confirmationDialog(other == nil ? "Remover este MCP do agente?" : "Pedir a remoção deste MCP?", isPresented: Binding(
             get: { removing != nil }, set: { if !$0 { removing = nil } }
         ), titleVisibility: .visible, presenting: removing) { server in
             Button("Remover " + server.name, role: .destructive) { remove(server) }
             Button("Cancelar", role: .cancel) {}
         } message: { server in
-            Text("O app salva um backup e remove apenas " + server.name + " de " + location(server)
-                 + ". Reinicie o agente depois. Um login já feito continua guardado pelo agente até você revogá-lo no serviço.")
+            if let other {
+                Text(other.name + " remove " + server.name + " de " + location(server)
+                     + " na próxima sincronização e guarda um backup. O resultado aparece aqui depois que os dois dispositivos sincronizarem.")
+            } else {
+                Text("O app salva um backup e remove apenas " + server.name + " de " + location(server)
+                     + ". Reinicie o agente depois. Um login já feito continua guardado pelo agente até você revogá-lo no serviço.")
+            }
         }
+    }
+
+    private var explanation: String {
+        guard let other else {
+            return "Servidores que Claude Code e Codex carregam neste Mac, inclusive os adicionados fora do SharingMD. Os locais executam um comando no dispositivo. Os remotos se conectam por HTTP."
+        }
+        let updated = other.updated.map { " Lista publicada em " + $0.formatted(date: .abbreviated, time: .shortened) + "." } ?? ""
+        return "Lista publicada por " + other.name + " pela sincronização." + updated
+            + " Os pedidos de remoção seguem pelo Git e são aplicados quando " + other.name + " sincronizar."
     }
 
     private func section(_ agent: Agent, _ rows: [InstalledServer]) -> some View {
@@ -77,8 +107,9 @@ struct InstalledView: View {
     }
 
     private func row(_ server: InstalledServer) -> some View {
-        let status = statuses[server.id]
+        let status = other == nil ? statuses[server.id] : nil
         let attention = status == .signedOut || status == .unreachable
+        let pending = other?.pending.contains(server.id) == true
         return HStack(spacing: 14) {
             if server.remote {
                 ProviderIcon(endpoint: server.summary)
@@ -103,26 +134,32 @@ struct InstalledView: View {
                     .lineLimit(1).truncationMode(.middle)
                 if server.managed {
                     Text("Gerenciado pelo SharingMD").font(.callout).foregroundStyle(Color.muted)
+                } else if pending {
+                    Label("Remoção pendente até " + (other?.name ?? "o dispositivo") + " sincronizar", systemImage: "clock")
+                        .font(.callout).foregroundStyle(Color.orange)
                 } else if let status {
                     Text(status.label).font(.callout)
                         .foregroundStyle(status.isAuthenticated ? Color.connected : attention ? Color.orange : Color.muted)
-                } else if server.remote && checking {
+                } else if other == nil && server.remote && checking {
                     Text("Verificando…").font(.callout).foregroundStyle(Color.muted)
                 }
             }
             Spacer()
             if server.managed {
-                Button("Ajustar acesso…") { configure(server.agent) }
-                    .help("Desative este servidor em Agentes → Acesso ou desconecte o agente.")
-            } else {
+                if other == nil {
+                    Button("Ajustar acesso…") { configure(server.agent) }
+                        .help("Desative este servidor em Agentes → Acesso ou desconecte o agente.")
+                }
+            } else if !pending {
                 Button("Remover…", systemImage: "trash", role: .destructive) { removing = server }
-                    .help("Remover " + server.name + " do " + server.agent.title)
+                    .help("Remover " + server.name + " de " + location(server))
             }
         }
         .controlSize(.large).padding(18)
     }
 
     private func shortPath(_ path: String) -> String {
+        guard other == nil else { return path }
         let home = library.user.path
         return path == home || path.hasPrefix(home + "/") ? "~" + String(path.dropFirst(home.count)) : path
     }
@@ -133,7 +170,8 @@ struct InstalledView: View {
     }
 
     private func location(_ server: InstalledServer) -> String {
-        server.agent.title + (server.project.map { " no projeto " + shortPath($0) } ?? "")
+        let device = other.map { " em " + $0.name } ?? ""
+        return server.agent.title + device + (server.project.map { " no projeto " + shortPath($0) } ?? "")
     }
 
     private func refresh() async {
@@ -145,6 +183,11 @@ struct InstalledView: View {
         guard !Task.isCancelled else { return }
         servers = result.servers
         problems = result.problems
+        do {
+            devices = try await Task.detached { try store.devices() }.value
+        } catch { problem = error.localizedDescription }
+        guard !Task.isCancelled else { return }
+        if !selected.isEmpty && other == nil { selected = "" }
         loading = false
         guard servers.contains(where: { $0.remote && !$0.managed }) else { return }
         checking = true
@@ -163,11 +206,20 @@ struct InstalledView: View {
         problem = nil
         message = nil
         let store = library
+        let target = other
         Task {
             defer { working = false }
             do {
-                _ = try await Task.detached { try store.removeInstalled(server) }.value
-                message = server.name + " removido de " + location(server) + ". Reinicie o agente. O backup fica em ~/.sharingmd/backups."
+                if let target {
+                    try await Task.detached { try store.requestRemoval(server, on: target) }.value
+                    let sent = (try? await Task.detached { try store.syncIfNeeded() }.value) ?? false
+                    message = sent
+                        ? "Pedido enviado. " + target.name + " remove " + server.name + " quando sincronizar."
+                        : "Pedido salvo. Sincronize para enviá-lo a " + target.name + "."
+                } else {
+                    _ = try await Task.detached { try store.removeInstalled(server) }.value
+                    message = server.name + " removido de " + location(server) + ". Reinicie o agente. O backup fica em ~/.sharingmd/backups."
+                }
                 revision = UUID()
             } catch { problem = error.localizedDescription }
         }

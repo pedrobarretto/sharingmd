@@ -93,6 +93,8 @@ test('lists local and remote servers from every scope without secrets', () => {
     ['codex', 'sharingmd', null, false, true, 'node cli.js mcp codex'],
   ])
   assert.doesNotMatch(JSON.stringify(servers), /private|literal|=abc/)
+  // Fixed in InstalledTests.swift too: the Mac app on another device checks the same digest.
+  assert.equal(servers[2].fingerprint, '24157863e7c94f738ceeb33fa539500e1f22626813f3e003ab94049ee6e43d5f')
 })
 
 test('removes a project-scoped Claude server and keeps the rest of the file', () => {

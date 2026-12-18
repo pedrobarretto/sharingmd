@@ -70,6 +70,9 @@ final class InstalledTests: XCTestCase {
             "https://mcp.expo.dev/mcp", "npx -y @playwright/mcp --api-key •••", "node mcp",
         ])
         XCTAssertFalse(servers.map(\.summary).joined().contains("private"))
+        // Fixed in test/installed.test.js too: the CLI on another device checks the same digest.
+        XCTAssertEqual(servers[2].fingerprint, "24157863e7c94f738ceeb33fa539500e1f22626813f3e003ab94049ee6e43d5f")
+        XCTAssertEqual(servers[4].fingerprint, "7ebb9957880850cce9fe3b29e07ee6cc9ee2178d4d65fd6278cb17bcd5af3372")
     }
 
     func testRemovesProjectServerFromClaude() throws {
@@ -96,6 +99,8 @@ final class InstalledTests: XCTestCase {
         let removed = "[mcp_servers.expo]\nurl = \"https://mcp.expo.dev/mcp?token=private\"\n\n[mcp_servers.expo.tools.search]\nenabled = false\n\n"
         XCTAssertEqual(try String(contentsOf: codex, encoding: .utf8), toml.replacingOccurrences(of: removed, with: ""))
         let stale = try XCTUnwrap(servers.first { $0.agent == .codex && $0.name == "playwright" })
+        let edited = try String(contentsOf: codex, encoding: .utf8).replacingOccurrences(of: "@playwright/mcp", with: "@playwright/mcp@2")
+        try writeFile(Data(edited.utf8), to: codex)
         XCTAssertThrowsError(try library.removeInstalled(stale)) { error in
             XCTAssertTrue(error.localizedDescription.contains("mudou"))
         }
@@ -135,5 +140,45 @@ final class InstalledTests: XCTestCase {
         }
         XCTAssertEqual(AgentAuthentication.claudeLoginStatus(Data("Status: ✗ Failed to connect".utf8)), .unreachable)
         XCTAssertEqual(AgentAuthentication.codexLoginStatus(Data(#"[{"name":"a","auth_status":"o_auth"}]"#.utf8), name: "a"), .oauth)
+    }
+
+    func testRemovesOnAnotherDeviceThroughTheLibrary() throws {
+        let remote = base.appendingPathComponent("library.git")
+        let git = Process()
+        git.executableURL = URL(fileURLWithPath: "/usr/bin/git")
+        git.arguments = ["init", "--bare", "-b", "main", remote.path]
+        try git.run()
+        git.waitUntilExit()
+        XCTAssertEqual(git.terminationStatus, 0)
+        let server = base.appendingPathComponent("vps")
+        let vps = Library(home: server.appendingPathComponent(".sharingmd"), user: server)
+        let app = server.appendingPathComponent("app").path
+        let document: Object = ["projects": [app: ["mcpServers": ["expo": ["type": "http", "url": "https://mcp.expo.dev/mcp"]]]],
+                                "mcpServers": ["docs": ["command": "docs-mcp"]]]
+        try writeFile(encodeJSON(document), to: server.appendingPathComponent(".claude.json"))
+        try vps.sync(remote.path)
+        try library.sync(remote.path)
+        XCTAssertFalse(try library.syncIfNeeded())
+
+        let other = try XCTUnwrap(library.devices().first)
+        XCTAssertEqual(try library.devices().count, 1)
+        XCTAssertEqual(other.servers.map(\.id), ["claude//docs", "claude/" + app + "/expo"])
+        let expo = try XCTUnwrap(other.servers.last)
+        try library.requestRemoval(expo, on: other)
+        XCTAssertThrowsError(try library.requestRemoval(expo, on: other))
+        XCTAssertEqual(try library.devices().first?.pending, [expo.id])
+        XCTAssertTrue(try library.syncIfNeeded())
+        XCTAssertTrue(try vps.syncIfNeeded())
+
+        let applied = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: server.appendingPathComponent(".claude.json"))) as? Object)
+        XCTAssertEqual((((applied["projects"] as? Object)?[app] as? Object)?["mcpServers"] as? Object)?.count, 0)
+        XCTAssertNotNil((applied["mcpServers"] as? Object)?["docs"])
+        XCTAssertTrue(try library.syncIfNeeded())
+        let after = try XCTUnwrap(library.devices().first)
+        XCTAssertEqual(after.servers.map(\.name), ["docs"])
+        XCTAssertEqual(after.pending, [])
+        XCTAssertEqual(after.results.map(\.removed), [true])
+        XCTAssertFalse(try vps.syncIfNeeded())
+        XCTAssertFalse(try library.syncIfNeeded())
     }
 }

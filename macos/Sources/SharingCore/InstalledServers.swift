@@ -122,25 +122,26 @@ extension Library {
         return Set(state["managed"] as? [String] ?? [])
     }
 
-    private func describe(_ agent: Agent, _ name: String, _ value: Any, project: String?,
-                          managed: Set<String>, fingerprint: String?) -> InstalledServer? {
+    func describe(_ agent: Agent, _ name: String, _ value: Any, project: String?,
+                  managed: Set<String>) -> InstalledServer? {
         guard let entry = value as? Object else { return nil }
         let url = entry["url"] as? String ?? entry["serverUrl"] as? String
         let type = entry["type"] as? String ?? (url == nil ? "stdio" : "http")
         let remote = url != nil || ["http", "sse", "streamable-http"].contains(type)
+        let args = (entry["args"] as? [Any] ?? []).map { "\($0)" }
         let summary: String
         if remote { summary = url.map(redactURL) ?? "Remoto" } else {
-            let args = (entry["args"] as? [Any] ?? []).map { "\($0)" }
             summary = ([entry["command"] as? String ?? "?"] + redactArguments(args)).joined(separator: " ")
         }
-        let print = fingerprint ?? ((try? encodeJSON(entry, pretty: true)).map(digest) ?? "")
+        // Same digest as the CLI, so either one can check a request published by the other.
+        let parts = [type, url ?? "", entry["command"] as? String ?? ""] + args
         return InstalledServer(agent: agent, name: name, project: project, remote: remote, summary: summary,
                                enabled: entry["enabled"] as? Bool != false && entry["disabled"] as? Bool != true,
                                managed: project == nil && (name == "sharingmd" || managed.contains(name)),
-                               fingerprint: print)
+                               fingerprint: digest(Data(parts.joined(separator: "\u{0}").utf8)))
     }
 
-    private func entries(_ agent: Agent) throws -> [InstalledServer] {
+    func entries(_ agent: Agent) throws -> [InstalledServer] {
         guard let raw = try readFile(nativeConfig(agent)) else { return [] }
         let managed = managedNames(agent)
         var results: [InstalledServer] = []
@@ -149,22 +150,20 @@ extension Library {
                 throw Failure("Configuração do Claude inválida.")
             }
             for (name, value) in document["mcpServers"] as? Object ?? [:] {
-                if let server = describe(agent, name, value, project: nil, managed: managed, fingerprint: nil) {
+                if let server = describe(agent, name, value, project: nil, managed: managed) {
                     results.append(server)
                 }
             }
             for (project, settings) in document["projects"] as? Object ?? [:] {
                 for (name, value) in (settings as? Object)?["mcpServers"] as? Object ?? [:] {
-                    if let server = describe(agent, name, value, project: project, managed: managed, fingerprint: nil) {
+                    if let server = describe(agent, name, value, project: project, managed: managed) {
                         results.append(server)
                     }
                 }
             }
         } else {
-            // TOML values are not always JSON. The whole file protects a Codex removal.
-            let file = digest(raw)
             for (name, value) in try codexServers(String(decoding: raw, as: UTF8.self)) {
-                if let server = describe(agent, name, value, project: nil, managed: managed, fingerprint: file) {
+                if let server = describe(agent, name, value, project: nil, managed: managed) {
                     results.append(server)
                 }
             }
@@ -188,7 +187,12 @@ extension Library {
     /// Removes the entry from the agent's own file and returns the backup.
     @discardableResult
     public func removeInstalled(_ server: InstalledServer) throws -> URL {
-        try locked {
+        try locked { try removeEntry(server) }
+    }
+
+    // Callers hold the library lock.
+    func removeEntry(_ server: InstalledServer) throws -> URL {
+        do {
             guard let current = try entries(server.agent).first(where: { $0.id == server.id }) else {
                 throw Failure("MCP não encontrado em " + server.agent.title + ". Atualize a lista.")
             }

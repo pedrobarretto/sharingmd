@@ -18,6 +18,7 @@ import { activity, clearActivity } from './activity.js'
 import { discoverMemories, importMemories } from './memory-import.js'
 import { usage } from './usage.js'
 import { installedServers, installedStatus, removeInstalled } from './installed.js'
+import { device, devices, requestRemoval } from './devices.js'
 import { sync, syncInfo } from './sync.js'
 
 const files = {
@@ -57,6 +58,8 @@ async function api(url, data, desktop) {
         available: discoverSkills(),
         servers: discoverServers(),
         installed: installedServers(),
+        device: device(),
+        devices: devices(),
       }
     }
     case '/api/tools':
@@ -77,6 +80,8 @@ async function api(url, data, desktop) {
       return importMemories(data.keys)
     case '/api/removeInstalled':
       return removeInstalled(data)
+    case '/api/requestRemoval':
+      return requestRemoval(data)
     case '/api/import':
       return importSkill(data.key, data.id)
     case '/api/apply':
