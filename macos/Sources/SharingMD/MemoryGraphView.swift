@@ -33,13 +33,15 @@ struct MemoryGraphView: View {
     static let pageSize = 9
 
     init(items: [Item], loading: Bool, open: @escaping (String) -> Void,
-         create: @escaping () -> Void, refresh: @escaping () -> Void) {
+         create: @escaping () -> Void, refresh: @escaping () -> Void, focus: String? = nil) {
         self.items = items
         self.loading = loading
         self.open = open
         self.create = create
         self.refresh = refresh
         _graph = State(initialValue: MemoryGraph(items))
+        _focus = State(initialValue: focus.map { Focus(id: $0, direction: nil) })
+        _current = State(initialValue: focus)
     }
 
     private var results: [MemoryGraph.Node] { graph.search(query, status: status) }

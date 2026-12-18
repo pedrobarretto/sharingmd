@@ -31,6 +31,37 @@ final class ReadingTests: XCTestCase {
         XCTAssertTrue(blocks.last?.code == true)
     }
 
+    private func graphFixture(_ library: Library) throws -> [Item] {
+        let notes: [(String, String, String)] = [
+            ("onboarding", "Onboarding da equipe", "Comece pelo [[guia-de-estilo]] e pelo [[plano-do-projeto]]. Configure o [[ambiente-local]], leia [[seguranca-de-dados]] e o processo de [[deploy]]. Depois veja [[rituais-da-equipe]], [[revisao-de-codigo]], [[glossario]], [[contatos]], [[ferramentas-internas]], [[politica-de-ferias]] e [[mentoria]]."),
+            ("guia-de-estilo", "Guia de estilo", "Tom direto e frases curtas. Exemplos em [[glossario]]. Revisões seguem [[revisao-de-codigo]]."),
+            ("plano-do-projeto", "Plano do projeto", "Marcos do trimestre: [[roadmap-2027]], [[migracao-de-banco]] e [[servico-de-pagamentos]]."),
+            ("ambiente-local", "Ambiente local", "Use [[ferramentas-internas]] e as variáveis descritas em [[seguranca-de-dados]]."),
+            ("seguranca-de-dados", "Segurança de dados", "Chaves ficam no cofre. Incidentes seguem [[resposta-a-incidentes]]."),
+            ("deploy", "Deploy", "Pipeline em [[ci-cd]]. Antes de publicar, confira [[checklist-de-release]] e [[observabilidade]]."),
+            ("rituais-da-equipe", "Rituais da equipe", "Daily às 10h, [[retrospectiva]] quinzenal e [[planejamento]] mensal."),
+            ("revisao-de-codigo", "Revisão de código", "Dois aprovadores. Veja [[guia-de-estilo]] e [[testes]]."),
+            ("glossario", "Glossário", "Termos do domínio e siglas usadas no [[plano-do-projeto]]."),
+            ("contatos", "Contatos importantes", "Plantão em [[resposta-a-incidentes]]."),
+            ("ferramentas-internas", "Ferramentas internas", "CLI, painel e [[observabilidade]]."),
+            ("politica-de-ferias", "Política de férias", "Avise com 30 dias. Combine cobertura no [[planejamento]]."),
+            ("mentoria", "Mentoria", "Pares por trimestre. Material em [[onboarding]]."),
+            ("roadmap-2027", "Roadmap 2027", "Prioridades de produto e [[api-legada]]."),
+            ("migracao-de-banco", "Migração de banco", "Plano em fases com [[testes]] e [[observabilidade]]."),
+            ("resposta-a-incidentes", "Resposta a incidentes", "Severidades, comunicação e [[retrospectiva]] sem culpados."),
+            ("ci-cd", "CI/CD", "Builds paralelos e [[testes]] obrigatórios."),
+            ("checklist-de-release", "Checklist de release", "Notas, versão e [[deploy]] gradual."),
+            ("observabilidade", "Observabilidade", "Métricas, logs e alertas."),
+            ("retrospectiva", "Retrospectiva", "Formato e modelos."),
+            ("planejamento", "Planejamento", "Capacidade e prioridades do [[roadmap-2027]]."),
+            ("testes", "Testes", "Pirâmide de testes e cobertura mínima."),
+            ("orcamento", "Orçamento 2027", "Previsão de custos de infraestrutura."),
+            ("ideias", "Ideias soltas", "Anotações para explorar depois."),
+            ("leituras", "Leituras recomendadas", "Livros e artigos da equipe."),
+        ]
+        return try notes.map { try library.save(.memories, name: $0.0, title: $0.1, body: $0.2) }
+    }
+
     @MainActor
     func testScreenshots() async throws {
         guard let output = ProcessInfo.processInfo.environment["SHARINGMD_SCREENSHOTS"] else {
@@ -215,12 +246,13 @@ final class ReadingTests: XCTestCase {
                                              "No selection visible at the click on \(title)")
                     }
                 }
-                try await press("Skills", top: 155)
-                try await press("Servidores MCP", top: 192)
-                try await press("Uso", top: 263)
+                try await press("Grafo de memórias", top: 155)
+                try await press("Skills", top: 192)
+                try await press("Servidores MCP", top: 229)
+                try await press("Uso", top: 300)
                 if page == "Logins MCP" {
                     try await press("Memórias", top: 118)
-                    try await press("Logins MCP", top: 300)
+                    try await press("Logins MCP", top: 337)
                 }
             }
             // Sample the content area, excluding the toolbar and sidebar.
@@ -233,6 +265,31 @@ final class ReadingTests: XCTestCase {
             }
             XCTAssertGreaterThan(ink, 30, "The detail pane appears blank in \(name).png")
         }
+        // A synthetic team library: one hub with more than a page of links,
+        // isolated notes and links to memories that do not exist yet.
+        let notes = try graphFixture(library)
+        for (dark, name) in [(true, "grafo-escuro"), (false, "grafo-claro")] {
+            try await capture(LibraryView(appearance: .constant(dark ? .dark : .light), library: library)
+                .environmentObject(updates), name, 1180, 750, dark: dark, titled: true) { window in
+                let point = NSPoint(x: 174, y: window.contentLayoutRect.maxY - 155)
+                func event(_ type: NSEvent.EventType) throws -> NSEvent {
+                    try XCTUnwrap(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],
+                        timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                        context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+                }
+                // Queue the release first: AppKit may track the mouse synchronously on press.
+                window.postEvent(try event(.leftMouseUp), atStart: true)
+                window.sendEvent(try event(.leftMouseDown))
+                if let pending = window.nextEvent(matching: .leftMouseUp, until: .distantPast,
+                                                  inMode: .default, dequeue: true) {
+                    window.sendEvent(pending)
+                }
+                try await Task.sleep(for: .milliseconds(600))
+                XCTAssertEqual(window.title, "Grafo de memórias")
+            }
+        }
+        try await capture(MemoryGraphView(items: notes, loading: false, open: { _ in }, create: {}, refresh: {},
+                                          focus: "onboarding"), "grafo-conexoes", 1000, 640, dark: true)
         try await capture(DocumentView(item: item, items: [item], navigate: { _ in }, edit: {}, reveal: {}, delete: {}), "leitura", 680, 720)
         try await capture(DocumentView(item: item, items: [item], navigate: { _ in }, edit: {}, reveal: {}, delete: {}),
                           "leitura-compacta", 390, 555, dark: true)
