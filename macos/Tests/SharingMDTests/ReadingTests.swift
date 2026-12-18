@@ -297,7 +297,7 @@ final class ReadingTests: XCTestCase {
                     window.sendEvent(pending)
                 }
                 try await Task.sleep(for: .milliseconds(600))
-                XCTAssertEqual(window.title, "Grafo de memórias")
+                XCTAssertEqual(window.title, tr("Grafo de memórias", "Memory graph"))
             }
         }
         try await capture(MemoryGraphView(items: notes, loading: false, open: { _ in }, create: {}, refresh: {},
