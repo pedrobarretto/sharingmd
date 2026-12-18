@@ -176,7 +176,7 @@ struct AgentView: View {
         if let prior = plan.previousGateway, prior != plan.access.gateway {
             return prior
                 ? tr("Trocar o gateway pela conexão direta? Os bloqueios de ferramentas, o cache e o registro de chamadas deixarão de valer.", "Switch from the gateway to a direct connection? Tool blocks, caching, and call logging will stop.")
-                : tr("Trocar a conexão direta pelo gateway? Os logins diretos ficam no agente. Autorize cada serviço uma vez em Logins MCP para compartilhar o acesso.", "Switch from a direct connection to the gateway? Direct sign-ins stay with the agent. Authorize each service once under MCP sign-ins to share access.")
+                : tr("Trocar a conexão direta pelo gateway? Os logins diretos ficam no agente. Autorize cada serviço uma vez em Servidores MCP para compartilhar o acesso.", "Switch from a direct connection to the gateway? Direct sign-ins stay with the agent. Authorize each service once under MCP servers to share access.")
         }
         return tr("Confira o executável, as skills e os servidores antes de autorizar o acesso.", "Check the executable, skills, and servers before granting access.")
     }

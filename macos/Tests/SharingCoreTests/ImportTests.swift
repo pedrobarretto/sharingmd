@@ -60,52 +60,11 @@ final class ImportTests: XCTestCase {
         XCTAssertEqual(ServerDefinition.discover(Data(registry.utf8)).first?.summary, "npx -y @org/server@1.0")
     }
 
-    func testAgentLogin() throws {
+    func testOAuthEndpoint() throws {
         let item = try library.save(.mcps, name: "docs", body: #"{"type":"http","url":"https://example.org/mcp"}"#)
         let token = try library.save(.mcps, name: "private", body: #"{"type":"http","url":"https://example.org/mcp","tokenEnv":"KEY"}"#)
+        XCTAssertEqual(item.oauthEndpoint, "https://example.org/mcp")
         XCTAssertNil(token.oauthEndpoint)
-        let mismatch = #"[{"name":"docs","transport":{"url":"https://other.example/"},"auth_status":"oauth"}]"#
-        XCTAssertEqual(AgentAuthentication.codexStatus(Data(mismatch.utf8), item: item), .pending)
-        let matching = mismatch.replacingOccurrences(of: "https://other.example/", with: "https://example.org/mcp")
-        XCTAssertEqual(AgentAuthentication.codexStatus(Data(matching.utf8), item: item), .oauth)
-        let unknown = matching.replacingOccurrences(of: "oauth", with: "unknown")
-        XCTAssertEqual(AgentAuthentication.codexStatus(Data(unknown.utf8), item: item), .unknown)
-        XCTAssertFalse(AuthenticationStatus.unknown.isAuthenticated)
-        for agent in Agent.allCases {
-            let path = base.appendingPathComponent(".local/bin/" + agent.id)
-            let script = """
-            #!/bin/sh
-            case "$*" in
-              "mcp list --json")
-                status=not_logged_in
-                if test -f signed-codex; then status=o_auth; fi
-                printf '[{"name":"docs","transport":{"url":"https://example.org/mcp"},"auth_status":"%s"}]' "$status" ;;
-              "mcp get docs")
-                echo "URL: https://example.org/mcp"
-                if test -f signed-claude; then echo "Status: ✔ Connected"; else echo "Status: ⚠ Needs authentication"; fi ;;
-              "mcp login docs")
-                if test -f denied; then echo "access_denied fixture-private" >&2; exit 1; fi
-                touch signed-\(agent.id) ;;
-              *) exit 1 ;;
-            esac
-            """
-            try writeFile(Data(script.utf8), to: path)
-            try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: path.path)
-            let client = AgentAuthentication(agent: agent, library: library)
-            XCTAssertEqual(client.statuses([item])["docs"], .signedOut)
-            XCTAssertThrowsError(try client.login(token))
-            let denied = base.appendingPathComponent("denied")
-            try writeFile(Data(), to: denied)
-            XCTAssertThrowsError(try client.login(item)) { error in
-                XCTAssertTrue(error.localizedDescription.contains(tr("recusada", "denied")))
-                XCTAssertFalse(error.localizedDescription.contains("fixture-private"))
-            }
-            try fm.removeItem(at: denied)
-            try client.login(item)
-            let status = try XCTUnwrap(client.statuses([item])["docs"])
-            XCTAssertEqual(status, agent == .codex ? .oauth : .connected)
-            XCTAssertTrue(status.isAuthenticated)
-        }
     }
 
     func testLiveExamples() async throws {

@@ -9,7 +9,10 @@ struct DocumentView: View {
     let edit: () -> Void
     let reveal: () -> Void
     let delete: () -> Void
-    var authenticate: () -> Void = {}
+    // The login appears with its server when the view can reach the library.
+    var library: Library? = nil
+    var working: Binding<Bool> = .constant(false)
+    var configure: (Agent) -> Void = { _ in }
 
     @State private var copied = false
     @AppStorage("showServerSource") private var serverSource = false
@@ -107,9 +110,12 @@ struct DocumentView: View {
                         }
                     }
                     Divider()
+                    if let library, item.oauthEndpoint != nil {
+                        ServerLogin(library: library, item: item, working: working, configure: configure)
+                    }
                     if item.kind == .mcps && !serverSource,
                        let config = try? JSONDecoder().decode(ServerSummary.Configuration.self, from: Data(item.body.utf8)) {
-                        ServerSummary(config: config, authenticate: authenticate)
+                        ServerSummary(config: config)
                     } else if item.kind == .skills && !skillSource, let skill = try? SkillDocument(item.body) {
                         Text(verbatim: skill.description).foregroundStyle(Color.muted).lineSpacing(4)
                         MarkdownReader(source: skill.markdown)
@@ -185,7 +191,6 @@ private struct ServerSummary: View {
     }
 
     let config: Configuration
-    let authenticate: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
@@ -193,9 +198,6 @@ private struct ServerSummary: View {
                 field(tr("Endereço HTTP", "HTTP address"), value: url)
                 if let token = config.tokenEnv {
                     field(tr("Variável do token", "Token variable"), value: token)
-                } else {
-                    Button(tr("Gerenciar logins", "Manage sign-ins"), systemImage: "person.badge.key", action: authenticate)
-                        .controlSize(.large).textSelection(.disabled)
                 }
             } else if let command = config.command {
                 field(tr("Comando local · stdio", "Local command · stdio"), value: command)

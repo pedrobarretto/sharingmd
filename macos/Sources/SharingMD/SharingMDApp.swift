@@ -73,13 +73,14 @@ private enum Panel: Identifiable {
 }
 
 private enum Page: Equatable {
-    case library(Kind), usage, authentication, agents, sync
+    case library(Kind), graph, usage, installed, agents, sync
 
     var title: String {
         switch self {
         case .library(let kind): kind.title
+        case .graph: tr("Grafo de memórias", "Memory graph")
         case .usage: tr("Uso", "Usage")
-        case .authentication: tr("Logins MCP", "MCP sign-ins")
+        case .installed: tr("MCPs instalados", "Installed MCPs")
         case .agents: tr("Agentes", "Agents")
         case .sync: tr("Sincronização", "Sync")
         }
@@ -116,10 +117,12 @@ struct LibraryView: View {
     @State private var syncIssue: String?
     @State private var lastChecked: Date?
 
-    init(appearance: Binding<Appearance>, library: Library = Library(), initialKind: Kind = .memories) {
+    init(appearance: Binding<Appearance>, library: Library = Library(), initialKind: Kind = .memories,
+         initialSelection: String? = nil) {
         _appearance = appearance
         self.library = library
         _kind = State(initialValue: initialKind)
+        _selection = State(initialValue: initialSelection)
         _page = State(initialValue: .library(initialKind))
     }
 
@@ -275,12 +278,19 @@ struct LibraryView: View {
             let maxList = min(410, max(minList, panes - minPreview))
             HSplitView {
                 list.frame(minWidth: minList, idealWidth: min(302, maxList), maxWidth: maxList)
+                    .disabled(working)
                 // The document's ideal width must not push its controls past the window.
                 GeometryReader { pane in
                     detail.frame(width: pane.size.width, height: pane.size.height)
                 }
                 .frame(minWidth: minPreview, maxWidth: max(minPreview, panes - minList))
             }
+        } else if page == .graph {
+            MemoryGraphView(items: items, loading: loading, open: { id in
+                navigate(to: .library(.memories))
+                filter = ""
+                selection = Kind.memories.rawValue + "/" + id
+            }, create: { panel = .editor(Draft(.memories)) }, refresh: { refresh() })
         } else {
             integration
                 .frame(maxWidth: 924, maxHeight: .infinity, alignment: .topLeading)
@@ -291,11 +301,10 @@ struct LibraryView: View {
 
     @ViewBuilder private var integration: some View {
         switch page {
-        case .library: EmptyView()
+        case .library, .graph: EmptyView()
         case .usage: UsageView(library: library, items: items)
-        case .authentication:
-            AuthenticationView(library: library, servers: items.filter { $0.oauthEndpoint != nil },
-                               working: $working) { agent in
+        case .installed:
+            InstalledView(library: library, working: $working) { agent in
                 requestedAgent = agent
                 navigate(to: .agents)
             }
@@ -324,10 +333,13 @@ struct LibraryView: View {
                     ForEach(Kind.allCases) { value in
                         sidebarRow(.library(value), symbol: value.symbol,
                                    count: items.filter { $0.kind == value }.count)
+                        if value == .memories {
+                            sidebarRow(.graph, symbol: "point.3.connected.trianglepath.dotted")
+                        }
                     }
                     sectionTitle(tr("Integrações", "Integrations"))
                     sidebarRow(.usage, symbol: "chart.xyaxis.line")
-                    sidebarRow(.authentication, symbol: "person.badge.key")
+                    sidebarRow(.installed, symbol: "server.rack")
                     sidebarRow(.agents, symbol: "person.2")
                     sidebarRow(.sync, symbol: syncIssue == nil ? "arrow.triangle.2.circlepath" : "exclamationmark.triangle")
                         .disabled(syncing)
@@ -513,7 +525,11 @@ struct LibraryView: View {
                 filter = ""
                 selection = target.id
             }, edit: { panel = .editor(Draft(item)) },
-                         reveal: { reveal(item) }, delete: { deletion = item }, authenticate: { navigate(to: .authentication) })
+                         reveal: { reveal(item) }, delete: { deletion = item },
+                         library: library, working: $working, configure: { agent in
+                requestedAgent = agent
+                navigate(to: .agents)
+            })
                 .id(item.id)
         } else if !initialized || (loading && items.isEmpty) {
             Color.clear

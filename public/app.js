@@ -286,6 +286,58 @@ function homeContent() {
         : ''
     }`
 }
+let installedStatuses = null
+const installedLabels = {
+  'signed-out': ['Login necessário', 'warn'],
+  connected: ['Conectado', 'good'],
+  failed: ['Falha ao conectar', 'warn'],
+  unknown: ['Login não informado', ''],
+  unavailable: ['CLI não encontrada', ''],
+}
+const installedKey = (server) => server.agent + '/' + (server.project ?? '') + '/' + server.name
+const agentNames = { claude: 'Claude Code', codex: 'Codex' }
+function installedRow(server, actions, extra = '') {
+  const where = server.project ? 'Projeto ' + server.project : 'Todos os projetos'
+  return `<div class="row">${logo(server.agent)}<div class="details"><strong>${esc(server.name)}</strong><small>${agentNames[server.agent]} · ${server.remote ? 'Remoto' : 'Local'} · ${esc(where)}${server.enabled ? '' : ' · Desativado'}</small><small><code>${esc(server.summary)}</code></small></div>${extra}${
+    server.managed ? '<span class="badge">Gerenciado pelo SharingMD</span>' : actions
+  }</div>`
+}
+// Everything the agents load on each device, including servers added outside SharingMD.
+// Other devices publish their lists through Git. Their removals wait for that device's next sync.
+function installedPanel() {
+  const { servers = [], errors = [] } = data.installed ?? {}
+  const importable = new Set(data.servers.filter((s) => !s.error).map((s) => s.key + '/' + s.id))
+  const local = servers.map((server, index) => {
+    const [label, cls] =
+      (server.remote && installedLabels[installedStatuses?.[installedKey(server)]]) || []
+    const review =
+      !server.project && importable.has(server.agent + '/' + server.name)
+        ? button('preview:' + server.agent + ':' + server.name, 'Revisar', 'download')
+        : ''
+    return installedRow(
+      server,
+      review + button('uninstall:' + index, 'Remover', 'trash-2'),
+      label ? `<span class="badge ${cls}">${label}</span>` : '',
+    )
+  })
+  let content = `<section class="panel native"><div class="panel-head"><h2>Este dispositivo · ${esc(data.device?.name ?? data.machine)} <span class="count">${servers.length}</span></h2>${button('checkInstalled', 'Verificar logins', 'refresh-cw')}</div>
+    ${errors.map((e) => `<div class="row"><div class="details"><small>${esc(e.error)}</small></div></div>`).join('')}${local.join('') || '<div class="row"><div class="details"><small>Nenhum MCP configurado no Claude Code ou no Codex.</small></div></div>'}</section>`
+  for (const [deviceIndex, other] of (data.devices ?? []).entries()) {
+    const rows = other.servers.map((server, index) =>
+      installedRow(
+        server,
+        server.pending
+          ? '<span class="badge warn">Remoção pendente</span>'
+          : button('requestRemoval:' + deviceIndex + ':' + index, 'Remover', 'trash-2'),
+      ),
+    )
+    const failed = other.results.filter((r) => r.status === 'failed').slice(0, 3)
+    content += `<section class="panel native"><div class="panel-head"><h2>${esc(other.name)} <span class="count">${other.servers.length}</span></h2><span class="caption">${other.updated ? 'Atualizado em ' + format(other.updated) : ''}</span></div>
+      ${rows.join('') || '<div class="row"><div class="details"><small>Nenhum MCP configurado.</small></div></div>'}
+      ${failed.map((r) => `<div class="row"><div class="details"><strong>Remoção recusada · ${esc(r.name)}</strong><small>${esc(r.reason ?? '')}</small></div></div>`).join('')}</section>`
+  }
+  return `<h2 class="section-title">MCPs instalados nos agentes</h2>` + content
+}
 function importRow(skill) {
   return `<div class="row"><span class="tile skills">${icon('layers', 18)}</span><div class="details"><strong>${esc(skill.id)}</strong><small>${esc(skill.error || skill.description)}</small></div><span class="origin">${logo(skill.key)}${skill.key === 'claude' ? 'Claude Code' : 'Codex'}</span>
     ${skill.error ? tr('<span class="badge warn">Indisponível</span>', '<span class="badge warn">Unavailable</span>') : button('import:' + skill.key + ':' + skill.id, tr('Importar', 'Import'), 'download')}</div>`
@@ -520,15 +572,7 @@ function render() {
           }[key]
         }</p>${key === 'import' ? tr('<a href="#skills" class="secondary">Voltar às skills</a>', '<a href="#skills" class="secondary">Back to skills</a>') : button('new:' + key, actions[key], 'plus', 'primary')}</section>`
   }
-  if (key === 'mcps' && !online && data.servers.length) {
-    content += `<section class="panel native"><div class="panel-head"><h2>${tr("MCPs detectados nos agentes", "MCP servers detected in agents")}</h2></div>${data.servers
-      .map(
-        (server) =>
-          `<div class="row">${logo(server.key)}<div class="details"><strong>${esc(server.id)}</strong><small>${server.key === 'claude' ? 'Claude Code' : 'Codex'} · ${esc(server.error || server.type)}</small></div>
-        ${server.error ? '' : button('preview:' + server.key + ':' + server.id, tr('Revisar', 'Review'), 'download')}</div>`,
-      )
-      .join('')}</section>`
-  }
+  if (key === 'mcps' && !online) content += installedPanel()
   $('#workspace main').innerHTML = head + content
   if (key === 'gateway' || key === 'graph') mountPage(key, $('#extension'))
   if (key === 'usage') {
@@ -962,6 +1006,44 @@ async function handle(command) {
     case 'preview':
       editor('mcps', null, { id, ...(await api('preview', { key, id })) })
       break
+    case 'checkInstalled':
+      toast('Consultando as CLIs dos agentes…')
+      installedStatuses = await api('installedStatus')
+      render()
+      toast('Logins verificados.')
+      break
+    case 'requestRemoval': {
+      const other = data.devices[Number(key)]
+      const server = other.servers[Number(id)]
+      if (
+        confirm(
+          'Pedir a ' + other.name + ' para remover ' + server.name + ' do ' + agentNames[server.agent] +
+            '? O pedido segue na próxima sincronização e é aplicado quando ' + other.name + ' sincronizar, com backup.',
+        )
+      )
+        await change(
+          'requestRemoval',
+          { device: other.id, agent: server.agent, name: server.name, project: server.project },
+          'Pedido salvo. Sincronize para enviá-lo a ' + other.name + '.',
+        )
+      break
+    }
+    case 'uninstall': {
+      const server = data.installed.servers[Number(key)]
+      const agentName = server.agent === 'claude' ? 'Claude Code' : 'Codex'
+      if (
+        confirm(
+          'Remover ' + server.name + ' do ' + agentName + (server.project ? ' no projeto ' + server.project : '') +
+            '? O SharingMD salva um backup da configuração. Logins já feitos continuam guardados pelo agente até você revogá-los no serviço.',
+        )
+      )
+        await change(
+          'removeInstalled',
+          { agent: server.agent, name: server.name, project: server.project, fingerprint: server.fingerprint },
+          'MCP removido. Reinicie ' + agentName + '.',
+        )
+      break
+    }
     case 'apply':
       await change(
         'apply',

@@ -114,9 +114,16 @@ private func equivalent(_ native: Object, to config: Object, agent: Agent) -> Bo
     return (entry as NSDictionary).isEqual(to: expected)
 }
 
+// TOMLDecoder needs native UTF-8. Strings bridged from Foundation (JSON, NSString) are not on macOS.
+func tomlTable(_ text: String) throws -> TOMLTable {
+    var source = text
+    source.makeContiguousUTF8()
+    return try TOMLTable(source: source)
+}
+
 func codexServers(_ text: String) throws -> Object {
     do {
-        let table = try TOMLTable(source: text)
+        let table = try tomlTable(text)
         guard table.contains(key: "mcp_servers") else { return [:] }
         return try Dictionary(table.table(forKey: "mcp_servers"))
     } catch { throw Failure(tr("Conflito no config.toml. Verifique nomes duplicados no Codex.", "Conflict in config.toml. Check for duplicate names in Codex.")) }
