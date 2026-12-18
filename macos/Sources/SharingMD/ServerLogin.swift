@@ -125,9 +125,11 @@ struct ServerLogin: View {
             ProgressView().controlSize(.small)
             Text("Conclua o login no navegador…").font(.callout).foregroundStyle(Color.muted)
         } else if let client, status != nil, loaded {
-            Button("Verificar conexão", systemImage: "arrow.clockwise") { reload(force: true) }
-                .labelStyle(.iconOnly).buttonStyle(.borderless)
-                .help("Verificar conexão").disabled(working || verifying || !active)
+            if active {
+                Button("Verificar conexão", systemImage: "arrow.clockwise") { reload(force: true) }
+                    .labelStyle(.iconOnly).buttonStyle(.borderless)
+                    .help("Verificar conexão").disabled(working || verifying)
+            }
             Button(active || status == .expired ? "Renovar login" : "Entrar", systemImage: "arrow.up.right") {
                 login(client)
             }

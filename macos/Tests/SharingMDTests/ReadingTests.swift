@@ -185,7 +185,8 @@ final class ReadingTests: XCTestCase {
             .environmentObject(updates), "biblioteca", 1180, 750, titled: true)
         try await capture(LibraryView(appearance: .constant(.dark), library: library, initialKind: .mcps)
             .environmentObject(updates), "servidores", 960, 555, dark: true, titled: true)
-        try await capture(LibraryView(appearance: .constant(.light), library: library, initialKind: .mcps)
+        try await capture(LibraryView(appearance: .constant(.light), library: library, initialKind: .mcps,
+                                      initialSelection: servers[0].id)
             .environmentObject(updates), "servidores-login", 1180, 750, titled: true)
         // Exercise the transition from the split library through the real sidebar.
         let frame = CGRect(x: 0, y: 0, width: 1000, height: 640)

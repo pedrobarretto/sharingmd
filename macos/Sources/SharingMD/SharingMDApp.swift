@@ -112,10 +112,12 @@ struct LibraryView: View {
     @State private var syncIssue: String?
     @State private var lastChecked: Date?
 
-    init(appearance: Binding<Appearance>, library: Library = Library(), initialKind: Kind = .memories) {
+    init(appearance: Binding<Appearance>, library: Library = Library(), initialKind: Kind = .memories,
+         initialSelection: String? = nil) {
         _appearance = appearance
         self.library = library
         _kind = State(initialValue: initialKind)
+        _selection = State(initialValue: initialSelection)
         _page = State(initialValue: .library(initialKind))
     }
 
