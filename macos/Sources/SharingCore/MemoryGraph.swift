@@ -1,0 +1,134 @@
+import Foundation
+
+/// The memory map shared with the web library (`public/memory-graph.js`):
+/// each `[[id]]` is an edge, and an id without a file is a missing memory.
+public struct MemoryGraph {
+    public enum Status: String, CaseIterable {
+        case linked, alone, missing
+
+        public var title: String {
+            switch self {
+            case .linked: "Conectada"
+            case .alone: "Isolada"
+            case .missing: "Ausente"
+            }
+        }
+
+        public var plural: String {
+            switch self {
+            case .linked: "Conectadas"
+            case .alone: "Isoladas"
+            case .missing: "Ausentes"
+            }
+        }
+    }
+
+    public enum Direction { case outgoing, incoming }
+
+    public struct Node: Identifiable {
+        public let id: String
+        public fileprivate(set) var item: Item?
+        public fileprivate(set) var outgoing: [String] = []
+        public fileprivate(set) var incoming: [String] = []
+        fileprivate var searchText = ""
+
+        public var title: String { item?.title ?? id }
+        public var degree: Int { incoming.count + outgoing.count }
+        public var status: Status { item == nil ? .missing : degree > 0 ? .linked : .alone }
+
+        public func links(to other: String) -> Bool { outgoing.contains(other) }
+    }
+
+    public let nodes: [String: Node]
+    /// Every node, starting with the biggest hub and keeping neighborhoods
+    /// together so that each overview page shows related notes.
+    public let overview: [Node]
+
+    public init(_ items: [Item]) {
+        var nodes: [String: Node] = [:]
+        var order: [String] = []
+        func touch(_ id: String) {
+            if nodes[id] == nil {
+                nodes[id] = Node(id: id)
+                order.append(id)
+            }
+        }
+        for item in items where item.kind == .memories {
+            touch(item.name)
+            guard nodes[item.name]?.item == nil else { continue }
+            nodes[item.name]?.item = item
+            nodes[item.name]?.outgoing = item.links
+            nodes[item.name]?.searchText = MemoryGraph.normalize(item.body)
+            for id in item.links {
+                touch(id)
+                nodes[id]?.incoming.append(item.name)
+            }
+        }
+        self.nodes = nodes
+
+        // Present memories first, then by degree; ties keep the library order.
+        let rank = Dictionary(uniqueKeysWithValues: order.enumerated().map { ($1, $0) })
+        let hubs = order.compactMap { nodes[$0] }.sorted {
+            if ($0.item == nil) != ($1.item == nil) { return $0.item != nil }
+            if $0.degree != $1.degree { return $0.degree > $1.degree }
+            return rank[$0.id]! < rank[$1.id]!
+        }
+        // Breadth-first and iterative: long chains and cycles stay cheap.
+        var seen = Set<String>(), ordered: [Node] = []
+        for hub in hubs where seen.insert(hub.id).inserted {
+            var index = ordered.count
+            ordered.append(hub)
+            while index < ordered.count {
+                let node = ordered[index]
+                for id in node.outgoing + node.incoming where seen.insert(id).inserted {
+                    if let next = nodes[id] { ordered.append(next) }
+                }
+                index += 1
+            }
+        }
+        overview = ordered
+    }
+
+    public var isEmpty: Bool { overview.isEmpty }
+
+    public func count(_ status: Status) -> Int { overview.filter { $0.status == status }.count }
+
+    /// Filters by status and by title, identifier or text, ignoring case and accents.
+    public func search(_ query: String, status: Status? = nil) -> [Node] {
+        let query = MemoryGraph.normalize(query.trimmingCharacters(in: .whitespacesAndNewlines))
+        return overview.filter { node in
+            if let status, node.status != status { return false }
+            return query.isEmpty || node.id.contains(query) || MemoryGraph.normalize(node.title).contains(query)
+                || node.searchText.contains(query)
+        }
+    }
+
+    /// The notes linked to `id`, without the note itself.
+    public func neighbors(of id: String, direction: Direction? = nil) -> [Node] {
+        guard let node = nodes[id] else { return [] }
+        let ids: [String] = switch direction {
+        case .outgoing: node.outgoing
+        case .incoming: node.incoming
+        case nil: node.outgoing + node.incoming
+        }
+        var seen: Set<String> = [id]
+        return ids.compactMap { seen.insert($0).inserted ? nodes[$0] : nil }
+    }
+
+    static func normalize(_ text: String) -> String {
+        text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "pt_BR"))
+    }
+
+    /// Grid slots from 1 to 5 on each axis. The first node sits at the center;
+    /// smaller neighborhoods spread over the ring so a single pair fills the map.
+    public static func positions(_ count: Int) -> [(x: Int, y: Int)] {
+        guard count > 0 else { return [] }
+        if count == 2 { return [(1, 3), (5, 3)] }
+        let ring = [(5, 3), (5, 5), (3, 5), (1, 5), (1, 3), (1, 1), (3, 1), (5, 1)]
+        var points = [(x: 3, y: 3)]
+        for i in 0..<(count - 1) {
+            points.append(ring[Int((Double(i * 8) / Double(count - 1)).rounded())])
+        }
+        return points
+    }
+}

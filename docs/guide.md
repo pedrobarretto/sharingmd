@@ -51,7 +51,7 @@ Para compartilhar com uma equipe, crie uma chave do [Cloud](cloud.md) por pessoa
 
 ## Memórias conectadas
 
-Use `[[plano-do-projeto]]` no corpo de uma nota para citar a memória com esse identificador. No painel local e no portal, abra **Grafo de memórias** para explorar as referências, ver quem citou a nota e encontrar links pendentes. Em **Memórias**, use o alfinete para priorizar uma nota nas listas e buscas. A fixação vale para a instalação ou conta atual e preserva o Markdown.
+Use `[[plano-do-projeto]]` no corpo de uma nota para citar a memória com esse identificador. No painel local, no portal e no app do Mac, abra **Grafo de memórias** para explorar as referências, ver quem citou a nota e encontrar links pendentes. Em **Memórias**, use o alfinete para priorizar uma nota nas listas e buscas. A fixação vale para a instalação ou conta atual e preserva o Markdown.
 
 ## Busca de contexto pelos agentes
 
