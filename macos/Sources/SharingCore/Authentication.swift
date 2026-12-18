@@ -1,7 +1,7 @@
 import Foundation
 
 public enum AuthenticationStatus: Equatable {
-    case pending, signedOut, oauth, connected, unknown, unavailable, failed
+    case pending, signedOut, oauth, connected, unknown, unavailable, failed, unreachable
 
     public var label: String {
         switch self {
@@ -12,6 +12,7 @@ public enum AuthenticationStatus: Equatable {
         case .unknown: "OAuth não informado"
         case .unavailable: "CLI não encontrada"
         case .failed: "Não foi possível verificar"
+        case .unreachable: "Falha ao conectar"
         }
     }
 
@@ -44,11 +45,11 @@ public struct AgentAuthentication {
             .first { fm.isExecutableFile(atPath: $0.path) }
     }
 
-    private func run(_ arguments: [String], timeout: Double) throws -> Data {
+    private func run(_ arguments: [String], timeout: Double, in folder: URL? = nil) throws -> Data {
         guard let executable else { throw Failure("Instale a CLI do " + agent.title + ".") }
         let task = Process()
         task.executableURL = executable
-        task.currentDirectoryURL = directory
+        task.currentDirectoryURL = folder ?? directory
         task.arguments = ["mcp"] + arguments
         var environment = ProcessInfo.processInfo.environment
         environment["PATH"] = path
@@ -116,6 +117,46 @@ public struct AgentAuthentication {
             else if let data = try? run(["get", item.name], timeout: 20) {
                 results[item.name] = Self.claudeStatus(data, item: item)
             } else { results[item.name] = .pending }
+        }
+        return results
+    }
+
+    // Any server in the agent's own file, matched by name in the folder where it applies.
+    static func claudeLoginStatus(_ data: Data) -> AuthenticationStatus {
+        let lines = String(decoding: data, as: UTF8.self).components(separatedBy: .newlines).map(trim)
+        guard let status = lines.first(where: { $0.hasPrefix("Status:") })?.lowercased() else { return .unknown }
+        if status.contains("needs auth") { return .signedOut }
+        if status.contains("failed") { return .unreachable }
+        if status.hasSuffix(" connected") { return .connected }
+        return .unknown
+    }
+
+    static func codexLoginStatus(_ data: Data, name: String) -> AuthenticationStatus {
+        guard let servers = try? JSONSerialization.jsonObject(with: data) as? [Object] else { return .failed }
+        switch servers.first(where: { $0["name"] as? String == name })?["auth_status"] as? String {
+        case "not_logged_in": return .signedOut
+        case "o_auth", "oauth": return .oauth
+        case "bearer_token": return .connected
+        default: return .unknown
+        }
+    }
+
+    public func statuses(_ servers: [InstalledServer]) -> [String: AuthenticationStatus] {
+        let remote = servers.filter { $0.agent == agent && $0.remote && !$0.managed }
+        guard !remote.isEmpty else { return [:] }
+        guard executable != nil else { return Dictionary(uniqueKeysWithValues: remote.map { ($0.id, .unavailable) }) }
+        let list = agent == .codex ? try? run(["list", "--json"], timeout: 20) : nil
+        var results: [String: AuthenticationStatus] = [:]
+        for server in remote {
+            if agent == .codex {
+                results[server.id] = list.map { Self.codexLoginStatus($0, name: server.name) } ?? .failed
+                continue
+            }
+            var folder: URL?
+            if let project = server.project, (try? fileType(URL(fileURLWithPath: project))) == .typeDirectory {
+                folder = URL(fileURLWithPath: project)
+            }
+            results[server.id] = (try? run(["get", server.name], timeout: 20, in: folder)).map(Self.claudeLoginStatus) ?? .failed
         }
         return results
     }

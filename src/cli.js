@@ -15,6 +15,7 @@ const {
     home: { type: 'string' },
     port: { type: 'string' },
     'dry-run': { type: 'boolean' },
+    project: { type: 'string' },
     help: { type: 'boolean', short: 'h' },
   },
 })
@@ -43,6 +44,8 @@ async function execute() {
   sharingmd import claude|codex ID    Copiar uma skill para a biblioteca
   sharingmd servers                   Listar MCPs pessoais disponíveis
   sharingmd import-mcp claude|codex ID  Importar MCP (prévia com --dry-run)
+  sharingmd installed [status]        Listar MCPs instalados nos agentes (status consulta os logins)
+  sharingmd remove-mcp claude|codex ID [--project PASTA]  Remover um MCP do agente (prévia com --dry-run)
   sharingmd import-memories --dry-run  Revisar memórias de Claude Code e Codex
   sharingmd import-memories           Copiar seleção (lista JSON de chaves via stdin)
   sharingmd add memories ID ARQUIVO   Importar uma memória Markdown
@@ -102,6 +105,10 @@ Biblioteca: ${library}`
     return usage({ days: Number(arg ?? 7), agent: id, server: file })
   }
   if (command === 'mcp') return (await import('./mcp.js')).serveMcp(arg)
+  if (command === 'installed') {
+    const { installedServers, installedStatus } = await import('./installed.js')
+    return arg === 'status' ? installedStatus() : installedServers()
+  }
   return locked(async () => {
     switch (command) {
       case 'access': {
@@ -132,6 +139,11 @@ Biblioteca: ${library}`
       }
       case 'import':
         return importSkill(arg, id).id
+      case 'remove-mcp':
+        return (await import('./installed.js')).removeInstalled(
+          { agent: arg, name: id, project: values.project ? resolve(values.project) : null },
+          values['dry-run'],
+        )
       case 'add': {
         const source = readFileSync(file, 'utf8')
         const title = /^# ([^\r\n]+)\r?\n/.exec(source)

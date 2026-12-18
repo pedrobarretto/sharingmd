@@ -282,6 +282,32 @@ function homeContent() {
         : ''
     }`
 }
+let installedStatuses = null
+const installedLabels = {
+  'signed-out': ['Login necessário', 'warn'],
+  connected: ['Conectado', 'good'],
+  failed: ['Falha ao conectar', 'warn'],
+  unknown: ['Login não informado', ''],
+  unavailable: ['CLI não encontrada', ''],
+}
+const installedKey = (server) => server.agent + '/' + (server.project ?? '') + '/' + server.name
+// Everything the agents load on this device, including servers added outside SharingMD.
+function installedPanel() {
+  const { servers = [], errors = [] } = data.installed ?? {}
+  if (!servers.length && !errors.length) return ''
+  const importable = new Set(data.servers.filter((s) => !s.error).map((s) => s.key + '/' + s.id))
+  const rows = servers.map((server, index) => {
+    const agentName = server.agent === 'claude' ? 'Claude Code' : 'Codex'
+    const where = server.project ? 'Projeto ' + server.project : 'Todos os projetos'
+    const [label, cls] = (server.remote && installedStatuses?.[installedKey(server)] && installedLabels[installedStatuses[installedKey(server)]]) || []
+    return `<div class="row">${logo(server.agent)}<div class="details"><strong>${esc(server.name)}</strong><small>${agentName} · ${server.remote ? 'Remoto' : 'Local'} · ${esc(where)}${server.enabled ? '' : ' · Desativado'}</small><small><code>${esc(server.summary)}</code></small></div>
+      ${label ? `<span class="badge ${cls}">${label}</span>` : ''}
+      ${!server.project && importable.has(server.agent + '/' + server.name) ? button('preview:' + server.agent + ':' + server.name, 'Revisar', 'download') : ''}
+      ${server.managed ? '<span class="badge">Gerenciado pelo SharingMD</span>' : button('uninstall:' + index, 'Remover', 'trash-2')}</div>`
+  })
+  return `<section class="panel native"><div class="panel-head"><h2>MCPs instalados nos agentes <span class="count">${servers.length}</span></h2>${button('checkInstalled', 'Verificar logins', 'refresh-cw')}</div>
+    ${errors.map((e) => `<div class="row"><div class="details"><small>${esc(e.error)}</small></div></div>`).join('')}${rows.join('')}</section>`
+}
 function importRow(skill) {
   return `<div class="row"><span class="tile skills">${icon('layers', 18)}</span><div class="details"><strong>${esc(skill.id)}</strong><small>${esc(skill.error || skill.description)}</small></div><span class="origin">${logo(skill.key)}${skill.key === 'claude' ? 'Claude Code' : 'Codex'}</span>
     ${skill.error ? '<span class="badge warn">Indisponível</span>' : button('import:' + skill.key + ':' + skill.id, 'Importar', 'download')}</div>`
@@ -516,15 +542,7 @@ function render() {
           }[key]
         }</p>${key === 'import' ? '<a href="#skills" class="secondary">Voltar às skills</a>' : button('new:' + key, actions[key], 'plus', 'primary')}</section>`
   }
-  if (key === 'mcps' && !online && data.servers.length) {
-    content += `<section class="panel native"><div class="panel-head"><h2>MCPs detectados nos agentes</h2></div>${data.servers
-      .map(
-        (server) =>
-          `<div class="row">${logo(server.key)}<div class="details"><strong>${esc(server.id)}</strong><small>${server.key === 'claude' ? 'Claude Code' : 'Codex'} · ${esc(server.error || server.type)}</small></div>
-        ${server.error ? '' : button('preview:' + server.key + ':' + server.id, 'Revisar', 'download')}</div>`,
-      )
-      .join('')}</section>`
-  }
+  if (key === 'mcps' && !online) content += installedPanel()
   $('#workspace main').innerHTML = head + content
   if (key === 'gateway' || key === 'graph') mountPage(key, $('#extension'))
   if (key === 'usage') {
@@ -958,6 +976,28 @@ async function handle(command) {
     case 'preview':
       editor('mcps', null, { id, ...(await api('preview', { key, id })) })
       break
+    case 'checkInstalled':
+      toast('Consultando as CLIs dos agentes…')
+      installedStatuses = await api('installedStatus')
+      render()
+      toast('Logins verificados.')
+      break
+    case 'uninstall': {
+      const server = data.installed.servers[Number(key)]
+      const agentName = server.agent === 'claude' ? 'Claude Code' : 'Codex'
+      if (
+        confirm(
+          'Remover ' + server.name + ' do ' + agentName + (server.project ? ' no projeto ' + server.project : '') +
+            '? O SharingMD salva um backup da configuração. Logins já feitos continuam guardados pelo agente até você revogá-los no serviço.',
+        )
+      )
+        await change(
+          'removeInstalled',
+          { agent: server.agent, name: server.name, project: server.project, fingerprint: server.fingerprint },
+          'MCP removido. Reinicie ' + agentName + '.',
+        )
+      break
+    }
     case 'apply':
       await change(
         'apply',

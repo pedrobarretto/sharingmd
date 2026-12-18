@@ -167,6 +167,21 @@ sharingmd disconnect claude --dry-run
 sharingmd disconnect claude
 ```
 
+### MCPs instalados nos agentes
+
+Veja todos os servidores que Claude Code e Codex carregam neste dispositivo, inclusive os adicionados fora do SharingMD com `claude mcp add` ou `codex mcp add`. A lista inclui os servidores de todos os projetos e os do escopo local de cada projeto do Claude Code. **Local** indica um comando executado no dispositivo. **Remoto** indica uma conexão HTTP ou SSE. A lista mostra o comando ou a URL sem consultas, cabeçalhos, valores de variáveis ou argumentos com aparência de segredo.
+
+No Mac, abra **MCPs instalados**. No painel local, a seção fica em **Servidores MCP**. **Verificar logins** consulta a CLI de cada agente e indica, por exemplo, **Login necessário** para um servidor remoto ainda não autorizado. **Remover** apaga apenas aquela entrada do arquivo do agente e salva um backup em `~/.sharingmd/backups`. Reinicie o agente depois. Um login já feito continua guardado pelo agente. Revogue-o no serviço se não for mais usá-lo. As entradas criadas pelo SharingMD aparecem como gerenciadas. Para retirá-las, desative o servidor em **Agentes → Acesso** ou desconecte o agente.
+
+```sh
+sharingmd installed
+sharingmd installed status
+sharingmd remove-mcp claude expo --project ~/projetos/app --dry-run
+sharingmd remove-mcp codex expo
+```
+
+Use `--project` somente para um servidor do escopo local de um projeto do Claude Code. Se o Codex guardar o servidor em uma tabela inline, a remoção é recusada sem alterar o arquivo. Nesse caso, use `codex mcp remove`.
+
 ## Formatos e privacidade
 
 Os dados da CLI e do painel local ficam em `~/.sharingmd`. Use `--home PASTA` ou `SHARINGMD_HOME` para alterar o armazenamento. Essa opção **não** muda o destino das configurações pessoais. Para testar com agentes fictícios, isole também `HOME`, `CODEX_HOME` e `CLAUDE_CONFIG_DIR`, como na suíte de testes.
