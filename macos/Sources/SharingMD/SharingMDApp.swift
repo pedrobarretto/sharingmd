@@ -71,13 +71,12 @@ private enum Panel: Identifiable {
 }
 
 private enum Page: Equatable {
-    case library(Kind), usage, authentication, installed, agents, sync
+    case library(Kind), usage, installed, agents, sync
 
     var title: String {
         switch self {
         case .library(let kind): kind.title
         case .usage: "Uso"
-        case .authentication: "Logins MCP"
         case .installed: "MCPs instalados"
         case .agents: "Agentes"
         case .sync: "Sincronização"
@@ -114,10 +113,12 @@ struct LibraryView: View {
     @State private var syncIssue: String?
     @State private var lastChecked: Date?
 
-    init(appearance: Binding<Appearance>, library: Library = Library(), initialKind: Kind = .memories) {
+    init(appearance: Binding<Appearance>, library: Library = Library(), initialKind: Kind = .memories,
+         initialSelection: String? = nil) {
         _appearance = appearance
         self.library = library
         _kind = State(initialValue: initialKind)
+        _selection = State(initialValue: initialSelection)
         _page = State(initialValue: .library(initialKind))
     }
 
@@ -273,6 +274,7 @@ struct LibraryView: View {
             let maxList = min(410, max(minList, panes - minPreview))
             HSplitView {
                 list.frame(minWidth: minList, idealWidth: min(302, maxList), maxWidth: maxList)
+                    .disabled(working)
                 // The document's ideal width must not push its controls past the window.
                 GeometryReader { pane in
                     detail.frame(width: pane.size.width, height: pane.size.height)
@@ -291,12 +293,6 @@ struct LibraryView: View {
         switch page {
         case .library: EmptyView()
         case .usage: UsageView(library: library, items: items)
-        case .authentication:
-            AuthenticationView(library: library, servers: items.filter { $0.oauthEndpoint != nil },
-                               working: $working) { agent in
-                requestedAgent = agent
-                navigate(to: .agents)
-            }
         case .installed:
             InstalledView(library: library, working: $working) { agent in
                 requestedAgent = agent
@@ -330,7 +326,6 @@ struct LibraryView: View {
                     }
                     sectionTitle("Integrações")
                     sidebarRow(.usage, symbol: "chart.xyaxis.line")
-                    sidebarRow(.authentication, symbol: "person.badge.key")
                     sidebarRow(.installed, symbol: "server.rack")
                     sidebarRow(.agents, symbol: "person.2")
                     sidebarRow(.sync, symbol: syncIssue == nil ? "arrow.triangle.2.circlepath" : "exclamationmark.triangle")
@@ -512,7 +507,11 @@ struct LibraryView: View {
                 filter = ""
                 selection = target.id
             }, edit: { panel = .editor(Draft(item)) },
-                         reveal: { reveal(item) }, delete: { deletion = item }, authenticate: { navigate(to: .authentication) })
+                         reveal: { reveal(item) }, delete: { deletion = item },
+                         library: library, working: $working, configure: { agent in
+                requestedAgent = agent
+                navigate(to: .agents)
+            })
                 .id(item.id)
         } else if !initialized || (loading && items.isEmpty) {
             Color.clear
