@@ -15,6 +15,9 @@ const {
     home: { type: 'string' },
     port: { type: 'string' },
     'dry-run': { type: 'boolean' },
+    project: { type: 'string' },
+    device: { type: 'string' },
+    watch: { type: 'boolean' },
     help: { type: 'boolean', short: 'h' },
   },
 })
@@ -43,6 +46,8 @@ async function execute() {
   sharingmd import claude|codex ID    Copiar uma skill para a biblioteca
   sharingmd servers                   Listar MCPs pessoais disponíveis
   sharingmd import-mcp claude|codex ID  Importar MCP (prévia com --dry-run)
+  sharingmd installed [status]        Listar MCPs dos agentes neste e nos outros dispositivos
+  sharingmd remove-mcp claude|codex ID [--project PASTA] [--device NOME]  Remover um MCP do agente
   sharingmd import-memories --dry-run  Revisar memórias de Claude Code e Codex
   sharingmd import-memories           Copiar seleção (lista JSON de chaves via stdin)
   sharingmd add memories ID ARQUIVO   Importar uma memória Markdown
@@ -52,7 +57,7 @@ async function execute() {
   sharingmd read ID                   Ler uma memória
   sharingmd apply claude|codex|all    Instalar ou atualizar integrações
   sharingmd disconnect claude|codex|all
-  sharingmd sync [REMOTO]             Sincronizar com Git
+  sharingmd sync [REMOTO] [--watch]   Sincronizar com Git (--watch repete a cada minuto)
   sharingmd mcp [claude|codex]        Servir memórias e skills aplicadas ao agente por stdio
 
 Use --dry-run em apply e disconnect. Use --home PASTA para isolar os dados.
@@ -88,6 +93,19 @@ Biblioteca: ${library}`
     gatewayAccess(arg)
     return (await import('./gateway.js')).serveGateway(arg)
   }
+  if (command === 'sync' && values.watch) {
+    // Keep a server in step with the other devices, including their removal requests.
+    for (;;) {
+      try {
+        const result = await sync(arg)
+        for (const r of result.removals ?? [])
+          console.log(new Date().toISOString(), r.status === 'removed' ? 'MCP removido' : 'Remoção recusada', r.agent, r.name, r.reason ?? '')
+      } catch (error) {
+        console.error(new Date().toISOString(), error.message)
+      }
+      await new Promise((done) => setTimeout(done, 60000))
+    }
+  }
   if (command === 'sync') return sync(arg)
   if (command === 'reconcile') return { logins: await (await import('./reconcile.js')).reconcileAll() }
   if (command === 'oauth' && ['verify', 'reconcile', 'confirm-codex', 'confirm-claude'].includes(arg))
@@ -102,6 +120,12 @@ Biblioteca: ${library}`
     return usage({ days: Number(arg ?? 7), agent: id, server: file })
   }
   if (command === 'mcp') return (await import('./mcp.js')).serveMcp(arg)
+  if (command === 'installed') {
+    const { installedServers, installedStatus } = await import('./installed.js')
+    if (arg === 'status') return installedStatus()
+    const { device, devices } = await import('./devices.js')
+    return locked(() => ({ device: device(), ...installedServers(), devices: devices() }))
+  }
   return locked(async () => {
     switch (command) {
       case 'access': {
@@ -132,6 +156,17 @@ Biblioteca: ${library}`
       }
       case 'import':
         return importSkill(arg, id).id
+      case 'remove-mcp':
+        if (values.device) {
+          const { findDevice, requestRemoval } = await import('./devices.js')
+          const request = { device: values.device, agent: arg, name: id, project: values.project ?? null }
+          if (values['dry-run']) return { device: findDevice(values.device).name, ...request }
+          return { ...requestRemoval(request), next: 'sharingmd sync' }
+        }
+        return (await import('./installed.js')).removeInstalled(
+          { agent: arg, name: id, project: values.project ? resolve(values.project) : null },
+          values['dry-run'],
+        )
       case 'add': {
         const source = readFileSync(file, 'utf8')
         const title = /^# ([^\r\n]+)\r?\n/.exec(source)

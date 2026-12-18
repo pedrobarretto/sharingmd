@@ -2,7 +2,7 @@
 
 Use o login quando o servidor exigir OAuth e aceitar um cliente público. Em **Gateway → Configurar**, ative o gateway, revise o MCP HTTP sem `tokenEnv` e aplique a configuração. Pelo menos um agente local precisa estar autorizado a usar esse servidor.
 
-No app para Mac, revise e aplique **Gateway local** em **Agentes** para cada agente que deve ter acesso. Em **Logins MCP**, use **Entrar** uma vez por servidor. O app usa a CLI aprovada para abrir o navegador e consultar o estado local. As credenciais de conexões diretas continuam com cada agente. Uma configuração própria do agente pode permanecer fora do gateway mesmo quando o nome do servidor coincide.
+No app para Mac, revise e aplique **Gateway local** em **Agentes** para cada agente que deve ter acesso. Em **Servidores MCP**, abra o servidor e use **Entrar** uma vez. O app usa a CLI aprovada para abrir o navegador e verifica a conexão assim que o servidor é aberto. As credenciais de conexões diretas continuam com cada agente, como o `/mcp` no Claude Code. Uma configuração própria do agente pode permanecer fora do gateway mesmo quando o nome do servidor coincide.
 
 Ao voltar do navegador, confira o resultado no SharingMD. O recebimento do código ainda exige a troca pela credencial e a gravação local. Se o provedor recusou o código, inicie outro login. Se a gravação falhou, confira o acesso ao servidor e as permissões da pasta OAuth. A partir da CLI 0.6.1, tokens com dois-pontos são aceitos. Se a versão anterior não salvou a credencial, entre uma vez após atualizar. Logins salvos e válidos continuam disponíveis.
 
@@ -36,9 +36,9 @@ O estado é local, sem consulta ao provedor. `connected` indica uma credencial s
 Atualize todos os clientes antes de ativar o pareamento. Versões anteriores rejeitam a pasta `logins/` no repositório. Use uma biblioteca Git privada e apenas dispositivos de confiança. Por padrão cada instalação mantém suas credenciais locais.
 
 1. Nos dois dispositivos, revise os servidores e aplique o gateway em **Agentes**. O identificador e a configuração precisam coincidir. Cada dispositivo mantém suas próprias aprovações e permissões.
-2. Na origem, em **Logins MCP**, abra o menu do servidor e escolha **Compartilhar login…**. Confirme e transfira somente o arquivo `.key` selecionado no Finder por um canal privado, fora do Git. Trate a chave como uma senha.
+2. Na origem, em **Servidores MCP**, abra o servidor, clique em **Mais opções de login** e escolha **Compartilhar login…**. Confirme e transfira somente o arquivo `.key` selecionado no Finder por um canal privado, fora do Git. Trate a chave como uma senha.
 3. Sincronize a origem e depois o destino. No destino sem login, escolha **Usar chave de outro dispositivo…** e selecione o arquivo privado. Não substitua uma conta diferente. Para usar as duas contas, cadastre outro ID e aprove-o separadamente.
-4. Use **Verificar logins** para testar a listagem de ferramentas. Reinicie os agentes. A sincronização automática inclui renovações enquanto o app de origem estiver aberto e configurado para sincronizar. Em instalações com CLI, execute a sincronização em cada máquina.
+4. Abra o servidor no destino. O app testa a listagem de ferramentas automaticamente; use **Verificar conexão** para repetir o teste. Reinicie os agentes. A sincronização automática inclui renovações enquanto o app de origem estiver aberto e configurado para sincronizar. Em instalações com CLI, execute a sincronização em cada máquina.
 
 Na origem, o primeiro comando mostra o caminho da chave. O segundo envia o arquivo criptografado.
 
@@ -64,4 +64,4 @@ Cada pareamento usa uma chave aleatória de 256 bits. O Git recebe o token de ac
 
 A sincronização e `sharingmd reconcile` procuram entradas HTTP simples no Codex e no Claude Code com o mesmo ID e URL de um servidor aprovado. A remoção automática requer uma conexão direta explicitamente sem login, o gateway aplicado e uma listagem bem-sucedida com pelo menos uma ferramenta permitida. O app salva uma cópia da configuração em `~/.sharingmd/backups/` antes de alterá-la. Reinicie o agente após a mesclagem.
 
-Um endereço igual pode representar contas diferentes. Conexões autenticadas ficam separadas até você confirmar **Confirmar mesma conta** no menu do agente em **Logins MCP**. A CLI equivalente é `sharingmd oauth confirm-codex tarefas https://exemplo.org/mcp` ou `confirm-claude`. Se a CLI não informar o estado, se o arquivo mudar durante a verificação ou se houver opções específicas, como cabeçalhos, a configuração direta é preservada.
+Um endereço igual pode representar contas diferentes. Conexões autenticadas ficam separadas até você confirmar **Confirmar mesma conta** em **Mais opções de login**, no servidor em **Servidores MCP**. A CLI equivalente é `sharingmd oauth confirm-codex tarefas https://exemplo.org/mcp` ou `confirm-claude`. Se a CLI não informar o estado, se o arquivo mudar durante a verificação ou se houver opções específicas, como cabeçalhos, a configuração direta é preservada.

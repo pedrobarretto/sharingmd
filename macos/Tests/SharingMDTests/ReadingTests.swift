@@ -147,9 +147,13 @@ final class ReadingTests: XCTestCase {
         try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
         let fixture = #"""
         #!/bin/sh
-        test "$2" = status || exit 1
         status=disconnected
         if test "$3" = cloudflare; then status=connected; fi
+        case "$2" in
+          status) ;;
+          verify) if test "$3" = cloudflare; then status=verified; fi ;;
+          *) exit 1 ;;
+        esac
         printf '{"id":"%s","status":"%s"}' "$3" "$status"
         """#
         let cli = bin.appendingPathComponent("sharingmd")
@@ -169,9 +173,13 @@ final class ReadingTests: XCTestCase {
             }
             try library.apply(plan)
         }
-        try await capture(AuthenticationView(library: library, servers: servers,
-                                             working: .constant(false), configure: { _ in })
-            .padding(24), "logins", 780, 515)
+        // The saved login is verified as soon as the server opens, without a button.
+        let routes = try library.loginRoutes(servers, paths: [.codex: cli.path])
+        XCTAssertEqual(try routes.clients["cloudflare"]?.verify(servers[0]), .verified)
+        try await capture(DocumentView(item: servers[0], items: servers, navigate: { _ in }, edit: {},
+                                       reveal: {}, delete: {}, library: library), "servidor-login", 680, 560)
+        try await capture(DocumentView(item: servers[1], items: servers, navigate: { _ in }, edit: {},
+                                       reveal: {}, delete: {}, library: library), "servidor-entrar", 680, 560, dark: true)
         try await capture(AgentView(library: library, busy: .constant(false), hasChanges: .constant(false),
                                     requestedAgent: .constant(nil)).padding(24), "agentes", 780, 515, dark: true)
         try await capture(UsageView(library: library, items: servers).padding(24), "uso", 780, 515)
@@ -208,10 +216,13 @@ final class ReadingTests: XCTestCase {
             .environmentObject(updates), "biblioteca", 1180, 750, titled: true)
         try await capture(LibraryView(appearance: .constant(.dark), library: library, initialKind: .mcps)
             .environmentObject(updates), "servidores", 960, 555, dark: true, titled: true)
+        try await capture(LibraryView(appearance: .constant(.light), library: library, initialKind: .mcps,
+                                      initialSelection: servers[0].id)
+            .environmentObject(updates), "servidores-login", 1180, 750, titled: true)
         // Exercise the transition from the split library through the real sidebar.
         let frame = CGRect(x: 0, y: 0, width: 1000, height: 640)
         let content = NSWindow.contentRect(forFrameRect: frame, styleMask: windowStyle)
-        for (page, name) in [("Uso", "uso-janela"), ("Logins MCP", "logins-janela")] {
+        for (page, name) in [("Uso", "uso-janela"), ("Agentes", "agentes-janela")] {
             let image = try await capture(LibraryView(appearance: .constant(.light), library: library)
                 .environmentObject(updates), name, content.width, content.height, titled: true) { window in
                 // The hosted SwiftUI sidebar is absent from the runner's accessibility tree.
@@ -250,9 +261,10 @@ final class ReadingTests: XCTestCase {
                 try await press("Skills", top: 192)
                 try await press("Servidores MCP", top: 229)
                 try await press("Uso", top: 300)
-                if page == "Logins MCP" {
+                if page == "Agentes" {
                     try await press("Memórias", top: 118)
-                    try await press("Logins MCP", top: 337)
+                    try await press("MCPs instalados", top: 337)
+                    try await press("Agentes", top: 374)
                 }
             }
             // Sample the content area, excluding the toolbar and sidebar.
