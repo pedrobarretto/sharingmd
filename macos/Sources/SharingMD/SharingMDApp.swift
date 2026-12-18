@@ -71,11 +71,12 @@ private enum Panel: Identifiable {
 }
 
 private enum Page: Equatable {
-    case library(Kind), usage, installed, agents, sync
+    case library(Kind), graph, usage, installed, agents, sync
 
     var title: String {
         switch self {
         case .library(let kind): kind.title
+        case .graph: "Grafo de memórias"
         case .usage: "Uso"
         case .installed: "MCPs instalados"
         case .agents: "Agentes"
@@ -281,6 +282,12 @@ struct LibraryView: View {
                 }
                 .frame(minWidth: minPreview, maxWidth: max(minPreview, panes - minList))
             }
+        } else if page == .graph {
+            MemoryGraphView(items: items, loading: loading, open: { id in
+                navigate(to: .library(.memories))
+                filter = ""
+                selection = Kind.memories.rawValue + "/" + id
+            }, create: { panel = .editor(Draft(.memories)) }, refresh: { refresh() })
         } else {
             integration
                 .frame(maxWidth: 924, maxHeight: .infinity, alignment: .topLeading)
@@ -291,7 +298,7 @@ struct LibraryView: View {
 
     @ViewBuilder private var integration: some View {
         switch page {
-        case .library: EmptyView()
+        case .library, .graph: EmptyView()
         case .usage: UsageView(library: library, items: items)
         case .installed:
             InstalledView(library: library, working: $working) { agent in
@@ -323,6 +330,9 @@ struct LibraryView: View {
                     ForEach(Kind.allCases) { value in
                         sidebarRow(.library(value), symbol: value.symbol,
                                    count: items.filter { $0.kind == value }.count)
+                        if value == .memories {
+                            sidebarRow(.graph, symbol: "point.3.connected.trianglepath.dotted")
+                        }
                     }
                     sectionTitle("Integrações")
                     sidebarRow(.usage, symbol: "chart.xyaxis.line")
