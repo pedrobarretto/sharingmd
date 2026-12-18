@@ -167,6 +167,36 @@ sharingmd disconnect claude --dry-run
 sharingmd disconnect claude
 ```
 
+### MCPs instalados nos agentes
+
+Veja todos os servidores que Claude Code e Codex carregam neste dispositivo e nos outros que sincronizam a mesma biblioteca, como o Mac e uma VPS. A lista inclui servidores adicionados fora do SharingMD com `claude mcp add` ou `codex mcp add`, os de todos os projetos e os do escopo local de cada projeto do Claude Code. **Local** indica um comando executado no dispositivo. **Remoto** indica uma conexão HTTP ou SSE. A lista mostra o comando ou a URL sem consultas, cabeçalhos, valores de variáveis ou argumentos com aparência de segredo.
+
+No Mac, abra **MCPs instalados** e escolha **Este Mac** ou outro dispositivo. No painel local, as seções ficam em **Servidores MCP**. **Verificar logins** consulta a CLI de cada agente deste dispositivo e indica, por exemplo, **Login necessário** para um servidor remoto ainda não autorizado. **Remover** apaga apenas aquela entrada do arquivo do agente e salva um backup em `~/.sharingmd/backups`. Reinicie o agente depois. Um login já feito continua guardado pelo agente. Revogue-o no serviço se não for mais usá-lo. As entradas criadas pelo SharingMD aparecem como gerenciadas. Para retirá-las, desative o servidor em **Agentes → Acesso** do dispositivo ou desconecte o agente.
+
+```sh
+sharingmd installed
+sharingmd installed status
+sharingmd remove-mcp claude expo --project ~/projetos/app --dry-run
+sharingmd remove-mcp codex expo
+sharingmd remove-mcp claude expo --project /home/ana/app --device minha-vps
+```
+
+Use `--project` somente para um servidor do escopo local de um projeto do Claude Code. Com `--device`, informe o caminho do projeto como aparece na lista daquele dispositivo. Se o Codex guardar o servidor em uma tabela inline, a remoção é recusada sem alterar o arquivo. Nesse caso, use `codex mcp remove`.
+
+#### Outros dispositivos
+
+Cada sincronização publica a lista do dispositivo em `devices/ID/inventory.json` no repositório da biblioteca. O identificador e o nome ficam em `~/.sharingmd/device.json`, fora do Git. O nome inicial é o do computador. Para trocá-lo, edite o campo `name` e sincronize. A lista só muda no Git quando um servidor muda. Os caminhos dos projetos aparecem para quem tem acesso ao repositório.
+
+Remover um servidor de outro dispositivo cria um pedido em `devices/ID/requests/`. O pedido viaja na próxima sincronização. O dispositivo de destino aplica a remoção sozinho na sincronização seguinte, com backup, e publica o resultado. Ele recusa o pedido se a entrada tiver mudado desde a publicação da lista ou se o SharingMD gerenciar o servidor. Quem pode escrever no repositório pode pedir remoções. Não pode adicionar servidores nem executar comandos por esse caminho.
+
+O app do Mac sincroniza sozinho com **Sincronizar automaticamente** ativado. Em uma VPS, mantenha a CLI sincronizando a cada minuto:
+
+```sh
+sharingmd sync --watch
+```
+
+Com systemd, use um serviço de usuário com `ExecStart=/caminho/para/sharingmd sync --watch` e `Restart=on-failure`. Atualize todos os dispositivos antes de usar este recurso. Versões anteriores do app e da CLI recusam a pasta `devices/` no repositório.
+
 ## Formatos e privacidade
 
 Os dados da CLI e do painel local ficam em `~/.sharingmd`. Use `--home PASTA` ou `SHARINGMD_HOME` para alterar o armazenamento. Essa opção **não** muda o destino das configurações pessoais. Para testar com agentes fictícios, isole também `HOME`, `CODEX_HOME` e `CLAUDE_CONFIG_DIR`, como na suíte de testes.
@@ -176,10 +206,12 @@ Os dados da CLI e do painel local ficam em `~/.sharingmd`. Use `--home PASTA` ou
 | `library/memories/` | Arquivos `.md` com título em H1 e corpo Markdown |
 | `library/skills/` | Uma pasta por skill com `SKILL.md`, cabeçalho YAML `name` e `description`, scripts e recursos |
 | `library/mcps/` | Um JSON por servidor adicional |
+| `library/devices/` | Lista de MCPs publicada por dispositivo e pedidos de remoção pendentes |
+| `device.json` | Identificador e nome deste dispositivo, fora do Git |
 | `backups/` | Cópias locais de arquivos substituídos, potencialmente sensíveis |
 | `trash/` | Itens removidos pelo painel, apenas neste dispositivo |
 
-Somente as três pastas em `library/` são sincronizadas. Para restaurar um item da lixeira, copie-o para o diretório de origem e sincronize. Se um processo for interrompido abruptamente e deixar `~/.sharingmd/.lock`, confira o PID no arquivo e só remova o bloqueio se o processo tiver encerrado.
+Somente as pastas de `library/` são sincronizadas. Isso inclui os logins criptografados em `library/logins/`. Para restaurar um item da lixeira, copie-o para o diretório de origem e sincronize. Se um processo for interrompido abruptamente e deixar `~/.sharingmd/.lock`, confira o PID no arquivo e só remova o bloqueio se o processo tiver encerrado.
 
 Exemplo de `library/mcps/docs.json` para um servidor HTTP com token opcional.
 

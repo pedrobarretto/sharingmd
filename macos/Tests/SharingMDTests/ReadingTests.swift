@@ -231,7 +231,8 @@ final class ReadingTests: XCTestCase {
                 try await press("Uso", top: 263)
                 if page == "Agentes" {
                     try await press("Memórias", top: 118)
-                    try await press("Agentes", top: 300)
+                    try await press("MCPs instalados", top: 300)
+                    try await press("Agentes", top: 337)
                 }
             }
             // Sample the content area, excluding the toolbar and sidebar.
