@@ -39,7 +39,7 @@ extension ManagedGateway {
         let data = try output.fileHandleForReading.readToEnd() ?? Data()
         task.waitUntilExit()
         guard task.terminationStatus == 0 else {
-            throw Failure("Não foi possível concluir. Confira a biblioteca e atualize a prévia antes de tentar novamente.")
+            throw Failure(tr("Não foi possível concluir. Confira a biblioteca e atualize a prévia antes de tentar novamente.", "Couldn’t complete the operation. Check your library and refresh the preview before retrying."))
         }
         return data
     }

@@ -5,14 +5,14 @@ public enum AuthenticationStatus: Equatable {
 
     public var label: String {
         switch self {
-        case .pending: "Aplique em Agentes"
-        case .signedOut: "Login necessário"
-        case .oauth: "OAuth configurado"
-        case .connected: "Conectado"
-        case .unknown: "OAuth não informado"
-        case .unavailable: "CLI não encontrada"
-        case .failed: "Não foi possível verificar"
-        case .unreachable: "Falha ao conectar"
+        case .pending: tr("Aplique em Agentes", "Apply under Agents")
+        case .signedOut: tr("Login necessário", "Sign-in required")
+        case .oauth: tr("OAuth configurado", "OAuth configured")
+        case .connected: tr("Conectado", "Connected")
+        case .unknown: tr("OAuth não informado", "OAuth not specified")
+        case .unavailable: tr("CLI não encontrada", "CLI not found")
+        case .failed: tr("Não foi possível verificar", "Couldn’t verify")
+        case .unreachable: tr("Falha ao conectar", "Connection failed")
         }
     }
 
@@ -46,7 +46,7 @@ public struct AgentAuthentication {
     }
 
     private func run(_ arguments: [String], timeout: Double, in folder: URL? = nil) throws -> Data {
-        guard let executable else { throw Failure("Instale a CLI do " + agent.title + ".") }
+        guard let executable else { throw Failure(tr("Instale a CLI do ", "Install the CLI for ") + agent.title + ".") }
         let task = Process()
         task.executableURL = executable
         task.currentDirectoryURL = folder ?? directory
@@ -70,18 +70,18 @@ public struct AgentAuthentication {
             if login {
                 let output = String(decoding: data, as: UTF8.self).lowercased()
                 if output.contains("unknown command") || output.contains("unrecognized subcommand") {
-                    throw Failure("Atualize a CLI do " + agent.title + " para usar mcp login ou ative o gateway em Agentes.")
+                    throw Failure(tr("Atualize a CLI do ", "Update the CLI for ") + agent.title + tr(" para usar mcp login ou ative o gateway em Agentes.", " to use mcp login or enable the gateway under Agents."))
                 }
                 if output.contains("access_denied") || output.contains("cancelled") {
-                    throw Failure("Autorização cancelada ou recusada no " + agent.title + ".")
+                    throw Failure(tr("Autorização cancelada ou recusada no ", "Authorization canceled or denied by ") + agent.title + ".")
                 }
                 if task.terminationReason == .uncaughtSignal || output.contains("timed out") {
-                    throw Failure("Login interrompido. Tente novamente e conclua a autorização em até três minutos.")
+                    throw Failure(tr("Login interrompido. Tente novamente e conclua a autorização em até três minutos.", "Sign-in interrupted. Try again and finish authorization within three minutes."))
                 }
-                throw Failure("Falha no login direto. Para ver o diagnóstico local, execute " + agent.id
-                              + " mcp login " + (arguments.last ?? "") + " no Terminal.")
+                throw Failure(tr("Falha no login direto. Para ver o diagnóstico local, execute ", "Direct sign-in failed. For local diagnostics, run ") + agent.id
+                              + " mcp login " + (arguments.last ?? "") + tr(" no Terminal.", " in Terminal."))
             }
-            throw Failure("Não foi possível consultar a CLI do " + agent.title + ".")
+            throw Failure(tr("Não foi possível consultar a CLI do ", "Couldn’t query the CLI for ") + agent.title + ".")
         }
         return data
     }

@@ -1443,3 +1443,21 @@ footer {
     transform: translate(-50%, 0);
   }
 }
+
+#landingHeader .language-picker {
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  font: inherit;
+  font-size: 13px;
+  padding: 6px;
+}
+@media (max-width: 600px) {
+  #landingHeader .bar {
+    flex-wrap: wrap;
+    height: auto;
+    padding-block: 10px;
+    gap: 8px;
+  }
+}

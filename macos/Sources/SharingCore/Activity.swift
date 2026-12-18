@@ -16,7 +16,7 @@ extension Library {
     public func recentCalls(_ agent: Agent, now: Date = Date()) throws -> [GatewayCall] {
         let folder = home.appendingPathComponent("activity")
         guard let type = try fileType(folder) else { return [] }
-        guard type == .typeDirectory else { throw Failure("Pasta de atividade inválida.") }
+        guard type == .typeDirectory else { throw Failure(tr("Pasta de atividade inválida.", "Invalid activity folder.")) }
         let format = DateFormatter()
         format.locale = Locale(identifier: "en_US_POSIX")
         format.timeZone = TimeZone(secondsFromGMT: 0)

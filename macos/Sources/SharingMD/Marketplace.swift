@@ -16,24 +16,24 @@ private struct Listing: Identifiable {
         self.symbol = symbol
     }
 
-    static let skills = [
-        Listing("frontend-design", "Frontend Design", "Crie interfaces web com direção visual própria.", "anthropics/skills", "rectangle.3.group"),
-        Listing("figma", "Figma", "Leve componentes e estilos do Figma para o código.", "openai/skills", "paintpalette"),
-        Listing("vercel-react-best-practices", "React e Next.js", "Revise a performance de componentes e páginas.", "vercel-labs/agent-skills", "bolt"),
-        Listing("pdf", "PDF", "Extraia texto e tabelas, combine arquivos e preencha formulários.", "anthropics/skills", "doc.richtext"),
-        Listing("gh-fix-ci", "GitHub Actions", "Investigue falhas nos testes de um pull request.", "openai/skills", "checkmark.circle"),
-        Listing("web-design-guidelines", "Web Design Guidelines", "Revise a acessibilidade e a usabilidade da interface.", "vercel-labs/agent-skills", "accessibility"),
-        Listing("docx", "Word", "Crie e edite documentos do Word.", "anthropics/skills", "doc.text")
-    ]
+    static var skills: [Listing] { [
+        Listing("frontend-design", "Frontend Design", tr("Crie interfaces web com direção visual própria.", "Create web interfaces with a distinctive visual style."), "anthropics/skills", "rectangle.3.group"),
+        Listing("figma", "Figma", tr("Leve componentes e estilos do Figma para o código.", "Turn Figma components and styles into code."), "openai/skills", "paintpalette"),
+        Listing("vercel-react-best-practices", tr("React e Next.js", "React and Next.js"), tr("Revise a performance de componentes e páginas.", "Review component and page performance."), "vercel-labs/agent-skills", "bolt"),
+        Listing("pdf", "PDF", tr("Extraia texto e tabelas, combine arquivos e preencha formulários.", "Extract text and tables, merge files, and fill out forms."), "anthropics/skills", "doc.richtext"),
+        Listing("gh-fix-ci", "GitHub Actions", tr("Investigue falhas nos testes de um pull request.", "Investigate failing tests on a pull request."), "openai/skills", "checkmark.circle"),
+        Listing("web-design-guidelines", "Web Design Guidelines", tr("Revise a acessibilidade e a usabilidade da interface.", "Review interface accessibility and usability."), "vercel-labs/agent-skills", "accessibility"),
+        Listing("docx", "Word", tr("Crie e edite documentos do Word.", "Create and edit Word documents."), "anthropics/skills", "doc.text")
+    ] }
 
-    static let servers = [
-        Listing("figma", "Figma", "Consulte designs, componentes e variáveis.", "https://mcp.figma.com/mcp", "paintpalette"),
-        Listing("linear", "Linear", "Acompanhe tarefas, projetos e ciclos da equipe.", "https://mcp.linear.app/mcp", "circle.righthalf.filled"),
-        Listing("notion", "Notion", "Pesquise e edite páginas do seu workspace.", "https://mcp.notion.com/mcp", "book.closed"),
-        Listing("openai-docs", "OpenAI Docs", "Consulte a documentação para desenvolvedores.", "https://developers.openai.com/mcp", "text.book.closed"),
-        Listing("mcp-docs", "MCP Docs", "Pesquise a documentação do protocolo MCP.", "https://modelcontextprotocol.io/mcp", "powerplug"),
-        Listing("playwright", "Playwright", "Automatize o navegador com Node.js.", "npx -y @playwright/mcp@latest", "globe")
-    ]
+    static var servers: [Listing] { [
+        Listing("figma", "Figma", tr("Consulte designs, componentes e variáveis.", "Look up designs, components, and variables."), "https://mcp.figma.com/mcp", "paintpalette"),
+        Listing("linear", "Linear", tr("Acompanhe tarefas, projetos e ciclos da equipe.", "Track team tasks, projects, and cycles."), "https://mcp.linear.app/mcp", "circle.righthalf.filled"),
+        Listing("notion", "Notion", tr("Pesquise e edite páginas do seu workspace.", "Search and edit workspace pages."), "https://mcp.notion.com/mcp", "book.closed"),
+        Listing("openai-docs", "OpenAI Docs", tr("Consulte a documentação para desenvolvedores.", "Browse the developer documentation."), "https://developers.openai.com/mcp", "text.book.closed"),
+        Listing("mcp-docs", "MCP Docs", tr("Pesquise a documentação do protocolo MCP.", "Search the MCP protocol documentation."), "https://modelcontextprotocol.io/mcp", "powerplug"),
+        Listing("playwright", "Playwright", tr("Automatize o navegador com Node.js.", "Automate the browser with Node.js."), "npx -y @playwright/mcp@latest", "globe")
+    ] }
 }
 
 struct Marketplace: View {
@@ -64,11 +64,11 @@ struct Marketplace: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            SheetHeading(title: skills ? "Adicionar skills" : "Adicionar servidor MCP", symbol: kind.symbol)
-            Picker("Origem", selection: $tab) {
-                Text("Catálogo").tag(Tab.catalog)
+            SheetHeading(title: skills ? tr("Adicionar skills", "Add skills") : tr("Adicionar servidor MCP", "Add MCP server"), symbol: kind.symbol)
+            Picker(tr("Origem", "Source"), selection: $tab) {
+                Text(tr("Catálogo", "Catalog")).tag(Tab.catalog)
                 Text("GitHub").tag(Tab.github)
-                if !skills { Text("Comando ou URL").tag(Tab.command) }
+                if !skills { Text(tr("Comando ou URL", "Command or URL")).tag(Tab.command) }
             }
             .labelsHidden().pickerStyle(.segmented).controlSize(.large).disabled(download != nil)
             .onChange(of: tab) { problem = nil; filter = "" }
@@ -81,21 +81,21 @@ struct Marketplace: View {
             HStack(spacing: 12) {
                 if download != nil || saving {
                     ProgressView().controlSize(.small)
-                    Text(saving ? "Adicionando…" : "Buscando no GitHub…")
+                    Text(saving ? tr("Adicionando…", "Adding…") : tr("Buscando no GitHub…", "Searching GitHub…"))
                 } else {
-                    Text(skills ? "Importe apenas de fontes confiáveis." : "Revise e ative em Agentes após adicionar.")
+                    Text(skills ? tr("Importe apenas de fontes confiáveis.", "Only import from trusted sources.") : tr("Revise e ative em Agentes após adicionar.", "Review and enable under Agents after adding."))
                         .font(.callout).foregroundStyle(Color.muted)
                 }
                 Spacer()
-                Button("Fechar") { dismiss() }.buttonStyle(ActionStyle()).keyboardShortcut(.cancelAction)
+                Button(tr("Fechar", "Close")) { dismiss() }.buttonStyle(ActionStyle()).keyboardShortcut(.cancelAction)
                     .disabled(saving)
                 if tab == .github, let result {
-                    Button(selected.isEmpty ? "Adicionar" : "Adicionar (\(selected.count))") {
+                    Button(selected.isEmpty ? tr("Adicionar", "Add") : tr("Adicionar (\(selected.count))", "Add (\(selected.count))")) {
                         save(selected.sorted().map { result.choices[$0] })
                     }
                     .buttonStyle(ActionStyle(prominent: true)).disabled(selected.isEmpty)
                 } else if tab == .command {
-                    Button("Adicionar") {
+                    Button(tr("Adicionar", "Add")) {
                         do { save([.server(try definition())]) } catch { problem = error.localizedDescription }
                     }
                     .buttonStyle(ActionStyle(prominent: true)).disabled(command.isEmpty)
@@ -111,9 +111,9 @@ struct Marketplace: View {
     private var search: some View {
         HStack {
             Image(systemName: "magnifyingglass").foregroundStyle(Color.muted)
-            TextField(skills ? "Buscar skills" : "Buscar servidores", text: $filter).textFieldStyle(.plain)
+            TextField(skills ? tr("Buscar skills", "Search skills") : tr("Buscar servidores", "Search servers"), text: $filter).textFieldStyle(.plain)
             if !filter.isEmpty {
-                Button("Limpar", systemImage: "xmark.circle.fill") { filter = "" }
+                Button(tr("Limpar", "Clear"), systemImage: "xmark.circle.fill") { filter = "" }
                     .labelStyle(.iconOnly).buttonStyle(.plain)
             }
         }
@@ -138,28 +138,28 @@ struct Marketplace: View {
                             Text(listing.description).foregroundStyle(Color.muted)
                             if skills {
                                 Button(listing.source) { tab = .github; input = listing.source; fetch(listing.source) }
-                                    .buttonStyle(.link).foregroundStyle(Color.actionInk).font(.callout).help("Ver todas as skills deste repositório")
+                                    .buttonStyle(.link).foregroundStyle(Color.actionInk).font(.callout).help(tr("Ver todas as skills deste repositório", "View all skills in this repository"))
                             } else {
                                 Text(listing.source).font(.system(.caption, design: .monospaced)).foregroundStyle(Color.muted)
                             }
                         }
                         Spacer()
                         if installed.contains(listing.id) {
-                            Label("Na biblioteca", systemImage: "checkmark.circle").foregroundStyle(Color.connected)
+                            Label(tr("Na biblioteca", "In library"), systemImage: "checkmark.circle").foregroundStyle(Color.connected)
                         } else {
-                            Button("Adicionar") {
+                            Button(tr("Adicionar", "Add")) {
                                 if skills { fetch(listing.source, wanted: listing.id) }
                                 else {
                                     do { save([.server(try ServerDefinition(input: listing.source, identifier: listing.id))]) }
                                     catch { problem = error.localizedDescription }
                                 }
                             }
-                            .buttonStyle(ActionStyle()).accessibilityLabel("Adicionar " + listing.title)
+                            .buttonStyle(ActionStyle()).accessibilityLabel(tr("Adicionar ", "Add ") + listing.title)
                         }
                     }
                     .padding(14).raisedSurface()
                 }
-                if entries.isEmpty { Text("Nenhum resultado").foregroundStyle(Color.muted).padding() }
+                if entries.isEmpty { Text(tr("Nenhum resultado", "No results")).foregroundStyle(Color.muted).padding() }
             }
         }
         .disabled(download != nil)
@@ -167,11 +167,11 @@ struct Marketplace: View {
 
     @ViewBuilder private var github: some View {
         HStack {
-            TextField(skills ? "autor/repositório, link ou npx skills add…" : "autor/repositório ou link do GitHub", text: $input)
+            TextField(skills ? tr("autor/repositório, link ou npx skills add…", "owner/repository, link, or npx skills add…") : tr("autor/repositório ou link do GitHub", "owner/repository or GitHub link"), text: $input)
                 .textFieldStyle(.roundedBorder).controlSize(.large).autocorrectionDisabled()
                 .onSubmit { fetch(input) }
                 .onChange(of: input) { result = nil; selected = []; problem = nil; filter = "" }
-            Button("Buscar") { fetch(input) }.buttonStyle(ActionStyle(prominent: result == nil)).disabled(input.isEmpty)
+            Button(tr("Buscar", "Search")) { fetch(input) }.buttonStyle(ActionStyle(prominent: result == nil)).disabled(input.isEmpty)
         }
         .disabled(download != nil)
         if let result {
@@ -189,11 +189,11 @@ struct Marketplace: View {
                                 VStack(alignment: .leading, spacing: 4) {
                                     HStack {
                                         Text(choice.name).font(.headline)
-                                        if exists { Text("Na biblioteca").font(.caption).foregroundStyle(Color.connected) }
+                                        if exists { Text(tr("Na biblioteca", "In library")).font(.caption).foregroundStyle(Color.connected) }
                                     }
                                     Text(choice.detail).foregroundStyle(Color.muted).lineLimit(skills ? 2 : nil).help(choice.detail)
                                     if case .server(let server) = choice {
-                                        DisclosureGroup("Ver configuração") {
+                                        DisclosureGroup(tr("Ver configuração", "View configuration")) {
                                             Text(verbatim: server.json).font(.system(.caption, design: .monospaced))
                                         }
                                     }
@@ -208,12 +208,12 @@ struct Marketplace: View {
         } else {
             VStack(spacing: 14) {
                 Image(systemName: "folder.badge.magnifyingglass").font(.system(size: 36)).foregroundStyle(Color.actionInk)
-                Text(skills ? "Encontre as skills do repositório" : "Encontre os servidores do repositório").font(.title3.bold())
-                Text(skills ? "Buscamos arquivos SKILL.md na branch padrão de repositórios públicos. Escolha quais pastas importar com seus arquivos de apoio." :
-                         "Buscamos configurações compatíveis em .mcp.json, mcp.json e server.json de repositórios públicos.")
+                Text(skills ? tr("Encontre as skills do repositório", "Find skills in this repository") : tr("Encontre os servidores do repositório", "Find servers in this repository")).font(.title3.bold())
+                Text(skills ? tr("Buscamos arquivos SKILL.md na branch padrão de repositórios públicos. Escolha quais pastas importar com seus arquivos de apoio.", "We look for SKILL.md files on the default branch of public repositories. Choose folders to import with their supporting files.") :
+                         tr("Buscamos configurações compatíveis em .mcp.json, mcp.json e server.json de repositórios públicos.", "We look for compatible configurations in .mcp.json, mcp.json, and server.json in public repositories."))
                     .multilineTextAlignment(.center).lineSpacing(3).foregroundStyle(Color.muted).frame(maxWidth: 420)
                 let example = skills ? "anthropics/skills" : "modelcontextprotocol/servers"
-                Button("Explorar " + example) { input = example; fetch(example) }.buttonStyle(.link)
+                Button(tr("Explorar ", "Explore ") + example) { input = example; fetch(example) }.buttonStyle(.link)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity).disabled(download != nil)
         }
@@ -226,24 +226,24 @@ struct Marketplace: View {
     private var serverForm: some View {
         let server = try? definition()
         return VStack(alignment: .leading, spacing: 12) {
-            TextField("npx -y @playwright/mcp@latest ou https://…", text: $command)
+            TextField(tr("npx -y @playwright/mcp@latest ou https://…", "npx -y @playwright/mcp@latest or https://…"), text: $command)
                 .onChange(of: command) { problem = nil }
                 .onChange(of: variables) { problem = nil }
                 .onChange(of: identifier) { problem = nil }
             HStack {
                 VStack(alignment: .leading) {
-                    Text("Identificador").font(.headline)
-                    TextField(server?.name ?? "Automático", text: $identifier).accessibilityLabel("Identificador")
+                    Text(tr("Identificador", "Identifier")).font(.headline)
+                    TextField(server?.name ?? tr("Automático", "Automatic"), text: $identifier).accessibilityLabel(tr("Identificador", "Identifier"))
                 }
                 VStack(alignment: .leading) {
-                    Text("Variáveis de ambiente").font(.headline)
-                    TextField("Opcional, só os nomes", text: $variables)
+                    Text(tr("Variáveis de ambiente", "Environment variables")).font(.headline)
+                    TextField(tr("Opcional, só os nomes", "Optional, names only"), text: $variables)
                 }
             }
-            Text("Não cole senhas ou tokens. O comando só será executado pelo agente após a ativação.")
+            Text(tr("Não cole senhas ou tokens. O comando só será executado pelo agente após a ativação.", "Never paste passwords or tokens. The agent runs the command only after activation."))
                 .font(.callout).foregroundStyle(Color.muted)
             ScrollView {
-                Text(verbatim: server?.json ?? "A configuração aparecerá aqui.")
+                Text(verbatim: server?.json ?? tr("A configuração aparecerá aqui.", "Your configuration will appear here."))
                     .font(.system(.body, design: .monospaced)).textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading).padding(14)
             }.raisedSurface()
@@ -265,7 +265,7 @@ struct Marketplace: View {
                 try Task.checkCancellation()
                 if let wanted {
                     let matches = repo.choices.filter { $0.name == wanted }
-                    guard matches.count == 1 else { throw Failure("Skill indisponível. Explore o repositório pelo GitHub.") }
+                    guard matches.count == 1 else { throw Failure(tr("Skill indisponível. Explore o repositório pelo GitHub.", "Skill unavailable. Browse the repository on GitHub.")) }
                     save(matches, retaining: repo)
                 } else {
                     result = repo
@@ -275,7 +275,7 @@ struct Marketplace: View {
                         return !installed.contains(name) && (requested.isEmpty ? repo.choices.count == 1 : requested.contains(name))
                     })
                     if !requested.isSubset(of: Set(repo.choices.map(\.name))) {
-                        problem = "Algumas skills do comando não foram encontradas. Confira a seleção."
+                        problem = tr("Algumas skills do comando não foram encontradas. Confira a seleção.", "Some skills from the command weren’t found. Check your selection.")
                     }
                 }
             } catch { if !Task.isCancelled { problem = error.localizedDescription } }

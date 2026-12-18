@@ -1944,6 +1944,20 @@ body:has(#modal[open]) {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+.language-picker {
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  padding: 6px 8px;
+  font: inherit;
+  font-size: 13px;
+  margin-top: 8px;
+}
+.foot .language-picker {
+  width: 100%;
+}
 .section-title {
   margin: 12px 0 -8px;
   font-size: 15px;

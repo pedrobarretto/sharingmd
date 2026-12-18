@@ -111,7 +111,7 @@ final class ReadingTests: XCTestCase {
                 app.applicationIconImage = try XCTUnwrap(NSImage(contentsOf: icon))
             }
             let host = NSHostingView(rootView: view.frame(width: width, height: height, alignment: .topLeading)
-                .background(Color.paper).tint(Color.actionInk).environment(\.locale, Locale(identifier: "pt_BR")))
+                .background(Color.paper).tint(Color.actionInk).environment(\.locale, Locale(identifier: AppLanguage.preferred.rawValue)))
             window.contentView = host
             window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
             window.center()
@@ -222,7 +222,7 @@ final class ReadingTests: XCTestCase {
         // Exercise the transition from the split library through the real sidebar.
         let frame = CGRect(x: 0, y: 0, width: 1000, height: 640)
         let content = NSWindow.contentRect(forFrameRect: frame, styleMask: windowStyle)
-        for (page, name) in [("Uso", "uso-janela"), ("Agentes", "agentes-janela")] {
+        for (page, name) in [(tr("Uso", "Usage"), "uso-janela"), (tr("Agentes", "Agents"), "agentes-janela")] {
             let image = try await capture(LibraryView(appearance: .constant(.light), library: library)
                 .environmentObject(updates), name, content.width, content.height, titled: true) { window in
                 // The hosted SwiftUI sidebar is absent from the runner's accessibility tree.
@@ -257,14 +257,14 @@ final class ReadingTests: XCTestCase {
                                              "No selection visible at the click on \(title)")
                     }
                 }
-                try await press("Grafo de memórias", top: 155)
+                try await press(tr("Grafo de memórias", "Memory graph"), top: 155)
                 try await press("Skills", top: 192)
-                try await press("Servidores MCP", top: 229)
-                try await press("Uso", top: 300)
-                if page == "Agentes" {
-                    try await press("Memórias", top: 118)
-                    try await press("MCPs instalados", top: 337)
-                    try await press("Agentes", top: 374)
+                try await press(tr("Servidores MCP", "MCP servers"), top: 229)
+                try await press(tr("Uso", "Usage"), top: 300)
+                if page == tr("Agentes", "Agents") {
+                    try await press(tr("Memórias", "Memories"), top: 118)
+                    try await press(tr("MCPs instalados", "Installed MCPs"), top: 337)
+                    try await press(tr("Agentes", "Agents"), top: 374)
                 }
             }
             // Sample the content area, excluding the toolbar and sidebar.
@@ -297,7 +297,7 @@ final class ReadingTests: XCTestCase {
                     window.sendEvent(pending)
                 }
                 try await Task.sleep(for: .milliseconds(600))
-                XCTAssertEqual(window.title, "Grafo de memórias")
+                XCTAssertEqual(window.title, tr("Grafo de memórias", "Memory graph"))
             }
         }
         try await capture(MemoryGraphView(items: notes, loading: false, open: { _ in }, create: {}, refresh: {},

@@ -17,7 +17,7 @@ public struct AgentAccess: Codable, Equatable, Sendable {
         for name in disabledSkills + Array(denied.keys) { try validateName(name, kind: .memories) }
         for name in disabledServers { try validateName(name, kind: .mcps) }
         guard [0, 60, 300].contains(cacheSeconds), denied.values.allSatisfy({ $0.allSatisfy(Self.validTool) }) else {
-            throw Failure("Confira os nomes das ferramentas e a duração do cache.")
+            throw Failure(tr("Confira os nomes das ferramentas e a duração do cache.", "Check tool names and cache duration."))
         }
     }
 }
@@ -39,10 +39,10 @@ extension Library {
             let fields: Set<String> = ["gateway", "disabledSkills", "disabledServers", "denied", "cacheSeconds"]
             guard let raw = try JSONSerialization.jsonObject(with: bytes) as? [String: Object],
                   saved.keys.allSatisfy({ Agent(rawValue: $0) != nil }),
-                  raw.values.allSatisfy({ Set($0.keys) == fields }) else { throw Failure("Formato inválido.") }
+                  raw.values.allSatisfy({ Set($0.keys) == fields }) else { throw Failure(tr("Formato inválido.", "Invalid format.")) }
             for profile in saved.values { try profile.validate() }
             return saved
-        } catch { throw Failure("Preferências inválidas. Confira o arquivo access.json.") }
+        } catch { throw Failure(tr("Preferências inválidas. Confira o arquivo access.json.", "Invalid preferences. Check access.json.")) }
     }
 
     public func access(_ agent: Agent, suggestGateway: Bool = false) throws -> AccessDraft {
@@ -57,7 +57,7 @@ extension Library {
 
     // npm installs a symlink to cli.js. Check both the chosen path and its target.
     func gatewayDigest(_ path: String) throws -> String {
-        let invalid = Failure("Escolha o executável sharingmd instalado fora da biblioteca local.")
+        let invalid = Failure(tr("Escolha o executável sharingmd instalado fora da biblioteca local.", "Select the sharingmd executable installed outside the local library."))
         guard path.hasPrefix("/"), !path.split(separator: "/").contains(".."),
               !path.contains(where: { $0.isNewline || $0 == "\0" }) else { throw invalid }
         let url = URL(fileURLWithPath: path)

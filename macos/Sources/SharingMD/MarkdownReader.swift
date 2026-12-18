@@ -1,3 +1,4 @@
+import SharingCore
 import SwiftUI
 
 // Preserve Foundation's inline attributes and group runs by their enclosing block.
@@ -47,7 +48,7 @@ struct MarkdownReader: View {
     var body: some View {
         LazyVStack(alignment: .leading, spacing: 12) {
             if blocks == nil {
-                ProgressView().controlSize(.small).accessibilityLabel("Formatando Markdown")
+                ProgressView().controlSize(.small).accessibilityLabel(tr("Formatando Markdown", "Formatting Markdown"))
             } else if blocks?.isEmpty == true {
                 Text(verbatim: source)
             }

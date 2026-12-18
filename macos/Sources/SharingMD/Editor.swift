@@ -76,7 +76,7 @@ struct Editor: View {
     private var isNew: Bool { draft.version == nil }
     private var formatName: String {
         switch draft.kind {
-        case .mcps: "Configuração JSON"
+        case .mcps: tr("Configuração JSON", "JSON configuration")
         case .skills: "SKILL.md"
         case .memories: "Markdown"
         }
@@ -84,16 +84,16 @@ struct Editor: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            SheetHeading(title: isNew ? draft.kind.action : "Editar " + draft.name, symbol: draft.kind.symbol)
+            SheetHeading(title: isNew ? draft.kind.action : tr("Editar ", "Edit ") + draft.name, symbol: draft.kind.symbol)
             metadata
             VStack(alignment: .leading, spacing: 9) {
                 HStack {
                     Text(formatName).font(.headline)
                     Spacer()
                     if draft.kind == .mcps && isNew {
-                        Menu("Modelo") {
+                        Menu(tr("Modelo", "Template")) {
                             Button("HTTP") { draft.body = Draft.http }
-                            Button("Comando local (stdio)") { draft.body = Draft.stdio }
+                            Button(tr("Comando local (stdio)", "Local command (stdio)")) { draft.body = Draft.stdio }
                         }
                         .fixedSize().disabled(![Draft.http, Draft.stdio].contains(draft.body))
                     }
@@ -119,17 +119,17 @@ struct Editor: View {
             HStack(spacing: 10) {
                 if saving { ProgressView().controlSize(.small) }
                 Spacer()
-                Button("Cancelar") {
+                Button(tr("Cancelar", "Cancel")) {
                     if draft == original { dismiss() } else { confirmDiscard = true }
                 }
                 .buttonStyle(ActionStyle()).keyboardShortcut(.cancelAction)
-                .confirmationDialog("Descartar alterações?", isPresented: $confirmDiscard, titleVisibility: .visible) {
-                    Button("Descartar", role: .destructive) { dismiss() }
-                    Button("Continuar editando", role: .cancel) {}
+                .confirmationDialog(tr("Descartar alterações?", "Discard changes?"), isPresented: $confirmDiscard, titleVisibility: .visible) {
+                    Button(tr("Descartar", "Discard"), role: .destructive) { dismiss() }
+                    Button(tr("Continuar editando", "Keep editing"), role: .cancel) {}
                 }
-                Button("Salvar", action: save)
+                Button(tr("Salvar", "Save"), action: save)
                     .keyboardShortcut("s").buttonStyle(ActionStyle(prominent: true))
-                    .help("Salvar (⌘S)")
+                    .help(tr("Salvar (⌘S)", "Save (⌘S)"))
             }
         }
         .disabled(saving)
@@ -143,7 +143,7 @@ struct Editor: View {
     private var metadata: some View {
         VStack(alignment: .leading, spacing: 12) {
             if draft.kind == .memories {
-                TextField("Título da memória", text: $draft.title)
+                TextField(tr("Título da memória", "Memory title"), text: $draft.title)
                     .font(.system(size: 22, weight: .semibold, design: .serif))
                     .focused($focus, equals: .title)
                     .onSubmit { focus = .body }
@@ -155,7 +155,7 @@ struct Editor: View {
                 Divider()
             }
             HStack(spacing: 12) {
-                Text("Identificador").foregroundStyle(Color.muted)
+                Text(tr("Identificador", "Identifier")).foregroundStyle(Color.muted)
                 if isNew {
                     TextField("nome-do-item", text: $draft.name)
                         .font(.system(.body, design: .monospaced))
@@ -172,7 +172,7 @@ struct Editor: View {
                     Text(draft.name).font(.system(.body, design: .monospaced))
                         .textSelection(.enabled).lineLimit(1).truncationMode(.middle)
                     Spacer()
-                    Image(systemName: "lock").foregroundStyle(Color.muted).help("O identificador é fixo")
+                    Image(systemName: "lock").foregroundStyle(Color.muted).help(tr("O identificador é fixo", "The identifier cannot be changed"))
                 }
             }
         }
@@ -185,12 +185,12 @@ struct Editor: View {
         case .memories:
             HStack {
                 Spacer()
-                Text("\(draft.body.utf16.count.formatted()) / 200.000 caracteres").monospacedDigit()
+                Text(tr("\(draft.body.utf16.count.formatted()) / 200.000 caracteres", "\(draft.body.utf16.count.formatted()) / 200,000 characters")).monospacedDigit()
             }
         case .skills:
-            Text("Preencha description e mantenha name igual ao identificador. Os arquivos auxiliares serão preservados.")
+            Text(tr("Preencha description e mantenha name igual ao identificador. Os arquivos auxiliares serão preservados.", "Fill in description and keep name identical to the identifier. Supporting files will be preserved."))
         case .mcps:
-            Text("Use nomes de variáveis em env ou tokenEnv. Nunca cole tokens, senhas ou chaves.")
+            Text(tr("Use nomes de variáveis em env ou tokenEnv. Nunca cole tokens, senhas ou chaves.", "Use variable names in env or tokenEnv. Never paste tokens, passwords, or keys."))
         }
     }
 

@@ -172,6 +172,7 @@ for (const page of ['dist/index.html', 'dist/portal/index.html']) {
     )
 }
 write('dist/app.js', readFileSync('public/app.js', 'utf8').replaceAll('MAC_VERSION', macVersion))
+write('dist/language.js', readFileSync('public/language.js', 'utf8').replaceAll('MAC_VERSION', macVersion))
 
 // Bundle the landing page after version.js exists and only include its own Lucide icons.
 await build({

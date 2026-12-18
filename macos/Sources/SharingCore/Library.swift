@@ -16,9 +16,9 @@ public enum Kind: String, CaseIterable, Identifiable {
     public var id: String { rawValue }
     public var title: String {
         switch self {
-        case .memories: return "Memórias"
+        case .memories: return tr("Memórias", "Memories")
         case .skills: return "Skills"
-        case .mcps: return "Servidores MCP"
+        case .mcps: return tr("Servidores MCP", "MCP servers")
         }
     }
     public var suffix: String {
@@ -65,12 +65,12 @@ func directory(_ path: URL) throws {
     if try fileType(path) == nil {
         try fm.createDirectory(at: path, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
     }
-    guard try fileType(path) == .typeDirectory else { throw Failure("Pasta inválida ou link em " + path.path) }
+    guard try fileType(path) == .typeDirectory else { throw Failure(tr("Pasta inválida ou link em ", "Invalid folder or link at ") + path.path) }
 }
 
 func readFile(_ path: URL) throws -> Data? {
     guard let type = try fileType(path) else { return nil }
-    guard type == .typeRegular else { throw Failure("Arquivo inválido ou link em " + path.path) }
+    guard type == .typeRegular else { throw Failure(tr("Arquivo inválido ou link em ", "Invalid file or link at ") + path.path) }
     return try Data(contentsOf: path)
 }
 
@@ -79,10 +79,10 @@ func writeFile(_ bytes: Data, to path: URL) throws {
     try directory(parent)
     let temp = parent.appendingPathComponent(".sharingmd-" + UUID().uuidString)
     guard fm.createFile(atPath: temp.path, contents: bytes, attributes: [.posixPermissions: 0o600]) else {
-        throw Failure("Não foi possível escrever em " + parent.path)
+        throw Failure(tr("Não foi possível escrever em ", "Couldn’t write to ") + parent.path)
     }
     defer { try? fm.removeItem(at: temp) }
-    guard rename(temp.path, path.path) == 0 else { throw Failure("Falha ao salvar " + path.path) }
+    guard rename(temp.path, path.path) == 0 else { throw Failure(tr("Falha ao salvar ", "Couldn’t save ") + path.path) }
 }
 
 func matches(_ string: String, _ pattern: String) -> Bool {
@@ -93,12 +93,12 @@ func validateName(_ name: String, kind: Kind) throws {
     guard name.utf8.count <= 64, matches(name, "^[a-z0-9]+([-_][a-z0-9]+)*$"), name != "constructor",
           !(kind == .skills && (name.contains("_") || ["synced", "anthropic-skills"].contains(name))),
           !(kind == .mcps && name == "sharingmd") else {
-        throw Failure("Use até 64 letras minúsculas, números e hífens. Verifique nomes reservados.")
+        throw Failure(tr("Use até 64 letras minúsculas, números e hífens. Verifique nomes reservados.", "Use up to 64 lowercase letters, numbers, and hyphens. Check for reserved names."))
     }
 }
 
 func serverConfig(_ source: String) throws -> Object {
-    let invalid = Failure("Confira o JSON do MCP. Use stdio ou http, sem credenciais, e apenas nomes de variáveis.")
+    let invalid = Failure(tr("Confira o JSON do MCP. Use stdio ou http, sem credenciais, e apenas nomes de variáveis.", "Check the MCP JSON. Use stdio or http, omit credentials, and use only variable names."))
     guard var data = try JSONSerialization.jsonObject(with: Data(source.utf8)) as? Object,
           let type = data["type"] as? String else { throw invalid }
     func variable(_ s: String) -> Bool { matches(s, "^[A-Za-z_][A-Za-z_0-9]*$") }
@@ -132,7 +132,7 @@ public struct SkillDocument {
         guard text.hasPrefix("---\n"), let end = text.dropFirst(4).range(of: "\n---\n"),
               let info = try? YAMLDecoder().decode(Header.self, from: String(text[..<end.lowerBound].dropFirst(4))),
               !trim(info.description).isEmpty else {
-            throw Failure("Preencha name e description no cabeçalho YAML de SKILL.md.")
+            throw Failure(tr("Preencha name e description no cabeçalho YAML de SKILL.md.", "Fill in name and description in the SKILL.md YAML header."))
         }
         name = info.name
         description = info.description
@@ -143,7 +143,7 @@ public struct SkillDocument {
 func skillDescription(_ source: String, name: String) throws -> String {
     let document = try SkillDocument(source)
     guard document.name == name else {
-        throw Failure("O campo name de SKILL.md deve ser igual a " + name + ".")
+        throw Failure(tr("O campo name de SKILL.md deve ser igual a ", "The SKILL.md name field must match ") + name + ".")
     }
     return document.description
 }
@@ -152,14 +152,14 @@ func skillDescription(_ source: String, name: String) throws -> String {
 func treeDigest(_ root: URL) throws -> String {
     var hash = SHA256()
     func walk(_ dir: URL, _ prefix: String) throws {
-        guard try fileType(dir) == .typeDirectory else { throw Failure("Pasta inválida em " + dir.path) }
+        guard try fileType(dir) == .typeDirectory else { throw Failure(tr("Pasta inválida em ", "Invalid folder at ") + dir.path) }
         let names = try fm.contentsOfDirectory(atPath: dir.path).sorted { $0.utf16.lexicographicallyPrecedes($1.utf16) }
         for name in names {
             let path = dir.appendingPathComponent(name)
             let lower = name.lowercased()
             guard ![".git", ".gitattributes", ".gitmodules", ".ssh", "node_modules", ".ds_store"].contains(lower),
                   !lower.hasPrefix(".env"), !lower.hasSuffix(".pem"), !lower.hasSuffix(".key") else {
-                throw Failure("Remova o arquivo sensível ou local antes de importar: " + name)
+                throw Failure(tr("Remova o arquivo sensível ou local antes de importar: ", "Remove this sensitive or local file before importing: ") + name)
             }
             if try fileType(path) == .typeDirectory {
                 try walk(path, prefix + name + "/")
@@ -191,8 +191,8 @@ public struct Library {
         let lock = home.appendingPathComponent(".lock")
         let fd = open(lock.path, O_WRONLY | O_CREAT | O_EXCL, 0o600)
         guard fd >= 0 else {
-            if errno == EEXIST { throw Failure("Biblioteca ocupada. Aguarde a outra operação e tente de novo.") }
-            throw Failure("Sem acesso de gravação em " + home.path)
+            if errno == EEXIST { throw Failure(tr("Biblioteca ocupada. Aguarde a outra operação e tente de novo.", "Library busy. Wait for the other operation and try again.")) }
+            throw Failure(tr("Sem acesso de gravação em ", "No write access to ") + home.path)
         }
         let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
         defer { try? handle.close(); try? fm.removeItem(at: lock) }
@@ -220,10 +220,10 @@ public struct Library {
     func load(_ kind: Kind, _ name: String) throws -> Item? {
         let path = try location(kind, name)
         guard let type = try fileType(path) else { return nil }
-        if kind == .skills && type != .typeDirectory { throw Failure("Pasta de skill inválida.") }
+        if kind == .skills && type != .typeDirectory { throw Failure(tr("Pasta de skill inválida.", "Invalid skill folder.")) }
         let file = kind == .skills ? path.appendingPathComponent("SKILL.md") : path
         guard let raw = try readFile(file), let source = String(data: raw, encoding: .utf8) else {
-            throw Failure("Arquivo ausente ou fora de UTF-8 em " + file.path)
+            throw Failure(tr("Arquivo ausente ou fora de UTF-8 em ", "Missing or non-UTF-8 file at ") + file.path)
         }
         var title = name, body = source, summary = ""
         switch kind {
@@ -252,7 +252,7 @@ public struct Library {
             let dir = root.appendingPathComponent(kind.rawValue)
             for filename in try fm.contentsOfDirectory(atPath: dir.path) where filename != ".DS_Store" {
                 guard kind.suffix.isEmpty || filename.hasSuffix(kind.suffix) else {
-                    throw Failure("Arquivo inesperado: " + filename)
+                    throw Failure(tr("Arquivo inesperado: ", "Unexpected file: ") + filename)
                 }
                 if let item = try load(kind, String(filename.dropLast(kind.suffix.count))) { items.append(item) }
             }
@@ -267,13 +267,13 @@ public struct Library {
     public func save(_ kind: Kind, name: String, title: String = "", body: String, version: String? = nil) throws -> Item {
         try locked {
             let path = try location(kind, name)
-            guard try load(kind, name)?.version == version else { throw Failure("O item já existe ou mudou em outra sessão. Reabra-o antes de editar.") }
+            guard try load(kind, name)?.version == version else { throw Failure(tr("O item já existe ou mudou em outra sessão. Reabra-o antes de editar.", "This item already exists or changed in another session. Reopen it before editing.")) }
             var content = body
             switch kind {
             case .memories:
                 guard !trim(title).isEmpty, !title.contains(where: { $0.isNewline }), trim(title).utf16.count <= 160,
                       !trim(body).isEmpty, trim(body).utf16.count <= 200000 else {
-                    throw Failure("Informe o título em uma linha (até 160 caracteres) e o texto da memória (até 200 mil).")
+                    throw Failure(tr("Informe o título em uma linha (até 160 caracteres) e o texto da memória (até 200 mil).", "Enter a single-line title (up to 160 characters) and memory text (up to 200,000 characters)."))
                 }
                 content = "# \(trim(title))\n\n\(trim(body))\n"
             case .skills:
@@ -283,7 +283,7 @@ public struct Library {
             }
             let file = kind == .skills ? path.appendingPathComponent("SKILL.md") : path
             try writeFile(Data(content.utf8), to: file)
-            guard let saved = try load(kind, name) else { throw Failure("Falha ao salvar.") }
+            guard let saved = try load(kind, name) else { throw Failure(tr("Falha ao salvar.", "Couldn’t save.")) }
             return saved
         }
     }
@@ -299,7 +299,7 @@ public struct Library {
         try locked {
             let path = try location(item.kind, item.name)
             guard try load(item.kind, item.name)?.version == item.version else {
-                throw Failure("O item mudou em outra sessão. Atualize antes de excluir.")
+                throw Failure(tr("O item mudou em outra sessão. Atualize antes de excluir.", "The item changed in another session. Refresh before deleting."))
             }
             let trash = home.appendingPathComponent("trash").appendingPathComponent(UUID().uuidString)
             try directory(trash)

@@ -35,24 +35,24 @@ struct AgentView: View {
                     ProviderIcon(agent: review.agent, size: 32)
                     Text(review.agent.title).font(.title2.weight(.semibold))
                     Spacer()
-                    Button("Voltar") {
+                    Button(tr("Voltar", "Back")) {
                         self.review = nil
                         problem = nil
                     }
                     .controlSize(.large).keyboardShortcut(.cancelAction)
                     if review.disconnect {
-                        Button("Confirmar desconexão", role: .destructive) { apply(review) }
+                        Button(tr("Confirmar desconexão", "Confirm disconnection"), role: .destructive) { apply(review) }
                             .buttonStyle(.borderedProminent).tint(.red).controlSize(.large)
                             .disabled(review.paths.isEmpty)
                     } else {
-                        Button("Aplicar alterações") { apply(review) }
+                        Button(tr("Aplicar alterações", "Apply changes")) { apply(review) }
                             .primaryActionStyle().disabled(review.paths.isEmpty)
                     }
                 }
                 changes(review)
             } else if let draft = Binding($editing) {
                 HStack(spacing: 12) {
-                    Button("Agentes", systemImage: "chevron.left") {
+                    Button(tr("Agentes", "Agents"), systemImage: "chevron.left") {
                         if modified { discard = true } else { closeSettings() }
                     }
                     .controlSize(.large).keyboardShortcut(.cancelAction)
@@ -60,7 +60,7 @@ struct AgentView: View {
                     Text(draft.wrappedValue.agent.title).font(.title2.weight(.semibold))
                     Spacer()
                     if !activity {
-                        Button("Revisar alterações…") { preview(draft.wrappedValue.agent, disconnect: false) }
+                        Button(tr("Revisar alterações…", "Review changes…")) { preview(draft.wrappedValue.agent, disconnect: false) }
                             .primaryActionStyle()
                     }
                 }
@@ -70,7 +70,7 @@ struct AgentView: View {
                 agents
             }
             if busy {
-                ProgressView(preparing ? "Preparando a CLI e o Node.js…" : "Atualizando integração…").controlSize(.small)
+                ProgressView(preparing ? tr("Preparando a CLI e o Node.js…", "Preparing the CLI and Node.js…") : tr("Atualizando integração…", "Updating integration…")).controlSize(.small)
             }
             if let message { Notice(text: message, success: true) }
             if let problem { Notice(text: problem) }
@@ -85,9 +85,9 @@ struct AgentView: View {
                 self.requestedAgent = nil
             }
         }
-        .confirmationDialog("Descartar alterações de acesso?", isPresented: $discard, titleVisibility: .visible) {
-            Button("Descartar e voltar", role: .destructive, action: closeSettings)
-            Button("Continuar editando", role: .cancel) {}
+        .confirmationDialog(tr("Descartar alterações de acesso?", "Discard access changes?"), isPresented: $discard, titleVisibility: .visible) {
+            Button(tr("Descartar e voltar", "Discard and go back"), role: .destructive, action: closeSettings)
+            Button(tr("Continuar editando", "Keep editing"), role: .cancel) {}
         }
     }
 
@@ -98,7 +98,7 @@ struct AgentView: View {
 
     private var agents: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Escolha o que cada agente pode usar neste Mac. Você revisa as alterações antes de aplicá-las.")
+            Text(tr("Escolha o que cada agente pode usar neste Mac. Você revisa as alterações antes de aplicá-las.", "Choose what each agent can use on this Mac. Review changes before applying them."))
                 .lineSpacing(3).foregroundStyle(Color.muted).padding(.bottom, 4)
             ForEach(Agent.allCases) { agent in
                 let active = library.connected(agent)
@@ -106,24 +106,24 @@ struct AgentView: View {
                     ProviderIcon(agent: agent, size: 44)
                     VStack(alignment: .leading, spacing: 5) {
                         Text(agent.title).font(.headline)
-                        Label(active ? "Conectado" : "Não conectado",
+                        Label(active ? tr("Conectado", "Connected") : tr("Não conectado", "Not connected"),
                               systemImage: active ? "checkmark.circle.fill" : "circle")
                             .font(.callout).foregroundStyle(active ? Color.connected : Color.muted)
                     }
                     Spacer()
                     if active {
-                        Button("Atividade", systemImage: "waveform.path.ecg") { configure(agent, activity: true) }
-                            .help("Ver chamadas do gateway de " + agent.title)
-                        Button("Acesso", systemImage: "slider.horizontal.3") { configure(agent) }
+                        Button(tr("Atividade", "Activity"), systemImage: "waveform.path.ecg") { configure(agent, activity: true) }
+                            .help(tr("Ver chamadas do gateway de ", "View gateway calls for ") + agent.title)
+                        Button(tr("Acesso", "Access"), systemImage: "slider.horizontal.3") { configure(agent) }
                         Menu {
-                            Button("Revisar desconexão…", systemImage: "person.crop.circle.badge.minus", role: .destructive) {
+                            Button(tr("Revisar desconexão…", "Review disconnection…"), systemImage: "person.crop.circle.badge.minus", role: .destructive) {
                                 preview(agent, disconnect: true)
                             }
-                        } label: { Label("Mais ações", systemImage: "ellipsis.circle") }
+                        } label: { Label(tr("Mais ações", "More actions"), systemImage: "ellipsis.circle") }
                         .labelStyle(.iconOnly).menuIndicator(.hidden).menuStyle(.borderlessButton).fixedSize()
-                        .help("Mais ações de " + agent.title + ", incluindo desconectar")
+                        .help(tr("Mais ações de ", "More actions for ") + agent.title + tr(", incluindo desconectar", ", including disconnect"))
                     } else {
-                        Button("Configurar acesso…") { configure(agent) }.primaryActionStyle()
+                        Button(tr("Configurar acesso…", "Set up access…")) { configure(agent) }.primaryActionStyle()
                     }
                 }
                 .controlSize(.large).padding(20).raisedSurface()
@@ -134,32 +134,32 @@ struct AgentView: View {
     private func changes(_ plan: AgentPlan) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(plan.disconnect
-                 ? "Desconectar este agente? Ao confirmar, o SharingMD remove apenas as integrações que gerencia. Sua biblioteca local será preservada."
+                 ? tr("Desconectar este agente? Ao confirmar, o SharingMD remove apenas as integrações que gerencia. Sua biblioteca local será preservada.", "Disconnect this agent? SharingMD will remove only the integrations it manages. Your local library will be preserved.")
                  : reviewTitle(plan))
                 .lineSpacing(3)
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
                     if !plan.disconnect {
-                        Label(plan.access.gateway ? "Gateway local" : "Conexão direta", systemImage: "terminal").font(.headline)
+                        Label(plan.access.gateway ? tr("Gateway local", "Local gateway") : tr("Conexão direta", "Direct connection"), systemImage: "terminal").font(.headline)
                         Text(verbatim: plan.command).font(.body.monospaced())
                         if plan.access.gateway {
-                            Text(plan.access.cacheSeconds == 0 ? "Cache desativado" : "Cache de leitura · \(plan.access.cacheSeconds) s")
+                            Text(plan.access.cacheSeconds == 0 ? tr("Cache desativado", "Cache off") : tr("Cache de leitura · \(plan.access.cacheSeconds) s", "Read cache · \(plan.access.cacheSeconds) s"))
                             ForEach(plan.access.denied.keys.sorted(), id: \.self) { server in
-                                Text("Bloqueios em \(server) · " + (plan.access.denied[server] ?? []).joined(separator: ", "))
+                                Text(tr("Bloqueios em \(server) · ", "Blocked on \(server) · ") + (plan.access.denied[server] ?? []).joined(separator: ", "))
                             }
                         }
                         if !plan.preserved.isEmpty {
-                            Text("Mantidos pelo agente, fora das regras do gateway · " + plan.preserved.joined(separator: ", "))
+                            Text(tr("Mantidos pelo agente, fora das regras do gateway · ", "Managed by the agent, outside gateway rules · ") + plan.preserved.joined(separator: ", "))
                                 .foregroundStyle(Color.muted)
                         }
                         Divider()
                     }
-                    Label("Arquivos a alterar", systemImage: "doc.on.doc").font(.headline)
-                    Text(plan.paths.isEmpty ? "Nenhuma alteração." : plan.paths.joined(separator: "\n"))
+                    Label(tr("Arquivos a alterar", "Files to change"), systemImage: "doc.on.doc").font(.headline)
+                    Text(plan.paths.isEmpty ? tr("Nenhuma alteração.", "No changes.") : plan.paths.joined(separator: "\n"))
                         .font(.system(.callout, design: .monospaced)).lineSpacing(4)
                     if !plan.servers.isEmpty {
                         Divider()
-                        Label("Servidores adicionais", systemImage: "powerplug").font(.headline)
+                        Label(tr("Servidores adicionais", "Additional servers"), systemImage: "powerplug").font(.headline)
                         Text(plan.servers.joined(separator: "\n"))
                             .font(.system(.callout, design: .monospaced)).lineSpacing(4)
                     }
@@ -167,7 +167,7 @@ struct AgentView: View {
                 .frame(maxWidth: .infinity, alignment: .leading).padding(16).textSelection(.enabled)
             }
             .raisedSurface()
-            Text("O app cria backups antes de substituir arquivos. Reinicie o agente depois de aplicar.")
+            Text(tr("O app cria backups antes de substituir arquivos. Reinicie o agente depois de aplicar.", "The app backs up files before replacing them. Restart the agent after applying changes."))
                 .foregroundStyle(Color.muted).font(.callout)
         }
     }
@@ -175,10 +175,10 @@ struct AgentView: View {
     private func reviewTitle(_ plan: AgentPlan) -> String {
         if let prior = plan.previousGateway, prior != plan.access.gateway {
             return prior
-                ? "Trocar o gateway pela conexão direta? Os bloqueios de ferramentas, o cache e o registro de chamadas deixarão de valer."
-                : "Trocar a conexão direta pelo gateway? Os logins diretos ficam no agente. Autorize cada serviço uma vez em Servidores MCP para compartilhar o acesso."
+                ? tr("Trocar o gateway pela conexão direta? Os bloqueios de ferramentas, o cache e o registro de chamadas deixarão de valer.", "Switch from the gateway to a direct connection? Tool blocks, caching, and call logging will stop.")
+                : tr("Trocar a conexão direta pelo gateway? Os logins diretos ficam no agente. Autorize cada serviço uma vez em Servidores MCP para compartilhar o acesso.", "Switch from a direct connection to the gateway? Direct sign-ins stay with the agent. Authorize each service once under MCP servers to share access.")
         }
-        return "Confira o executável, as skills e os servidores antes de autorizar o acesso."
+        return tr("Confira o executável, as skills e os servidores antes de autorizar o acesso.", "Check the executable, skills, and servers before granting access.")
     }
 
     private func configure(_ agent: Agent, activity showActivity: Bool = false) {
@@ -215,7 +215,7 @@ struct AgentView: View {
                 }
                 editing = nil
                 review = nil
-                message = "Integração atualizada. Reinicie " + plan.agent.title + "."
+                message = tr("Integração atualizada. Reinicie ", "Integration updated. Restart ") + plan.agent.title + "."
             } catch { problem = error.localizedDescription }
         }
     }
@@ -230,7 +230,7 @@ struct AgentView: View {
             defer { busy = false }
             do {
                 if !disconnect && (Bundle.main.bundlePath.hasPrefix("/Volumes/") || Bundle.main.bundlePath.contains("/AppTranslocation/")) {
-                    throw Failure("Mova o SharingMD para Aplicativos e abra-o de lá antes de conectar os agentes.")
+                    throw Failure(tr("Mova o SharingMD para Aplicativos e abra-o de lá antes de conectar os agentes.", "Move SharingMD to Applications and open it from there before connecting agents."))
                 }
                 if !disconnect, draft?.settings.gateway == true,
                    let managed = ManagedGateway.bundled, managed.path == cli {
@@ -262,42 +262,42 @@ struct SyncView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                Text("Repositório Git").font(.title2.weight(.semibold))
-                Text("Use um repositório privado exclusivo da biblioteca. Configure o mesmo endereço no Mac e no servidor.")
+                Text(tr("Repositório Git", "Git repository")).font(.title2.weight(.semibold))
+                Text(tr("Use um repositório privado exclusivo da biblioteca. Configure o mesmo endereço no Mac e no servidor.", "Use a private repository dedicated to your library. Set the same address on your Mac and server."))
                     .lineSpacing(3)
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("Repositório remoto").font(.headline)
-                    TextField("usuario@servidor:sharingmd.git", text: $remote)
+                    Text(tr("Repositório remoto", "Remote repository")).font(.headline)
+                    TextField(tr("usuario@servidor:sharingmd.git", "user@host:sharingmd.git"), text: $remote)
                         .font(.system(.body, design: .monospaced))
-                        .accessibilityLabel("Repositório remoto")
+                        .accessibilityLabel(tr("Repositório remoto", "Remote repository"))
                         .autocorrectionDisabled().textFieldStyle(.roundedBorder).controlSize(.large)
                         .onChange(of: remote) { message = nil }
-                    Text("Requer Git e acesso já autorizado. Não inclua credenciais na URL.")
+                    Text(tr("Requer Git e acesso já autorizado. Não inclua credenciais na URL.", "Requires Git and authorized access. Keep credentials out of the URL."))
                         .foregroundStyle(Color.muted).font(.callout)
                 }
                 .padding(16).raisedSurface()
                 VStack(alignment: .leading, spacing: 8) {
-                    Toggle("Sincronizar automaticamente", isOn: $automaticSync)
+                    Toggle(tr("Sincronizar automaticamente", "Sync automatically"), isOn: $automaticSync)
                         .toggleStyle(.switch).font(.headline)
                     Text(automaticSync
-                         ? "Após a primeira sincronização, o app aberto envia mudanças e verifica o remoto a cada minuto. Inclui exclusões."
-                         : "Revise e confirme cada sincronização para enviar e receber mudanças, inclusive exclusões.")
+                         ? tr("Após a primeira sincronização, o app aberto envia mudanças e verifica o remoto a cada minuto. Inclui exclusões.", "After the first sync, the open app sends changes and checks the remote every minute. This includes deletions.")
+                         : tr("Revise e confirme cada sincronização para enviar e receber mudanças, inclusive exclusões.", "Review and confirm each sync to send and receive changes, including deletions."))
                         .foregroundStyle(Color.muted).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
                     if let lastChecked {
-                        Text("Última verificação às \(lastChecked, format: .dateTime.hour().minute().second())")
+                        Text(tr("Última verificação às ", "Last checked at ") + lastChecked.formatted(.dateTime.hour().minute().second().locale(Locale(identifier: AppLanguage.preferred.rawValue))))
                             .font(.callout).foregroundStyle(Color.connected)
                     }
-                    Text("Revise novos servidores e skills em Agentes. Logins pareados são criptografados. Conexões diretas sem login são mescladas após verificar o gateway, com backup local.").font(.callout)
+                    Text(tr("Revise novos servidores e skills em Agentes. Logins pareados são criptografados. Conexões diretas sem login são mescladas após verificar o gateway, com backup local.", "Review new servers and skills under Agents. Paired sign-ins are encrypted. Direct connections without sign-in are merged after a gateway check and local backup.")).font(.callout)
                 }
                 .padding(16).frame(maxWidth: .infinity, alignment: .leading).raisedSurface()
                 if let message { Notice(text: message, success: success) }
                 HStack(spacing: 10) {
                     if busy {
                         ProgressView().controlSize(.small)
-                        Text("Sincronizando…").foregroundStyle(Color.muted)
+                        Text(tr("Sincronizando…", "Syncing…")).foregroundStyle(Color.muted)
                     }
                     Spacer()
-                    Button("Revisar sincronização…") { confirmation = true }
+                    Button(tr("Revisar sincronização…", "Review sync…")) { confirmation = true }
                         .disabled(remote.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                         .primaryActionStyle()
                 }
@@ -308,10 +308,10 @@ struct SyncView: View {
         .onAppear {
             do { remote = try library.remote(); message = issue } catch { message = error.localizedDescription }
         }
-        .confirmationDialog("Enviar e receber memórias, skills e MCPs, incluindo exclusões?",
+        .confirmationDialog(tr("Enviar e receber memórias, skills e MCPs, incluindo exclusões?", "Send and receive memories, skills, and MCP servers, including deletions?"),
                             isPresented: $confirmation, titleVisibility: .visible) {
-            Button("Sincronizar agora", action: sync)
-            Button("Cancelar", role: .cancel) {}
+            Button(tr("Sincronizar agora", "Sync now"), action: sync)
+            Button(tr("Cancelar", "Cancel"), role: .cancel) {}
         } message: { Text(remote) }
     }
 
@@ -330,8 +330,8 @@ struct SyncView: View {
                 didSync()
                 let merged = try await Task.detached { try store.reconcileLogins() }.value
                 success = true
-                message = merged.isEmpty ? "Biblioteca sincronizada."
-                    : "Conexões mescladas · " + merged.joined(separator: ", ") + ". Reinicie os agentes."
+                message = merged.isEmpty ? tr("Biblioteca sincronizada.", "Library synced.")
+                    : tr("Conexões mescladas · ", "Merged connections · ") + merged.joined(separator: ", ") + tr(". Reinicie os agentes.", ". Restart your agents.")
             } catch { message = error.localizedDescription }
         }
     }

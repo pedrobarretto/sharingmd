@@ -31,10 +31,10 @@ public struct ManagedGateway: Sendable {
         task.waitUntilExit()
         switch task.terminationStatus {
         case 0: return
-        case 70: throw Failure("A CLI do app foi alterada. Reinstale o SharingMD.")
-        case 73: throw Failure("Não foi possível baixar o Node.js de nodejs.org. Confira a conexão e tente novamente em Agentes.")
-        case 74: throw Failure("O Node.js não corresponde à versão verificada pelo app. A instalação foi interrompida.")
-        default: throw Failure("Não foi possível instalar o Node.js do SharingMD. Confira o espaço e as permissões em Application Support.")
+        case 70: throw Failure(tr("A CLI do app foi alterada. Reinstale o SharingMD.", "The bundled CLI has changed. Reinstall SharingMD."))
+        case 73: throw Failure(tr("Não foi possível baixar o Node.js de nodejs.org. Confira a conexão e tente novamente em Agentes.", "Couldn’t download Node.js from nodejs.org. Check your connection and retry under Agents."))
+        case 74: throw Failure(tr("O Node.js não corresponde à versão verificada pelo app. A instalação foi interrompida.", "Node.js doesn’t match the verified version. Installation stopped."))
+        default: throw Failure(tr("Não foi possível instalar o Node.js do SharingMD. Confira o espaço e as permissões em Application Support.", "Couldn’t install SharingMD’s Node.js runtime. Check free space and permissions in Application Support."))
         }
     }
 }
