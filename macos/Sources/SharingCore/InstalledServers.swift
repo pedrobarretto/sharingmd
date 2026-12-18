@@ -91,7 +91,7 @@ func withoutTable(_ raw: String, _ name: String) -> String? {
     if skipping { while let line = kept.last, trim(line).isEmpty { kept.removeLast() } }
     let next = kept.joined()
     func document(_ text: String) -> Object? {
-        guard let table = try? TOMLTable(source: text), var value = try? Object(table) else { return nil }
+        guard let table = try? tomlTable(text), var value = try? Object(table) else { return nil }
         if var servers = value["mcp_servers"] as? Object {
             servers.removeValue(forKey: name)
             value["mcp_servers"] = servers.isEmpty ? nil : servers
