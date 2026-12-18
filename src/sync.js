@@ -2,8 +2,13 @@ import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { join, isAbsolute } from 'node:path'
 import { catalog, home, initialize, json, library, locked, read, stat, write } from './store.js'
+import { devicePaths, processRequests, publishInventory } from './devices.js'
 
 const settings = join(home, 'sync.json')
+const synced = ['memories', 'skills', 'mcps', 'logins', 'devices']
+const allowed = new RegExp(
+  String.raw`^(memories/[^/]+\.md|skills/[^/]+/.+|mcps/[^/]+\.json|logins/[a-f0-9]{64}\.enc|` + devicePaths + ')$',
+)
 const run = promisify(execFile)
 
 async function git(...args) {
@@ -61,7 +66,7 @@ export async function syncInfo() {
   const info = JSON.parse(read(settings) || '{}')
   const initialized = !!stat(join(library, '.git'))
   const pending = initialized
-    ? !!(await git('status', '--porcelain', '--untracked-files=all', '--', 'memories', 'skills', 'mcps', 'logins'))
+    ? !!(await git('status', '--porcelain', '--untracked-files=all', '--', ...synced))
     : false
   const unpublished = initialized && info.revision && info.revision !== (await git('rev-parse', 'HEAD'))
   return { ...info, pending: pending || !!unpublished }
@@ -73,7 +78,7 @@ function validateTree(tree) {
     if (
       entry.split('\t').length !== 2 ||
       !/^100(644|755) blob /.test(mode) ||
-      !/^(memories\/[^/]+\.md|skills\/[^/]+\/.+|mcps\/[^/]+\.json|logins\/[a-f0-9]{64}\.enc)$/.test(file) ||
+      !allowed.test(file) ||
       /(^|\/)\.(git|gitattributes|gitmodules)(\/|$)/i.test(file) ||
       entry.includes('\n')
     )
@@ -102,10 +107,8 @@ async function synchronize(remote) {
   if ((await git('branch', '--show-current')) !== 'main' || stat(join(library, '.git/MERGE_HEAD')))
     throw Error('Conclua a operação Git pendente e volte à branch main em ' + library)
 
-  await git('add', '-f', '-A', '--', 'memories', 'skills', 'mcps', 'logins')
-  validateTree(await git('ls-tree', '-r', '-z', await git('write-tree')))
-  if (await git('diff', '--cached', '--name-only'))
-    await git('commit', '-m', 'SharingMD · ' + new Date().toISOString())
+  publishInventory()
+  await commit()
 
   const heads = await git('ls-remote', '--heads', url)
   if (heads && !heads.split('\n').some((line) => line.endsWith('refs/heads/main')))
@@ -139,8 +142,18 @@ async function synchronize(remote) {
       throw e
     }
   }
+  // Removals other devices asked for, then this device's updated list.
+  const removals = processRequests()
+  await commit()
   await git('push', url, 'HEAD:refs/heads/main')
   const result = { remote: url, lastSync: new Date().toISOString(), revision: await git('rev-parse', 'HEAD') }
   write(settings, json(result))
-  return result
+  return removals.length ? { ...result, removals } : result
+}
+
+async function commit() {
+  await git('add', '-f', '-A', '--', ...synced)
+  validateTree(await git('ls-tree', '-r', '-z', await git('write-tree')))
+  if (await git('diff', '--cached', '--name-only'))
+    await git('commit', '-m', 'SharingMD · ' + new Date().toISOString())
 }

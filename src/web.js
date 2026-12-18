@@ -17,6 +17,8 @@ import { toolList } from './tool-list.js'
 import { activity, clearActivity } from './activity.js'
 import { discoverMemories, importMemories } from './memory-import.js'
 import { usage } from './usage.js'
+import { installedServers, installedStatus, removeInstalled } from './installed.js'
+import { device, devices, requestRemoval } from './devices.js'
 import { sync, syncInfo } from './sync.js'
 
 const files = {
@@ -55,6 +57,9 @@ async function api(url, data, desktop) {
         agents: Object.keys(agents).map((key) => status(key, items)),
         available: discoverSkills(),
         servers: discoverServers(),
+        installed: installedServers(),
+        device: device(),
+        devices: devices(),
       }
     }
     case '/api/tools':
@@ -73,6 +78,10 @@ async function api(url, data, desktop) {
       return discoverMemories()
     case '/api/importMemories':
       return importMemories(data.keys)
+    case '/api/removeInstalled':
+      return removeInstalled(data)
+    case '/api/requestRemoval':
+      return requestRemoval(data)
     case '/api/import':
       return importSkill(data.key, data.id)
     case '/api/apply':
@@ -138,6 +147,7 @@ export function start(port, desktop = false) {
       if (req.url === '/api/sync') result = await sync(body.remote)
       else if (req.url === '/api/activity') result = await activity(body)
       else if (req.url === '/api/clearActivity') clearActivity()
+      else if (req.url === '/api/installedStatus') result = await installedStatus()
       else if (req.url === '/api/usage') {
         if (analyzing) throw Error('Uma análise já está em andamento.')
         analyzing = true

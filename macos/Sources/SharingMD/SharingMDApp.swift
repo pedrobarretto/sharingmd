@@ -71,13 +71,14 @@ private enum Panel: Identifiable {
 }
 
 private enum Page: Equatable {
-    case library(Kind), usage, authentication, agents, sync
+    case library(Kind), usage, authentication, installed, agents, sync
 
     var title: String {
         switch self {
         case .library(let kind): kind.title
         case .usage: "Uso"
         case .authentication: "Logins MCP"
+        case .installed: "MCPs instalados"
         case .agents: "Agentes"
         case .sync: "Sincronização"
         }
@@ -296,6 +297,11 @@ struct LibraryView: View {
                 requestedAgent = agent
                 navigate(to: .agents)
             }
+        case .installed:
+            InstalledView(library: library, working: $working) { agent in
+                requestedAgent = agent
+                navigate(to: .agents)
+            }
         case .agents:
             AgentView(library: library, busy: $working, hasChanges: $hasChanges, requestedAgent: $requestedAgent)
         case .sync:
@@ -325,6 +331,7 @@ struct LibraryView: View {
                     sectionTitle("Integrações")
                     sidebarRow(.usage, symbol: "chart.xyaxis.line")
                     sidebarRow(.authentication, symbol: "person.badge.key")
+                    sidebarRow(.installed, symbol: "server.rack")
                     sidebarRow(.agents, symbol: "person.2")
                     sidebarRow(.sync, symbol: syncIssue == nil ? "arrow.triangle.2.circlepath" : "exclamationmark.triangle")
                         .disabled(syncing)
