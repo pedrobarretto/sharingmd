@@ -72,8 +72,14 @@ const esc = (value) =>
     /[&<>"']/g,
     (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
   )
-const icon = (name, size = 17) =>
-  `<i data-lucide="${name}" width="${size}" height="${size}" aria-hidden="true"></i>`
+// Lucide's own replacement scans the whole page after every change. Write the drawing directly instead.
+const drawings = {}
+function icon(name, size = 17) {
+  drawings[name] ??= (lucide.icons[name.replace(/(?:^|-)(.)/g, (_, letter) => letter.toUpperCase())] ?? [])
+    .map(([tag, shape]) => `<${tag}${Object.entries(shape).map(([key, value]) => ` ${key}="${value}"`).join('')}/>`)
+    .join('')
+  return `<svg class="lucide lucide-${name}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${drawings[name]}</svg>`
+}
 const button = (action, label, glyph, cls = 'secondary') =>
   `<button type="button" class="${cls}" data-action="${esc(action)}">${glyph ? icon(glyph, 16) : ''}${label}</button>`
 const arrow = icon('chevron-right', 16)
@@ -93,7 +99,6 @@ const slug = (title) =>
     .replace(/[^a-z0-9]+/g, '-')
     .slice(0, 64)
     .replace(/^-|-$/g, '')
-const draw = () => lucide.createIcons({ attrs: { 'stroke-width': 1.8 } })
 const shortcut = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl'
 const mobile = matchMedia('(max-width: 850px)')
 const themes = [
@@ -110,6 +115,8 @@ async function api(action, body = {}) {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'X-SharingMD': session },
     body: JSON.stringify(body),
+  }).catch(() => {
+    throw Error(tr('O SharingMD não respondeu. Confira se ele continua aberto neste dispositivo.', 'SharingMD didn’t respond. Check that it’s still open on this device.'))
   })
   if (response.status === 403) {
     disposePage?.()
@@ -150,12 +157,24 @@ function failure(e) {
   } else toast(e.message, true)
 }
 let revision = 0
-async function refresh() {
+async function refresh(always = false) {
   const request = ++revision
   const snapshot = await api('state')
-  if (revision !== request) return
+  if (revision !== request || (!always && JSON.stringify(snapshot) === JSON.stringify(data))) return
   data = snapshot
   render()
+}
+// Nothing can be shown before the first state arrives, so keep trying while the reason is on screen.
+let reopen
+async function start() {
+  clearTimeout(reopen)
+  try {
+    await refresh()
+  } catch (error) {
+    if (data || document.body.classList.contains('locked')) return failure(error)
+    $('main').innerHTML = `<section class="panel empty">${emptyMark('cloud-off')}<div><h1>${tr('A biblioteca não abriu', 'The library didn’t open')}</h1><p role="alert">${esc(error.message)}</p></div>${button('start', tr('Tentar agora', 'Try now'), 'refresh-cw', 'primary')}<small>${tr('Uma nova tentativa acontece a cada 5 segundos.', 'Trying again every 5 seconds.')}</small></section>`
+    reopen = setTimeout(start, 5000)
+  }
 }
 async function change(action, payload, message) {
   if (busy) return
@@ -497,7 +516,7 @@ async function mountPage(key, container) {
       const dispose = await mountGraph(container, {
         memories: data.memories,
         open: (id) => current() && handle('edit:memories:' + id).catch(failure),
-        refresh: () => current() && refresh(),
+        refresh: () => current() && refresh(true),
       })
       if (typeof dispose === 'function') {
         if (current()) disposePage = dispose
@@ -507,7 +526,7 @@ async function mountPage(key, container) {
       const { mountGateway } = await import('/gateway-ui.js')
       if (!current()) return
       disposePage = mountGateway(container, {
-        data, api, change, dialog, modal, failure, esc, icon, logo, badge, button, draw, agentName,
+        data, api, change, dialog, modal, failure, esc, icon, logo, badge, button, agentName,
         review: (id) => data && page() === 'gateway' && confirmAgent(id),
       })
     }
@@ -515,7 +534,6 @@ async function mountPage(key, container) {
     if (!current()) return
     container.innerHTML = tr('<div class="panel empty"><p>Não foi possível abrir esta página.</p>', '<div class="panel empty"><p>Couldn’t open this page.</p>') +
       button('retry', tr('Tentar novamente', 'Try again'), 'refresh-cw') + '</div>'
-    draw()
     failure(error)
   }
 }
@@ -594,7 +612,6 @@ function render() {
     $('#environment').onchange = (event) => {
       $('#prompt').textContent = portal.instructions(event.target.value)
     }
-  draw()
   if (restore) ($(restore) || $('.title .primary'))?.focus({ preventScroll: true })
 }
 function dialog(title, content) {
@@ -604,7 +621,6 @@ function dialog(title, content) {
     modal.querySelector('input:not([readonly],[type=file],:disabled),textarea,select') || modal.querySelector('button')
   first.autofocus = true
   if (!modal.open) modal.showModal()
-  draw()
   first.focus()
   $('.modal-body').scrollTop = 0
 }
@@ -881,7 +897,6 @@ function searchDialog() {
       matches.map(({ item }) => itemRow(item, true)).join('') ||
       `<div class="empty">${emptyMark('search')}<h2>${q ? tr('Nenhum resultado', 'No results') : tr('Biblioteca vazia', 'Empty library')}</h2><p>${q ? tr('Tente outra palavra ou confira a grafia.', 'Try another word or check the spelling.') : tr('Os itens que você adicionar vão aparecer aqui.', 'Items you add will appear here.')}</p></div>`
     results.scrollTop = 0
-    draw()
   }
   query.oninput = update
   $('.modal-body').onkeydown = (event) => {
@@ -913,8 +928,10 @@ function toggleNew(open) {
 async function handle(command) {
   const [action, key, id] = command.split(':')
   switch (action) {
+    case 'start':
+      return start()
     case 'retry':
-      return refresh()
+      return refresh(true)
     case 'usage':
       return analyzeUsage()
     case 'copyPrompt':
@@ -1199,4 +1216,4 @@ export function mountPortal(connection, initial) {
   data = initial
   render()
 }
-if (!online) refresh().catch(failure)
+if (!online) start()

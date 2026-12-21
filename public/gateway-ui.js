@@ -25,7 +25,6 @@ export function mountGateway(root, ui) {
     logo,
     badge,
     button,
-    draw,
     agentName,
     review,
   } = ui
@@ -327,7 +326,6 @@ export function mountGateway(root, ui) {
     live.innerHTML = paused ? icon('play', 15) + tr(' Retomar', ' Resume') : icon('pause', 15) + tr(' Ao vivo', ' Live')
     live.setAttribute('aria-label', paused ? tr('Retomar atualização ao vivo', 'Resume live updates') : tr('Pausar atualização ao vivo', 'Pause live updates'))
     live.classList.toggle('gw-on', !paused)
-    draw()
   }
   function stop() {
     request++
@@ -356,7 +354,6 @@ export function mountGateway(root, ui) {
       }
       get('#gw-log').hidden = !next.recent.length
       showRecent()
-      if (!next.totals.calls) draw()
     } catch (error) {
       if (id !== request) return
       status.textContent = tr('Falha ao atualizar. ', 'Refresh failed. ') + error.message

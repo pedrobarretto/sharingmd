@@ -1,7 +1,10 @@
 import { createServer } from 'node:http'
-import { readFileSync } from 'node:fs'
+import { readFileSync, statSync } from 'node:fs'
 import { hostname, platform } from 'node:os'
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
+import { runInNewContext } from 'node:vm'
+import { promisify } from 'node:util'
+import { gzip } from 'node:zlib'
 import { catalog, library, locked, pinMemory, remove, save } from './store.js'
 import {
   agents,
@@ -32,7 +35,7 @@ const files = {
   '/language.js': ['public/language.js', 'text/javascript'],
   '/style.css': ['public/style.css', 'text/css'],
   '/icon.svg': ['assets/icon.svg', 'image/svg+xml'],
-  '/icons.js': ['node_modules/lucide/dist/umd/lucide.min.js', 'text/javascript'],
+  '/icons.js': [icons, 'text/javascript'],
   '/inter.woff2': [
     'node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2',
     'font/woff2',
@@ -43,9 +46,48 @@ const files = {
   ],
 }
 
-async function api(url, data, desktop) {
-  switch (url) {
-    case '/api/state': {
+const read = (file) => readFileSync(new URL('../' + file, import.meta.url))
+const compress = promisify(gzip)
+
+// The dashboard uses a few dozen of Lucide's icons. Send only those its files mention, not the whole set.
+function icons() {
+  const context = {}
+  runInNewContext(read('node_modules/lucide/dist/umd/lucide.min.js').toString(), context)
+  const all = context.lucide.icons
+  const used = {}
+  for (const [file] of Object.values(files)) {
+    if (!/^public.*\.(js|html)$/.test(file)) continue
+    for (const [, name] of read(file).toString().matchAll(/['"`]([a-z][a-z0-9]*(?:-[a-z0-9]+)*)['"`]/g)) {
+      const key = name.replace(/(?:^|-)(.)/g, (_, letter) => letter.toUpperCase())
+      if (Object.hasOwn(all, key)) used[key] = all[key]
+    }
+  }
+  return Buffer.from('window.lucide=' + JSON.stringify({ icons: used }))
+}
+
+const assets = new Map()
+async function asset(url) {
+  const [source, type] = files[url]
+  const stamp = typeof source === 'function' || statSync(new URL('../' + source, import.meta.url)).mtimeMs
+  const saved = assets.get(url)
+  if (saved?.stamp === stamp) return saved
+  const raw = typeof source === 'function' ? source() : read(source)
+  const entry = {
+    stamp,
+    type,
+    raw,
+    zipped: type.startsWith('font/') ? null : await compress(raw),
+    tag: '"' + createHash('sha256').update(raw).digest('base64url').slice(0, 22) + '"',
+  }
+  assets.set(url, entry)
+  return entry
+}
+
+async function state(desktop) {
+  // Git has its own locks. Reading it outside ours keeps agents from waiting on the dashboard.
+  const [sync, rest] = await Promise.all([
+    syncInfo(),
+    locked(() => {
       const items = catalog()
       return {
         ...items,
@@ -54,7 +96,6 @@ async function api(url, data, desktop) {
         access: access(),
         machine: hostname(),
         os: platform(),
-        sync: await syncInfo(),
         agents: Object.keys(agents).map((key) => status(key, items)),
         available: discoverSkills(),
         servers: discoverServers(),
@@ -62,7 +103,13 @@ async function api(url, data, desktop) {
         device: device(),
         devices: devices(),
       }
-    }
+    }),
+  ])
+  return { ...rest, sync }
+}
+
+async function api(url, data) {
+  switch (url) {
     case '/api/tools':
       return toolList(data.key)
     case '/api/access':
@@ -116,11 +163,20 @@ export function start(port, desktop = false) {
       return
     }
     try {
+      const zip = /\bgzip\b/.test(req.headers['accept-encoding'])
       if (req.method === 'GET' && Object.hasOwn(files, req.url)) {
-        const [file, type] = files[req.url]
-        const raw = readFileSync(new URL('../' + file, import.meta.url))
+        const { type, raw, zipped, tag } = await asset(req.url)
+        // Browsers keep these files but ask before each use, so an update shows up at once.
+        res.setHeader('Cache-Control', 'no-cache')
+        res.setHeader('ETag', tag)
+        res.setHeader('Vary', 'Accept-Encoding')
+        if (req.headers['if-none-match'] === tag) {
+          res.writeHead(304).end()
+          return
+        }
+        if (zip && zipped) res.setHeader('Content-Encoding', 'gzip')
         res.writeHead(200, { 'Content-Type': type })
-        res.end(raw)
+        res.end(zip && zipped ? zipped : raw)
         return
       }
       if (
@@ -145,7 +201,8 @@ export function start(port, desktop = false) {
       const body = JSON.parse(raw)
       let result
       // Session history is independent of the library. Don't block MCP writes during a scan.
-      if (req.url === '/api/sync') result = await sync(body.remote)
+      if (req.url === '/api/state') result = await state(desktop)
+      else if (req.url === '/api/sync') result = await sync(body.remote)
       else if (req.url === '/api/activity') result = await activity(body)
       else if (req.url === '/api/clearActivity') clearActivity()
       else if (req.url === '/api/installedStatus') result = await installedStatus()
@@ -157,9 +214,13 @@ export function start(port, desktop = false) {
         } finally {
           analyzing = false
         }
-      } else result = await locked(() => api(req.url, body, desktop))
+      } else result = await locked(() => api(req.url, body))
+      const text = JSON.stringify(result ?? {})
+      // Worth it when the dashboard is opened through an SSH tunnel.
+      const packed = zip && text.length > 4096 && (await compress(text))
+      if (packed) res.setHeader('Content-Encoding', 'gzip')
       res.writeHead(200, { 'Content-Type': 'application/json' })
-      res.end(JSON.stringify(result ?? {}))
+      res.end(packed || text)
     } catch (e) {
       res.writeHead(400, { 'Content-Type': 'application/json' })
       res.end(JSON.stringify({ error: e.message }))
