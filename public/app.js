@@ -111,7 +111,7 @@ setInterval(() => {
 const number = (value) => value.toLocaleString(locale)
 const compact = new Intl.NumberFormat(locale, { notation: 'compact', maximumFractionDigits: 1 })
 // Models split text differently. About four characters each is close enough to compare sizes.
-const tokens = (characters) => '≈ ' + compact.format(Math.max(1, Math.round(characters / 4)))
+const tokens = (characters) => '≈\u00a0' + compact.format(Math.max(1, Math.round(characters / 4)))
 const plural = (count, one, many) => number(count) + ' ' + (count === 1 ? one : many)
 const slug = (title) =>
   title

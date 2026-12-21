@@ -2024,6 +2024,16 @@ tbody th {
   .server .badge {
     font-size: 11px;
   }
+  .device-row {
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+  .device-row .details {
+    flex: 1 1 60%;
+  }
+  .device-row .open-link {
+    margin-left: 47px;
+  }
   .device-row .badge {
     display: none;
   }
