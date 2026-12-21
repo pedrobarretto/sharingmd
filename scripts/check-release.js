@@ -26,7 +26,8 @@ try {
   assert.match(portalPage, /<script src="\/theme.js"><\/script>[\s\S]*<link rel="stylesheet"/)
   assert.match(homepage, /<script src="\/head.js"><\/script>[\s\S]*<link rel="stylesheet"/)
   // The page has to be complete without JavaScript, and the strict CSP blocks inline styles and scripts.
-  assert.doesNotMatch(homepage, /PROMPT_LOCAL|INSTALL_COMMAND|VERSION/)
+  const brief = readFileSync('dist/llms.txt', 'utf8')
+  assert.doesNotMatch(homepage + brief, /PROMPT_LOCAL|INSTALL_COMMAND|VERSION/)
   assert.ok(homepage.includes('sharingmd-' + version + '.tgz to a temporary file'))
   assert.doesNotMatch(homepage, / style="|<style|<script(?![^>]*( src=|application\/ld\+json))/)
   JSON.parse(homepage.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1])
@@ -36,6 +37,8 @@ try {
     'landing.css',
     'sans.woff2',
     'mono.woff2',
+    'robots.txt',
+    'sitemap.xml',
     'share.png',
     'theme.js',
     'language.js',

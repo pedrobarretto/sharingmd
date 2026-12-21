@@ -14,7 +14,7 @@ const breakable = (command) =>
 // so the page is complete without JavaScript and for crawlers that don't run it.
 export async function renderSite(dist, { version, macVersion }) {
   const { instructions, installCommand } = await import(pathToFileURL(resolve(dist, 'setup.js')).href)
-  for (const page of ['index.html', 'portal/index.html']) {
+  for (const page of ['index.html', 'portal/index.html', 'llms.txt']) {
     const file = resolve(dist, page)
     writeFileSync(
       file,
