@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { resolve } from 'node:path'
 import { execFile } from 'node:child_process'
 import { readFileSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs'
+import { setTimeout as delay } from 'node:timers/promises'
 
 process.umask(0o077)
 const {
@@ -95,7 +96,10 @@ Biblioteca: ${library}`
   }
   if (command === 'sync' && values.watch) {
     // Keep a server in step with the other devices, including their removal requests.
-    for (;;) {
+    // When a service manager asks it to stop, finish the current sync first.
+    const stop = new AbortController()
+    for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => stop.abort())
+    while (!stop.signal.aborted) {
       try {
         const result = await sync(arg)
         for (const r of result.removals ?? [])
@@ -103,8 +107,9 @@ Biblioteca: ${library}`
       } catch (error) {
         console.error(new Date().toISOString(), error.message)
       }
-      await new Promise((done) => setTimeout(done, 60000))
+      await delay(60000, null, { signal: stop.signal }).catch(() => {})
     }
+    return
   }
   if (command === 'sync') return sync(arg)
   if (command === 'reconcile') return { logins: await (await import('./reconcile.js')).reconcileAll() }

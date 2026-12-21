@@ -68,11 +68,9 @@ export function treeDigest(dir) {
   const digest = createHash('sha256')
   function visit(base) {
     for (const name of fs.readdirSync(join(dir, base)).sort()) {
-      if (
-        /^(\.git|\.gitattributes|\.gitmodules|\.env.*|node_modules|\.ssh|\.DS_Store|.*\.(pem|key))$/i.test(
-          name,
-        )
-      )
+      // Finder leaves this file in folders that someone opened. Sync never sends it.
+      if (name === '.DS_Store') continue
+      if (/^(\.git|\.gitattributes|\.gitmodules|\.env.*|node_modules|\.ssh|.*\.(pem|key))$/i.test(name))
         throw Error('Remova o arquivo ou pasta da skill antes de compartilhar: ' + name)
       const relative = join(base, name)
       const file = join(dir, relative)
