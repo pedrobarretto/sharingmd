@@ -280,7 +280,7 @@ function conflict(conflicts, head) {
   const message =
     'Conflito em ' +
     conflicts.map(({ item }) => item).join(', ') +
-    '. Versão local preservada. Escolha qual manter na página Sincronização do painel ou use sharingmd sync --keep local|remote.'
+    '. Versão local preservada. Escolha qual manter na página Sincronização do painel ou use sharingmd sync --keep local (ou --keep remote).'
   return Object.assign(Error(message), { conflicts, head })
 }
 

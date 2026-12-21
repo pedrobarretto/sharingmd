@@ -38,20 +38,20 @@ export function createServers(ui) {
           : { label: tr('Sem login salvo', 'No saved login'), text: tr('Se o servidor pedir login, entre uma vez para todos os agentes do gateway.', 'If the server asks for a login, sign in once for every agent on the gateway.'), act: tr('Entrar', 'Sign in') }
       case 'ready':
         if (login.paired)
-          return { tone: 'good', label: tr('Login ativo', 'Signed in'), text: `${tr(`Compartilhado por ${from}, o único dispositivo que pode renovar este login.`, `Shared by ${from}, the only device that can renew this login.`)} ${login.expires ? tr(`O acesso atual vale até ${until(login.expires)}.`, `The current access lasts until ${until(login.expires)}.`) : ''} ${tr('Mantenha os dois sincronizando.', 'Keep both devices syncing.')}` }
+          return { tone: 'good', label: tr('Login ativo', 'Signed in'), text: `${tr(`Compartilhado por ${from}. Só esse dispositivo pode enviar um novo acesso.`, `Shared by ${from}. Only that device can send new access.`)} ${login.expires ? tr(`O acesso atual vale até ${until(login.expires)}.`, `The current access lasts until ${until(login.expires)}.`) : ''} ${tr('Mantenha os dois sincronizando.', 'Keep both devices syncing.')}` }
         if (!login.expires)
           return { tone: 'good', label: tr('Login ativo', 'Signed in'), text: tr('O servidor não informou até quando este acesso vale.', 'The server didn’t say how long this access lasts.') }
         return login.renews
           ? { tone: 'good', label: tr('Login ativo', 'Signed in'), text: tr(`Renova sozinho. O acesso atual vale até ${until(login.expires)}.`, `Renews itself. The current access lasts until ${until(login.expires)}.`) }
           : { tone: ending(login) ? 'warn' : 'good', label: ending(login) ? tr('Termina em breve', 'Ending soon') : tr('Login ativo', 'Signed in'), text: tr(`Este login não se renova. Entre de novo até ${until(login.expires)}.`, `This login can’t renew itself. Sign in again by ${until(login.expires)}.`), act: ending(login) && again }
       case 'renews':
-        return { tone: 'good', label: tr('Login ativo', 'Signed in'), text: login.refused ? tr('O servidor recusou o último acesso. A próxima chamada de um agente tenta renovar o login.', 'The server refused the last access. The next agent call tries to renew the login.') : tr(`O último acesso venceu ${ago(login.expires)}. A próxima chamada de um agente renova o login.`, `The last access expired ${ago(login.expires)}. The next agent call renews the login.`) }
+        return { tone: 'good', label: tr('Login ativo', 'Signed in'), text: login.refused ? tr('O servidor recusou o último acesso. A próxima chamada de um agente tenta renovar o login.', 'The server refused the last access. The next agent call tries to renew the login.') : tr(`O último acesso expirou ${ago(login.expires)}. A próxima chamada de um agente tenta renovar o login.`, `The last access expired ${ago(login.expires)}. The next agent call tries to renew the login.`) }
       case 'signin':
         return { tone: 'warn', label: tr('Entre de novo', 'Sign in again'), text: login.refused ? tr('O servidor deixou de aceitar este login.', 'The server stopped accepting this login.') : tr(`O acesso terminou ${ago(login.expires)} e este login não se renova.`, `Access ended ${ago(login.expires)} and this login can’t renew itself.`), act: again }
       case 'waiting':
-        return { tone: 'warn', label: tr('Espera a origem', 'Waiting for its origin'), text: `${login.expires && login.expires <= Date.now() ? tr(`O acesso compartilhado por ${from} venceu ${ago(login.expires)}.`, `The access shared by ${from} expired ${ago(login.expires)}.`) : tr(`O servidor deixou de aceitar o acesso compartilhado por ${from}.`, `The server stopped accepting the access shared by ${from}.`)} ${tr(`Sincronize ${from} e depois este dispositivo.`, `Sync ${from} first, then this device.`)}`, wait: true }
+        return { tone: 'warn', label: tr('Falta sincronizar', 'Sync needed'), text: `${login.expires && login.expires <= Date.now() ? tr(`O acesso compartilhado por ${from} expirou ${ago(login.expires)}.`, `The access shared by ${from} expired ${ago(login.expires)}.`) : tr(`O servidor deixou de aceitar o acesso compartilhado por ${from}.`, `The server stopped accepting the access shared by ${from}.`)} ${tr(`Sincronize ${from} e depois este dispositivo.`, `Sync ${from} first, then this device.`)}`, wait: true }
       case 'unavailable':
-        return { tone: 'warn', label: tr('Login indisponível', 'Login unavailable'), text: tr('Não foi possível ler o login salvo. Se ele veio de outro dispositivo, sincronize. Se não resolver, saia e entre de novo.', 'Couldn’t read the saved login. If it came from another device, sync. If that doesn’t help, sign out and sign in again.') }
+        return { tone: 'warn', label: tr('Login indisponível', 'Login unavailable'), text: tr('Não foi possível ler o login salvo. Se ele foi compartilhado com este dispositivo, sincronize e confira o arquivo da chave. Se não, saia e entre de novo.', 'Couldn’t read the saved login. If it was shared with this device, sync and check the key file. Otherwise, sign out and sign in again.') }
       default:
         return { tone: 'warn', label: tr('Entre de novo', 'Sign in again'), text: tr('A configuração mudou depois do login. O acesso salvo só vale para a anterior.', 'The settings changed after you signed in. The saved login only works with the previous ones.'), act: again }
     }
@@ -87,14 +87,14 @@ export function createServers(ui) {
             ? `${plural(entry.tools, tr('ferramenta', 'tool'), tr('ferramentas', 'tools'))} · ${tokens(entry.size)} ${tr('tokens por sessão', 'tokens per session')}${entry.blocked ? ` · ${plural(entry.blocked, tr('bloqueada', 'blocked'), tr('bloqueadas', 'blocked'))}` : ''}`
             : entry === false
               ? tr('Sem resposta na última conexão', 'No answer in the last connection')
-              : tr('Será medido na próxima sessão', 'Measured in the next session')
+              : tr('Estimativa na próxima sessão', 'Estimated in its next session')
       return `<div class="line">${logo(agent.id)}<div class="details"><strong>${agent.name}</strong><small>${text}</small></div></div>`
     })
     const tools = Object.entries(listed ?? {}).sort((a, b) => b[1] - a[1])
     const largest = tools[0]?.[1] ?? 1
     const lines = config.type === 'http' ? [['URL', config.url], config.tokenEnv && [tr('Variável do token', 'Token variable'), config.tokenEnv]] : [[tr('Comando', 'Command'), address(config)], config.env?.length && [tr('Variáveis', 'Variables'), config.env.join(', ')]]
     return `<section class="state ${state.tone ?? ''}" data-key="login"><div class="state-line">${icon(state.tone === 'good' ? 'circle-check' : state.tone ? 'triangle-alert' : 'info', 18)}<div><strong>${state.label}</strong><p>${state.text}</p></div></div>
-      ${login?.shared ? `<p class="aside">${icon('share-2', 15)}${tr('Compartilhado com seus outros dispositivos, criptografado.', 'Shared with your other devices, encrypted.')}</p>` : ''}
+      ${login?.shared ? `<p class="aside">${icon('share-2', 15)}${tr('Compartilhamento ativado. O acesso criptografado é enviado quando você sincroniza.', 'Sharing is on. Encrypted access goes out when you sync.')}</p>` : ''}
       ${checked?.id === id ? `<p class="aside ${checked.tone}" role="status">${icon(checked.tone === 'good' ? 'circle-check' : 'triangle-alert', 15)}${checked.text}</p>` : ''}
       <div class="actions">${state.act ? button('signIn:' + id, state.act, 'log-in', 'primary') : ''}${state.wait ? button('sync', tr('Sincronizar', 'Sync'), 'refresh-cw', 'primary') : ''}${state.outside ? `<a class="secondary" href="#gateway">${tr('Abrir o Gateway', 'Open Gateway')}${arrow}</a>` : ''}${saved && !['signin', 'inactive'].includes(login.state) ? button('checkLogin:' + id, tr('Verificar conexão', 'Check connection'), 'plug-zap') : ''}
       ${['ready', 'renews'].includes(login?.state) && !login.paired && !login.shared ? button('shareLogin:' + id, tr('Compartilhar login', 'Share login'), 'share-2') : ''}${login?.shared ? button('shareLogin:' + id, tr('Conectar outro dispositivo', 'Connect another device'), 'share-2') + button('unshareLogin:' + id, tr('Parar de compartilhar', 'Stop sharing')) : ''}${login?.state === 'none' ? button('pairLogin:' + id, tr('Usar login de outro dispositivo', 'Use a login from another device'), 'key-round') : ''}${saved ? button('logout:' + id, tr('Sair', 'Sign out'), 'log-out') : ''}</div></section>
@@ -136,14 +136,14 @@ export function createServers(ui) {
   }
 
   const problems = (id, host) => ({
-    approval: tr('Este servidor mudou depois que você o aprovou. Revise o agente em Agentes e entre de novo.', 'This server changed after you approved it. Review the agent under Agents, then sign in again.'),
+    approval: tr('Este servidor mudou depois que você o aprovou. Aprove a mudança em Agentes e entre de novo.', 'This server changed after you approved it. Approve the change under Agents, then sign in again.'),
     storage: tr('Não foi possível salvar o login. Confira se você é o dono da pasta ~/.sharingmd/oauth e tente de novo.', 'Couldn’t save the login. Check that you own the ~/.sharingmd/oauth folder, then try again.'),
     issuer: `${tr('Este servidor faz login em outro endereço. Confirme esse endereço com o provedor e execute no terminal:', 'This server signs people in at another address. Confirm that address with the provider, then run this in your terminal:')} <code>sharingmd oauth login ${esc(id)} https://…</code>`,
     timeout: tr('O prazo de três minutos acabou. Tente de novo.', 'The three minutes ran out. Try again.'),
     denied: tr('A autorização foi recusada ou voltou incompleta. Nada foi salvo.', 'The request was declined or came back incomplete. Nothing was saved.'),
     exchange: tr(`${esc(host)} não concluiu o login. Tente de novo.`, `${esc(host)} didn’t finish the sign-in. Try again.`),
-    token: tr('O servidor respondeu com um login que o SharingMD não aceita. Nada foi salvo.', 'The server answered with a login SharingMD can’t accept. Nothing was saved.'),
-    oauth: tr('Não foi possível iniciar o login. O servidor pode estar fora do ar ou não aceitar o registro automático de aplicativos.', 'Couldn’t start the sign-in. The server may be offline or may not accept automatic app registration.'),
+    token: tr('O SharingMD não conseguiu usar o login enviado pelo servidor. Nada foi salvo. Se continuar, fale com o provedor.', 'SharingMD couldn’t use the login the server sent. Nothing was saved. If it keeps happening, contact the provider.'),
+    oauth: tr('Não foi possível iniciar o login. Confira se o servidor está no ar. Se estiver, pergunte ao provedor se ele aceita o registro automático de aplicativos.', 'Couldn’t start the sign-in. Check that the server is online. If it is, ask the provider whether it accepts automatic app registration.'),
   })
   // The return address only works on the computer that runs SharingMD. Say so before it fails.
   const elsewhere = () => (ui.data.os === 'darwin') !== /Mac/.test(navigator.platform)
@@ -154,7 +154,7 @@ export function createServers(ui) {
       loginOf(id)?.shared &&
       !(await ask({
         title: tr('Entrar de novo encerra o compartilhamento', 'Signing in again stops sharing'),
-        text: tr('Os outros dispositivos perdem o acesso até você compartilhar o novo login com eles.', 'Your other devices lose access until you share the new login with them.'),
+        text: tr('Isso encerra o compartilhamento atual. Para os outros dispositivos voltarem a ter acesso, compartilhe o novo login e sincronize.', 'This stops the current sharing. To give your other devices access again, share the new login and sync.'),
         confirm: tr('Entrar de novo', 'Sign in again'),
       }))
     )
@@ -180,7 +180,7 @@ export function createServers(ui) {
       show(
         'ready',
         tr('Continue no navegador', 'Continue in your browser'),
-        `${tr(`Confira se o endereço é <strong>${esc(provider)}</strong> e leia as permissões antes de aceitar. O link vale por três minutos.`, `Check that the address is <strong>${esc(provider)}</strong> and read the permissions before you accept. The link works for three minutes.`)}${elsewhere() ? `</p><p class="aside warn">${icon('triangle-alert', 15)}<span>${tr(`O SharingMD roda em ${esc(ui.data.machine)} e só um navegador nesse computador consegue concluir o login. Se você abriu o painel por SSH, entre pelo seu computador e compartilhe o login.`, `SharingMD runs on ${esc(ui.data.machine)}, and only a browser on that computer can finish the sign-in. If you opened this dashboard over SSH, sign in on your own computer and share the login.`)}</span>` : ''}`,
+        `${tr(`Confira se o endereço é <strong>${esc(provider)}</strong> e leia as permissões antes de aceitar. O link vale por três minutos.`, `Check that the address is <strong>${esc(provider)}</strong> and read the permissions before you accept. The link works for three minutes.`)}${elsewhere() ? `</p><p class="aside warn">${icon('triangle-alert', 15)}<span>${tr(`Para concluir, abra um navegador em ${esc(ui.data.machine)}. Se você abriu o painel por SSH, entre pelo SharingMD do seu computador e compartilhe o login com ${esc(ui.data.machine)}.`, `To finish, open a browser on ${esc(ui.data.machine)}. If you opened the dashboard over SSH, sign in through SharingMD on your own computer and share the login with ${esc(ui.data.machine)}.`)}</span>` : ''}`,
         `<a class="primary" id="authorize" href="${esc(authorize)}" target="_blank" rel="noopener noreferrer"><span>${tr(`Continuar em ${esc(provider)}`, `Continue to ${esc(provider)}`)}</span>${icon('arrow-up-right', 16)}</a>`,
       )
       $('#authorize', root).focus()
@@ -212,7 +212,7 @@ export function createServers(ui) {
   function share(id) {
     const login = loginOf(id)
     const steps = (file) => `<ol class="steps-list"><li><strong>${tr('Sincronize este dispositivo.', 'Sync this device.')}</strong> ${button('sync', tr('Sincronizar', 'Sync'), 'refresh-cw')}</li>
-      <li><strong>${tr('Copie a chave para o outro dispositivo por um canal privado.', 'Copy the key to the other device through a private channel.')}</strong><small>${tr('Por exemplo, com scp. Nunca pelo Git nem por mensagem: a chave vale como uma senha.', 'For example, with scp. Never through Git or a chat: the key works like a password.')}</small><span class="copyable"><code id="keyFile">${esc(file)}</code>${button('copy:keyFile', tr('Copiar', 'Copy'), 'copy')}</span></li>
+      <li><strong>${tr('Copie o arquivo da chave para cada dispositivo por um canal privado.', 'Copy the key file to each device through a private channel.')}</strong><small>${tr('Por exemplo, com scp, uma vez por dispositivo. Nunca envie pelo Git nem por mensagem: a chave vale como uma senha.', 'For example, with scp, once per device. Never send it through Git or chat: the key works like a password.')}</small><span class="copyable"><code id="keyFile">${esc(file)}</code>${button('copy:keyFile', tr('Copiar', 'Copy'), 'copy')}</span></li>
       <li><strong>${tr('No outro dispositivo, sincronize e use a chave.', 'On the other device, sync and use the key.')}</strong><small>${tr(`Abra ${esc(id)} em Servidores MCP e escolha “Usar login de outro dispositivo”.`, `Open ${esc(id)} under MCP servers and choose “Use a login from another device”.`)}</small></li></ol>`
     const title = tr(`Compartilhar o login de ${id}`, `Share the login for ${id}`)
     const start = async () => {
@@ -226,8 +226,8 @@ export function createServers(ui) {
     if (login.shared) return start()
     dialog(
       title,
-      `<p>${tr('Seus outros dispositivos usam este login sem entrar de novo. Sua biblioteca Git guarda o acesso criptografado, e só quem tem a chave consegue abrir.', 'Your other devices use this login without signing in again. Your Git library keeps the access encrypted, and only someone with the key can open it.')}</p>
-      <ul class="facts"><li>${icon('refresh-cw', 16)}<span>${login.renews ? tr('Só este dispositivo renova o login. Mantenha-o sincronizando para os outros não perderem o acesso.', 'Only this device renews the login. Keep it syncing so the others don’t lose access.') : `${tr('Este login não se renova.', 'This login can’t renew itself.')} ${login.expires ? tr(`Os outros dispositivos perdem o acesso ${distance(login.expires)}.`, `Your other devices lose access ${distance(login.expires)}.`) : tr('Os outros dispositivos perdem o acesso quando ele vencer.', 'Your other devices lose access when it expires.')}`}</span></li>
+      `<p>${tr('Seus outros dispositivos usam este login sem entrar de novo. Ao sincronizar, o repositório Git recebe um acesso temporário e criptografado. O segredo que renova o login nunca sai deste dispositivo.', 'Your other devices use this login without signing in again. When you sync, your Git repository gets temporary, encrypted access. The secret that renews the login never leaves this device.')}</p>
+      <ul class="facts"><li>${icon('refresh-cw', 16)}<span>${login.renews ? tr('Só este dispositivo pode renovar o login. Se ele ficar desligado ou sem sincronizar, os outros perdem o acesso quando o atual expirar.', 'Only this device can renew the login. If it stays off or doesn’t sync, the others lose access when the current one expires.') : `${tr('Este login não se renova.', 'This login can’t renew itself.')} ${login.expires ? tr(`Os outros dispositivos perdem o acesso ${distance(login.expires)}.`, `Your other devices lose access ${distance(login.expires)}.`) : tr('Os outros dispositivos perdem o acesso quando ele expirar.', 'Your other devices lose access when it expires.')}`}</span></li>
       <li>${icon('key-round', 16)}<span>${tr('Quem tiver a biblioteca e a chave usa esta conta. O Git guarda versões antigas: para cortar o acesso, revogue também no provedor.', 'Anyone with the library and the key can use this account. Git keeps older versions, so revoke access with the provider too when you need to cut it off.')}</span></li></ul>
       <div class="form-actions">${button('close', tr('Cancelar', 'Cancel'))}<button class="primary" id="startSharing">${icon('share-2', 16)}<span>${tr('Compartilhar', 'Share')}</span></button></div>`,
     )
@@ -236,7 +236,7 @@ export function createServers(ui) {
   function pair(id) {
     dialog(
       tr('Usar login de outro dispositivo', 'Use a login from another device'),
-      `<form id="editForm"><p>${tr(`No dispositivo que já tem o login, abra ${esc(id)} e escolha “Compartilhar login”. Copie a chave para ${esc(ui.data.machine)} por um canal privado e informe onde ela está.`, `On the device that already has the login, open ${esc(id)} and choose “Share login”. Copy the key to ${esc(ui.data.machine)} through a private channel, then enter where it is.`)}</p>
+      `<form id="editForm"><p>${tr(`No dispositivo que já tem o login, abra ${esc(id)}, escolha “Compartilhar login” e sincronize. Copie o arquivo da chave para ${esc(ui.data.machine)} por um canal privado. Depois, sincronize aqui e informe o caminho dele.`, `On the device that already has the login, open ${esc(id)}, choose “Share login” and sync. Copy the key file to ${esc(ui.data.machine)} through a private channel. Then sync here and enter its path.`)}</p>
       <label>${tr('Caminho do arquivo da chave', 'Path to the key file')}<input name="key" required autocomplete="off" spellcheck="false" placeholder="/home/ana/${esc(id)}.key"></label>
       <small>${tr('Só o seu usuário pode ter acesso ao arquivo. Se for preciso, use <code>chmod 600</code>.', 'Only your user may have access to the file. If needed, use <code>chmod 600</code>.')}</small>
       <div class="form-actions">${button('server:' + id, tr('Voltar', 'Back'))}<button class="primary">${tr('Usar login', 'Use login')}</button></div></form>`,
@@ -247,7 +247,7 @@ export function createServers(ui) {
       working(async () => {
         await api('pairLogin', { id, key })
         await reload()
-        toast(tr('Login conectado. Reinicie os agentes que já estavam abertos.', 'Login connected. Restart any agents that were already open.'))
+        toast(tr('Login compartilhado pronto. Reinicie os agentes que já estavam abertos.', 'Shared login ready. Restart any agents that were already open.'))
         await sheet(id)
       }, event.submitter).catch(ui.failure)
     }
@@ -312,7 +312,7 @@ export function createServers(ui) {
         if (
           !(await ask({
             title: tr('Parar de compartilhar este login?', 'Stop sharing this login?'),
-            text: tr('Os outros dispositivos perdem o acesso na próxima sincronização. O histórico do Git pode guardar um acesso ainda válido: para cortá-lo já, revogue no provedor.', 'Your other devices lose access with their next sync. The Git history may keep an access that still works, so revoke it with the provider to cut it off now.'),
+            text: tr('Os outros dispositivos perdem o acesso depois que você sincronizar este e, em seguida, cada um deles. O histórico do Git pode guardar um acesso ainda válido: para cortá-lo já, revogue no provedor.', 'Your other devices lose access once you sync this device and then each of them. The Git history may keep an access that still works, so revoke it with the provider to cut it off now.'),
             confirm: tr('Parar de compartilhar', 'Stop sharing'),
           }))
         )
@@ -324,7 +324,7 @@ export function createServers(ui) {
         if (
           !(await ask({
             title: tr(`Sair de ${key}?`, `Sign out of ${key}?`),
-            text: (loginOf(key)?.shared ? tr('Os outros dispositivos também perdem este login. ', 'Your other devices also lose this login. ') : '') + tr('Os agentes deste dispositivo ficam sem este servidor. O acesso no provedor continua até você revogá-lo.', 'Agents on this device lose this server. The access stays valid with the provider until you revoke it.'),
+            text: (loginOf(key)?.shared ? tr('O compartilhamento também termina quando você sincronizar. ', 'Sharing also stops once you sync. ') : '') + tr('Os agentes deste dispositivo ficam sem este servidor. Sair não revoga o acesso no provedor.', 'Agents on this device lose this server. Signing out doesn’t revoke the access with the provider.'),
             confirm: tr('Sair', 'Sign out'),
           }))
         )

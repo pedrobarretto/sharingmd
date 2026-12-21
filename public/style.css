@@ -80,7 +80,7 @@ html {
   transition: background-color 150ms ease;
 }
 /* The strip kept for the scroll bar dims with the page behind a dialog. */
-html:has(:is(#modal, #ask)[open]) {
+html:has(:is(#modal, #ask, #cloud)[open]) {
   background: color-mix(in srgb, #131410 40%, var(--paper));
 }
 body {
@@ -1124,7 +1124,7 @@ mark {
 [data-input='keyboard'] :is(#modal, #ask)::backdrop {
   transition: none;
 }
-body:has(:is(#modal, #ask)[open]) {
+body:has(:is(#modal, #ask, #cloud)[open]) {
   overflow: hidden;
 }
 .modal-head {

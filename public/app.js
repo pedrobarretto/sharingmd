@@ -345,7 +345,7 @@ async function start() {
     await refresh()
   } catch (error) {
     if (data || document.body.classList.contains('locked')) return failure(error)
-    $('main').innerHTML = `<section class="panel empty">${emptyMark('cloud-off')}<div><h1>${tr('A biblioteca não abriu', 'The library didn’t open')}</h1><p role="alert">${esc(error.message)}</p></div>${button('start', tr('Tentar agora', 'Try now'), 'refresh-cw', 'primary')}<small>${tr('Uma nova tentativa acontece a cada 5 segundos.', 'Trying again every 5 seconds.')}</small></section>`
+    $('main').innerHTML = `<section class="panel empty" role="alert">${emptyMark('cloud-off')}<div><h1>${tr('A biblioteca não abriu', 'The library didn’t open')}</h1><p role="alert">${esc(error.message)}</p></div>${button('start', tr('Tentar agora', 'Try now'), 'refresh-cw', 'primary')}<small>${tr('Uma nova tentativa acontece a cada 5 segundos.', 'Trying again every 5 seconds.')}</small></section>`
     reopen = setTimeout(start, 5000)
   }
 }
@@ -813,7 +813,7 @@ function editor(kind, id, preview) {
         ? tr('Salvo na sua biblioteca online.', 'Saved to your online library.')
         : kind === 'memories'
           ? tr('Memória salva.', 'Memory saved.')
-          : tr('Salvo. Falta aprovar nos agentes.', 'Saved. Your agents need your approval.'),
+          : tr('Salvo. Os agentes recebem quando você aprovar.', 'Saved. Your agents get it once you approve.'),
       () => (online || kind === 'memories' ? {} : { about: 'agents', label: tr('Revisar', 'Review'), action: async () => (location.hash = 'agents') }),
     ).catch(failure)
   }
@@ -1047,7 +1047,7 @@ async function handle(command) {
         online &&
         !(await ask({
           title: tr('Excluir ', 'Delete ') + name + '?',
-          text: tr('O item sai da sua conta online. Esta ação não pode ser desfeita.', 'It leaves your online account. This can’t be undone.'),
+          text: tr('O item será excluído para sempre da sua biblioteca online.', 'This permanently deletes it from your online library.'),
           confirm: tr('Excluir', 'Delete'),
         }))
       )

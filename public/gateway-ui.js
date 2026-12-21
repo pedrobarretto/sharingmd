@@ -76,7 +76,7 @@ export async function configureAgent(key, ui) {
       ${mode('gateway', tr('Gateway local', 'Local gateway'), tr('Bloqueie ferramentas, veja as chamadas e use um login para todos os agentes.', 'Block tools, see calls and use one login for every agent.'))}
     </div>
     <small id="gw-revoke" class="aside warn" hidden>${icon('triangle-alert', 15)}${tr('Ao salvar o modo direto, o gateway para de atender este agente até você aplicar a nova conexão.', 'Saving direct mode stops the gateway for this agent until you apply the new connection.')}</small>
-    <section><h3>${tr('Itens da biblioteca', 'Library items')}</h3><small>${tr('Marque o que este agente recebe. O que ele já tinha não muda.', 'Choose what this agent gets. What it already had doesn’t change.')}</small>
+    <section><h3>${tr('Itens da biblioteca', 'Library items')}</h3><small>${tr('Escolha quais itens da biblioteca este agente pode usar. O que foi configurado fora do SharingMD não muda.', 'Choose which library items this agent can use. Items set up outside SharingMD don’t change.')}</small>
       ${group('Skills', data.skills, 'skill', disabledSkills, tr('Nenhuma skill na biblioteca.', 'No skills in your library.'))}
       ${group(tr('Servidores MCP', 'MCP servers'), data.mcps, 'server', disabledServers, tr('Nenhum servidor na biblioteca.', 'No servers in your library.'))}
     </section>
@@ -93,7 +93,7 @@ export async function configureAgent(key, ui) {
         .join('')}</select></label>
       <small>${tr('Vale para ferramentas marcadas como somente leitura, em servidores sem login. Os dados podem estar desatualizados até o fim do prazo.', 'Applies to tools marked as read-only, on servers without a login. Data may be out of date until the time runs out.')}</small>
     </section>
-    <small>${tr('Bloqueios valem assim que você salva. Trocar o modo ou os itens pede uma revisão e o reinício do agente.', 'Blocks apply as soon as you save. Changing the mode or the items needs a review and an agent restart.')}</small>
+    <small>${tr('Bloquear ferramentas e desativar servidores vale assim que você salva. As outras mudanças pedem sua aprovação e o reinício do agente.', 'Blocking tools and turning off servers apply when you save. Other changes need your approval and an agent restart.')}</small>
     <div class="form-actions"><span id="gw-size" role="status"></span>${button('close', tr('Cancelar', 'Cancel'))}<button class="primary">${tr('Salvar e revisar', 'Save and review')}</button></div>
   </form>`,
     { label: `${logo(key)}${tr('Configurar ', 'Configure ')}${agentName(key)}` },

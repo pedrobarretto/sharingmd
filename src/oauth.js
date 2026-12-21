@@ -327,7 +327,7 @@ export async function oauthCommand(action, id, origin) {
         return { id, status: 'sharing', keyFile: path }
       }
       if (!origin || stat(file(id)) || stat(path))
-        throw Error('Informe o arquivo da chave. Um login existente deve ser mantido separado ou desconectado primeiro.')
+        throw Error('Informe o caminho do arquivo da chave. Para trocar um login existente, saia dele primeiro.')
       const key = pairingKey(origin)
       const digest = binding(id, config)
       receive(key, digest)

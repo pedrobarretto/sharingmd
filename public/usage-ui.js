@@ -48,7 +48,7 @@ export function createUsage(ui) {
   const measured = () => ui.data.agents.map((agent) => ({ ...agent, weight: weigh(agent.id) })).filter(({ weight }) => weight)
   const estimate = tr('Estimativa: cerca de 4 caracteres por token. Agentes que carregam ferramentas sob demanda usam menos.', 'Estimate: about 4 characters per token. Agents that load tools on demand use less.')
 
-  const later = tr('A medida aparece quando o agente abre a próxima sessão.', 'The measure appears when the agent opens its next session.')
+  const later = tr('A estimativa aparece depois que o agente abre uma nova sessão.', 'The estimate appears after the agent opens a new session.')
 
   // The short version for the overview.
   function overview() {
@@ -81,7 +81,7 @@ export function createUsage(ui) {
       ${bar(weight, weight.total)}${legend(parts.filter(({ key }) => weight[key]).map((part) => ({ ...part, value: percent(weight[part.key] / weight.total) })))}
       <ul class="weights">${weight.entries.slice(0, 5).map(row).join('')}</ul>
       ${weight.entries.length > 5 ? `<details class="more" data-key="more"><summary>${tr('Mais', 'More')} (${weight.entries.length - 5})</summary><ul class="weights">${weight.entries.slice(5).map(row).join('')}</ul></details>` : ''}
-      ${unused ? `<div class="tip-box" data-key="idle">${icon('lightbulb', 17)}<p><strong>${plural(unused.count, tr('ferramenta sem uso', 'unused tool'), tr('ferramentas sem uso', 'unused tools'))}</strong> ${tr(`em ${unused.days} dias de chamadas pelo gateway. Bloquear todas poupa ${tokens(unused.size)} tokens por sessão.`, `in ${unused.days} days of gateway calls. Blocking them all saves ${tokens(unused.size)} tokens per session.`)}</p>${button('configure:' + id, tr('Escolher', 'Choose'))}</div>` : ''}
+      ${unused ? `<div class="tip-box" data-key="idle">${icon('lightbulb', 17)}<p><strong>${plural(unused.count, tr('ferramenta sem uso', 'unused tool'), tr('ferramentas sem uso', 'unused tools'))}</strong> ${tr(`em ${unused.days} dias de chamadas pelo gateway. Bloquear todas pode poupar ${tokens(unused.size)} tokens em cada nova sessão.`, `in ${unused.days} days of gateway calls. Blocking them all could save ${tokens(unused.size)} tokens in each new session.`)}</p>${button('configure:' + id, tr('Escolher', 'Choose'))}</div>` : ''}
       ${notes.length ? `<small data-key="notes">${notes.join(' ')}</small>` : ''}</section>`
   }
   // Tools the gateway offers that nobody called. Needs a week of history to mean something.
@@ -147,7 +147,7 @@ export function createUsage(ui) {
     const stat = (title, value, note) => `<div class="panel stat plain"><div><span class="stat-label">${title}</span><b>${value}</b><small>${note}</small></div></div>`
     const activity = recent.length
       ? `<div class="stats">${stat(tr('Chamadas MCP', 'MCP calls'), number(totals.mcps), plural(report.tools.length, tr('ferramenta', 'tool'), tr('ferramentas', 'tools')))}
-          ${filters.server ? stat(tr('Ferramentas usadas', 'Tools used'), number(report.tools.length), tr('neste servidor', 'on this server')) : stat(tr('Usos de skills', 'Skill uses'), number(totals.skills), tr(`${number(totals.reads)} só leram o SKILL.md`, `${number(totals.reads)} only read SKILL.md`))}
+          ${filters.server ? stat(tr('Ferramentas usadas', 'Tools used'), number(report.tools.length), tr('neste servidor', 'on this server')) : stat(tr('Usos de skills', 'Skill uses'), number(totals.skills), tr(`${number(totals.reads)} só pela leitura do SKILL.md`, `${number(totals.reads)} from only reading SKILL.md`))}
           ${stat(tr('Chamadas com erro', 'Failed calls'), totals.known ? percent(totals.errors / totals.known) : '—', tr(`${number(totals.errors)} de ${number(totals.known)} com resultado`, `${number(totals.errors)} of ${number(totals.known)} with a result`))}</div>
         <section class="panel chart-panel"><div class="panel-head"><h2>${tr('Atividade por dia', 'Activity by day')}</h2>${kinds.length > 1 ? legend(kinds) : ''}</div>${columns({ days: daily, series: kinds, format: number, timeZone, label: tr('Atividade por dia', 'Activity by day') })}${table({ days: daily, series: kinds, format: number, timeZone })}</section>
         <div class="pair">${ranking(tr('Ferramentas MCP', 'MCP tools'), report.tools, 'mcps')}${filters.server ? ranking(tr('Agentes', 'Agents'), report.agents, 'own', (name) => agentNames[name]) : ranking(tr('Servidores MCP', 'MCP servers'), report.mcps, 'mcps')}</div>
@@ -160,7 +160,7 @@ export function createUsage(ui) {
     const largest = rows[0]?.count ?? 1
     const row = ({ name, count, reads, errors, size, last }) => {
       const notes = [
-        size ? `${tokens(size / count)} ${tr('tokens por resposta', 'tokens per result')}` : '',
+        size ? `${tokens(size / count)} ${tr('tokens por resposta, em média', 'tokens per result on average')}` : '',
         errors ? plural(errors, tr('erro', 'error'), tr('erros', 'errors')) : '',
         reads ? plural(reads, tr('leitura', 'read'), tr('leituras', 'reads')) : '',
       ].filter(Boolean)

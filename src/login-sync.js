@@ -18,7 +18,7 @@ export function pairingKey(path) {
   if (!info?.isFile() || info.uid !== process.getuid() || info.mode & 0o077 || info.size !== 43)
     throw Error('Escolha uma chave de pareamento privada (permissão 600).')
   const key = Buffer.from(read(path), 'base64url')
-  if (key.length !== 32) throw Error('Chave de pareamento inválida.')
+  if (key.length !== 32) throw Error('Arquivo da chave inválido. Copie a chave de novo do dispositivo em que você entrou.')
   return key
 }
 

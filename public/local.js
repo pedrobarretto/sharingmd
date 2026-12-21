@@ -37,7 +37,7 @@ export function createLocal(ui) {
         ? tr('O modo de conexão mudou.', 'The connection mode changed.')
         : tr('A configuração do SharingMD precisa ser atualizada.', 'SharingMD’s own settings need an update.')
     const blocked = review.activeGateway && servers.some(({ before, after }) => before && after)
-    return text + (blocked ? tr(' O servidor alterado fica bloqueado até você aprovar.', ' The changed server stays blocked until you approve it.') : '')
+    return text + (blocked ? tr(' Servidores alterados ficam bloqueados até você aprovar.', ' Changed servers stay blocked until you approve them.') : '')
   }
 
   // Only what needs a person, with the way out beside it.
@@ -175,7 +175,7 @@ export function createLocal(ui) {
         ${text}<div class="actions">${button('agent:' + id, error ? tr('Ver detalhes', 'View details') : !connected ? tr('Conectar', 'Connect') : changes.length ? tr('Revisar mudanças', 'Review changes') : tr('Ver conexão', 'View connection'), null, !connected || changes.length ? 'primary' : 'secondary')}${button('configure:' + id, tr('Configurar', 'Configure'), 'sliders-horizontal')}</div></section>`
     }
     return `<div class="pair" data-key="agents">${data.agents.map(card).join('')}</div>
-      <section class="note" data-key="note">${icon('info')}<p>${tr('Memórias novas chegam na hora aos agentes conectados. Skills e servidores MCP esperam sua revisão e valem depois que você reinicia o agente.', 'New memories reach connected agents right away. Skills and MCP servers wait for your review and take effect once you restart the agent.')}</p></section>`
+      <section class="note" data-key="note">${icon('info')}<p>${tr('Memórias novas chegam na hora aos agentes conectados. Skills e servidores MCP esperam sua revisão e valem depois que você reinicia o agente. Os tokens são estimativas, com cerca de 4 caracteres por token.', 'New memories reach connected agents right away. Skills and MCP servers wait for your review and take effect once you restart the agent. Token counts are estimates, at about 4 characters per token.')}</p></section>`
   }
 
   // Everything an agent would run or load after approving, with what it replaces beside it.
@@ -200,7 +200,7 @@ export function createLocal(ui) {
         })
         .join('')
     }
-    const kindOf = ({ before, after }) => (before && after ? ['changed', tr('Mudou', 'Changed')] : after ? ['added', tr('Novo', 'New')] : ['removed', tr('Sai', 'Removed')])
+    const kindOf = ({ before, after }) => (before && after ? ['changed', tr('Muda', 'Changed')] : after ? ['added', tr('Entra', 'New')] : ['removed', tr('Sai', 'Removed')])
     const entry = (glyph, item, body = '') => {
       const [cls, label] = kindOf(item)
       return `<li class="${cls}"><div>${icon(glyph, 17)}<strong>${esc(item.id)}</strong><span class="tag">${label}</span></div>${body}</li>`
@@ -244,7 +244,7 @@ export function createLocal(ui) {
     if (!available.length)
       return dialog(
         title,
-        `<div class="empty">${emptyMark('notebook-text')}<div><h2>${notes.length ? tr('Tudo já está na biblioteca', 'Everything is already in your library') : tr('Nenhuma nota encontrada', 'No notes found')}</h2><p>${notes.length ? tr(`As ${number(notes.length)} notas dos seus agentes já foram importadas.`, `All ${number(notes.length)} notes from your agents were imported before.`) : tr('O Claude Code e o Codex ainda não salvaram notas neste dispositivo.', 'Claude Code and Codex haven’t saved any notes on this device yet.')}</p></div>${button('close', tr('Fechar', 'Close'))}</div>`,
+        `<div class="empty">${emptyMark('notebook-text')}<div><h2>${notes.length ? tr('Tudo já está na biblioteca', 'Everything is already in your library') : tr('Nenhuma nota encontrada', 'No notes found')}</h2><p>${notes.length ? tr('Todas as notas dos seus agentes neste dispositivo já foram importadas.', 'All the notes from your agents on this device were already imported.') : tr('O Claude Code e o Codex ainda não salvaram notas neste dispositivo.', 'Claude Code and Codex haven’t saved any notes on this device yet.')}</p></div>${button('close', tr('Fechar', 'Close'))}</div>`,
       )
     const groups = new Map()
     for (const note of notes) {
@@ -255,7 +255,7 @@ export function createLocal(ui) {
       `<div class="memory-option"><label class="gw-choice"><input type="checkbox" name="note" value="${note.key}" ${note.duplicate ? 'disabled' : ''}><span>${esc(note.title || note.source)}<small>${esc(note.source)}${note.duplicate ? tr(' · Já está na biblioteca', ' · Already in your library') : ''}</small></span></label><details><summary>${tr('Prévia', 'Preview')}</summary><pre></pre></details></div>`
     dialog(
       title,
-      `<p>${tr('Confira os textos antes de copiar. Agentes conectados e outros dispositivos poderão ler tudo o que você importar.', 'Check the text before you copy it. Connected agents and your other devices will be able to read everything you import.')}</p>
+      `<p>${tr('Confira se há dados privados antes de copiar. Os agentes conectados podem ler na hora tudo o que você importar, e os outros dispositivos recebem na sincronização.', 'Check for private information before you copy. Connected agents can read what you import right away, and your other devices get it when you sync.')}</p>
       ${skipped || truncated ? `<p class="aside warn">${icon('triangle-alert', 15)}<span>${[skipped && plural(skipped, tr('nota ficou de fora por parecer conter um segredo ou não ser legível.', 'note was left out because it may contain a secret or can’t be read.'), tr('notas ficaram de fora por parecerem conter segredos ou não serem legíveis.', 'notes were left out because they may contain secrets or can’t be read.')), truncated && tr('A lista está incompleta: o limite de leitura foi atingido.', 'This list is incomplete: the reading limit was reached.')].filter(Boolean).join(' ')}</span></p>` : ''}
       <div id="memoryChoices"><label class="gw-choice all"><input type="checkbox" id="allNotes">${tr('Selecionar todas', 'Select all')} (${number(available.length)})</label>
       ${[...groups].map(([group, entries]) => `<section class="memory-group"><label class="gw-choice"><input type="checkbox" class="project" ${entries.every((note) => note.duplicate) ? 'disabled' : ''}><strong>${esc(group)}</strong><span class="count">${entries.length}</span></label>${entries.map(option).join('')}</section>`).join('')}</div>

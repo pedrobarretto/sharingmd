@@ -904,6 +904,9 @@ b.figure {
   list-style: none;
   counter-reset: step;
 }
+p + .steps-list {
+  margin-top: 22px;
+}
 .steps-list > li {
   position: relative;
   padding-left: 36px;

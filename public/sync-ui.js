@@ -10,7 +10,7 @@ const causes = [
   [
     /Host key verification failed/,
     tr('Este dispositivo ainda não conhece o servidor', 'This device doesn’t know the server yet'),
-    tr('Conecte uma vez com ssh no terminal, confira a impressão digital e aceite. Depois sincronize.', 'Connect once with ssh in your terminal, check the fingerprint and accept it. Then sync.'),
+    tr('Conecte uma vez com ssh no terminal. Só aceite a impressão digital se for a do servidor. Depois sincronize.', 'Connect once with ssh in your terminal. Accept the fingerprint only if it’s the server’s. Then sync.'),
   ],
   [
     /Permission denied|publickey/,
@@ -159,7 +159,7 @@ export function createSync(ui) {
       return {
         glyph: 'git-compare-arrows',
         title: plural(failed.conflicts.length, tr('item mudou em dois dispositivos', 'item changed on two devices'), tr('itens mudaram em dois dispositivos', 'items changed on two devices')),
-        text: tr('Escolha qual versão manter. As duas estão guardadas e a sincronização continua depois da escolha.', 'Choose which version to keep. Both are safe, and sync continues once you choose.'),
+        text: tr('Escolha qual versão manter. Nada é substituído antes disso, e a outra versão continua no histórico do Git.', 'Choose which version to keep. Nothing is overwritten until you do, and the other version stays in the Git history.'),
         action: tr('Comparar versões', 'Compare versions'),
       }
     return { glyph: 'cloud-off', ...explain(failed.message), action: tr('Ver o que fazer', 'See what to do') }
@@ -196,7 +196,7 @@ export function createSync(ui) {
           : `<li class="warn">${icon('triangle-alert', 16)}<span>${tr(`Outro dispositivo pediu para remover ${esc(name)}, mas nada mudou aqui.`, `Another device asked to remove ${esc(name)}, but nothing changed here.`)} ${esc(errorMessage(reason ?? ''))}</span></li>`,
       )
     for (const id of result.renewalFailures)
-      rows.push(`<li class="warn">${icon('triangle-alert', 16)}<span>${tr(`O login compartilhado de ${esc(id)} não foi renovado. Os outros dispositivos usam o acesso atual até ele vencer.`, `The shared login for ${esc(id)} wasn’t renewed. Your other devices keep the current access until it expires.`)}</span>${button('server:' + id, tr('Ver servidor', 'View server'))}</li>`)
+      rows.push(`<li class="warn">${icon('triangle-alert', 16)}<span>${tr(`O login compartilhado de ${esc(id)} não foi renovado. Os outros dispositivos usam o acesso atual até ele expirar. Verifique a conexão e sincronize de novo.`, `The shared login for ${esc(id)} wasn’t renewed. Your other devices keep the current access until it expires. Check the connection, then sync again.`)}</span>${button('server:' + id, tr('Ver servidor', 'View server'))}</li>`)
     for (const { id, status, agents } of result.logins)
       if (status === 'merged')
         rows.push(`<li>${icon('waypoints', 16)}<span>${((who) => tr(`${who} passa a usar ${esc(id)} pelo gateway. A configuração anterior está no backup.`, `${who} now reaches ${esc(id)} through the gateway. The previous settings are backed up.`))(esc(agents.replace('claude', agent.claude).replace('codex', agent.codex)))}</span></li>`)
@@ -282,7 +282,7 @@ export function createSync(ui) {
     const row = ({ id, name, os, updated, servers, here }) => {
       const count = servers.filter((server) => !server.managed).length
       const idle = !here && Date.now() - Date.parse(updated) > 7 * 86400000
-      return `<div class="row device-row" data-key="device:${esc(id)}"><span class="tile">${icon(os === 'darwin' ? 'laptop' : 'server', 18)}</span><div class="details"><strong>${esc(name)}</strong><small>${here ? tr('Este dispositivo', 'This device') : seen(updated)}</small></div>${idle ? `<span class="badge warn">${tr('Sem sincronizar', 'Not syncing')}</span>` : ''}<button type="button" class="open-link" data-action="deviceServers:${esc(id)}">${plural(count, tr('MCP próprio', 'MCP of its own'), tr('MCPs próprios', 'MCPs of its own'))}${arrow}</button></div>`
+      return `<div class="row device-row" data-key="device:${esc(id)}"><span class="tile">${icon(os === 'darwin' ? 'laptop' : 'server', 18)}</span><div class="details"><strong>${esc(name)}</strong><small>${here ? tr('Este dispositivo', 'This device') : seen(updated)}</small></div>${idle ? `<span class="badge warn">${tr('Sem sincronizar', 'Not syncing')}</span>` : ''}<button type="button" class="open-link" data-action="deviceServers:${esc(id)}">${plural(count, tr('servidor fora do SharingMD', 'server outside SharingMD'), tr('servidores fora do SharingMD', 'servers outside SharingMD'))}${arrow}</button></div>`
     }
     return `<section class="panel" data-key="devices"><div class="panel-head"><h2>${tr('Dispositivos', 'Devices')}</h2><small>${tr('Cada um atualiza a lista quando sincroniza.', 'Each one updates this list when it syncs.')}</small></div>${[own, ...devices].map(row).join('')}</section>`
   }
@@ -299,9 +299,9 @@ export function createSync(ui) {
         <p>${tr('Use um repositório privado só para o SharingMD. Ele recebe memórias, skills, configurações de MCP e a lista de dispositivos na branch main.', 'Use a private repository just for SharingMD. It receives memories, skills, MCP settings and the list of devices on the main branch.')}</p>${field(remote)}
         <small>${tr('Biblioteca neste dispositivo', 'Library on this device')}: <code>${esc(ui.data.library)}</code></small></details>`
     return `<section class="panel content setup" data-key="setup"><h2>${tr('Leve a biblioteca para outros dispositivos', 'Take your library to other devices')}</h2>
-      <p>${tr('O SharingMD usa um repositório Git privado que só os seus dispositivos acessam. Logins ficam em cada dispositivo, a menos que você compartilhe um. Nesse caso, ele viaja criptografado.', 'SharingMD uses a private Git repository that only your devices can reach. Logins stay on each device unless you share one, and then it travels encrypted.')}</p>
+      <p>${tr('Seus dispositivos trocam dados só por um repositório Git privado seu. Logins ficam em cada dispositivo. Se você compartilhar um, só um acesso temporário e criptografado é enviado.', 'Your devices exchange data only through a private Git repository of yours. Logins stay on each device. If you share one, only temporary, encrypted access is sent.')}</p>
       <ol class="steps-list"><li><strong>${tr('Crie um repositório privado e vazio', 'Create an empty, private repository')}</strong><small>${tr('No GitHub, no GitLab ou no seu servidor. Use-o só para o SharingMD.', 'On GitHub, GitLab or your own server. Use it only for SharingMD.')}</small>
-        <details><summary>${tr('No seu servidor', 'On your own server')}</summary><span class="copyable"><code id="bare">git init --bare -b main ~/sharingmd.git</code>${button('copy:bare', tr('Copiar', 'Copy'), 'copy')}</span></details></li>
+        <details class="raw"><summary>${tr('No seu servidor', 'On your own server')}</summary><span class="copyable"><code id="bare">git init --bare -b main ~/sharingmd.git</code>${button('copy:bare', tr('Copiar', 'Copy'), 'copy')}</span></details></li>
       <li><strong>${tr('Cole o endereço aqui', 'Paste its address here')}</strong>${field()}</li>
       <li><strong>${tr('Use o mesmo endereço nos outros dispositivos', 'Use the same address on your other devices')}</strong><small>${tr('Instale o SharingMD em cada um e sincronize.', 'Install SharingMD on each one and sync.')}</small></li></ol></section>`
   }
