@@ -124,7 +124,13 @@ Biblioteca: ${library}`
     return (await import('./reconcile.js')).reconcile(id, file, arg)
   if (command === 'oauth' && arg === 'login-app')
     return (await import('./oauth.js')).appLogin(id, file, (event) => console.log(JSON.stringify(event)))
-  if (command === 'oauth') return (await import('./oauth.js')).oauthCommand(arg, id, file)
+  if (command === 'oauth') {
+    const { logins, oauthCommand } = await import('./oauth.js')
+    const result = await oauthCommand(arg, id, file)
+    if (arg === 'share' && logins().some((login) => login.id === id && !login.renews))
+      console.error('Este login não se renova. Os outros dispositivos perdem o acesso quando ele expirar.')
+    return result
+  }
   if (command === 'activity')
     return (await import('./activity.js')).activity({ days: Number(arg ?? 7), agent: id, server: file })
   if (command === 'usage') {

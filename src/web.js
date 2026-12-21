@@ -47,6 +47,9 @@ const files = {
 }
 
 const read = (file) => readFileSync(new URL('../' + file, import.meta.url))
+// These bring the MCP SDK along. Load it after the dashboard is up, not before.
+const oauth = () => import('./oauth.js')
+const reconcile = () => import('./reconcile.js')
 const compress = promisify(gzip)
 
 // The dashboard uses a few dozen of Lucide's icons. Send only those its files mention, not the whole set.
@@ -84,6 +87,7 @@ async function asset(url) {
 }
 
 async function state(desktop) {
+  const { logins } = await oauth()
   // Git has its own locks. Reading it outside ours keeps agents from waiting on the dashboard.
   const [sync, rest] = await Promise.all([
     syncInfo(),
@@ -99,6 +103,7 @@ async function state(desktop) {
         agents: Object.keys(agents).map((key) => status(key, items)),
         available: discoverSkills(),
         servers: discoverServers(),
+        logins: logins(),
         installed: installedServers(),
         device: device(),
         devices: devices(),
@@ -141,6 +146,50 @@ async function api(url, data) {
       )
     default:
       throw Error('Rota inválida.')
+  }
+}
+
+// The page first gets the address to open, then waits for the outcome. One sign-in per server.
+const signIns = new Map()
+async function signIn({ id, url }) {
+  const { appLogin } = await oauth()
+  signIns.get(id)?.stop.abort()
+  const stop = new AbortController()
+  const address = Promise.withResolvers()
+  const outcome = Promise.withResolvers()
+  signIns.set(id, { stop, outcome: outcome.promise })
+  appLogin(
+    id,
+    url,
+    (event) => {
+      address.resolve(event)
+      if (!event.authorize) outcome.resolve(event)
+    },
+    stop.signal,
+  )
+  return address.promise
+}
+
+// Logins take their own locks and can wait for another computer.
+async function loginAction(url, { id, url: address, key }) {
+  const { oauthCommand } = await oauth()
+  switch (url) {
+    case '/api/login':
+      return signIn({ id, url: address })
+    case '/api/loginResult':
+      return signIns.get(id)?.outcome
+    case '/api/cancelLogin':
+      return signIns.get(id)?.stop.abort()
+    case '/api/checkLogin':
+      return (await reconcile()).reconcile(id, address, 'verify')
+    case '/api/shareLogin':
+      return oauthCommand('share', id, address)
+    case '/api/unshareLogin':
+      return oauthCommand('unshare', id)
+    case '/api/pairLogin':
+      return oauthCommand('pair', id, key)
+    case '/api/logout':
+      return oauthCommand('logout', id)
   }
 }
 
@@ -212,6 +261,7 @@ export function start(port, desktop = false) {
       else if (req.url === '/api/activity') result = await activity(body)
       else if (req.url === '/api/clearActivity') clearActivity()
       else if (req.url === '/api/installedStatus') result = await installedStatus()
+      else if (/^\/api\/(\w*Login|login\w*|logout)$/.test(req.url)) result = await loginAction(req.url, body)
       else if (req.url === '/api/usage') {
         if (analyzing) throw Error('Uma análise já está em andamento.')
         analyzing = true
@@ -235,6 +285,9 @@ export function start(port, desktop = false) {
   server.sessionToken = token
   return new Promise((resolve, reject) => {
     server.once('error', reject)
-    server.listen(port, '127.0.0.1', () => resolve(server))
+    server.listen(port, '127.0.0.1', () => {
+      resolve(server)
+      oauth().catch(() => {})
+    })
   })
 }

@@ -141,7 +141,7 @@ class LoginFailure extends Error {
 }
 
 // Only this interactive command can discover endpoints, register a client or request consent.
-async function login(id, config, trusted, onAuthorize) {
+async function login(id, config, trusted, onAuthorize, signal) {
   try {
     prepareStorage()
   } catch {
@@ -202,6 +202,9 @@ async function login(id, config, trusted, onAuthorize) {
       resource,
     })
     const authorizationCode = await new Promise((resolve, reject) => {
+      const cancel = () => reject(new LoginFailure('cancelled', 'Login cancelado.'))
+      if (signal?.aborted) return cancel()
+      signal?.addEventListener('abort', cancel, { once: true })
       timer = setTimeout(() => reject(new LoginFailure('timeout', 'Tempo esgotado. Tente novamente e autorize em até três minutos.')), 180000)
       listener.on('request', (req, res) => {
         res.setHeader('Cache-Control', 'no-store')
@@ -268,9 +271,9 @@ async function login(id, config, trusted, onAuthorize) {
   }
 }
 
-// Only the desktop app uses this line-delimited channel. Never echo SDK errors,
-// provider bodies or tokens. Bind the request to the URL the user reviewed.
-export async function appLogin(id, url, send) {
+// The desktop app reads these events line by line and the dashboard gets them as answers.
+// Never echo SDK errors, provider bodies or tokens. Bind the request to the URL the user reviewed.
+export async function appLogin(id, url, send, signal) {
   try {
     validateId('mcps', id)
     let config
@@ -285,7 +288,7 @@ export async function appLogin(id, url, send) {
       ['https://mcp.vercel.com/mcp', 'https://vercel.com'],
       ['https://api.wisprflow.ai/connect/mcp', 'https://mcp-auth.wisprflow.com'],
     ]).get(endpoint(url).href)
-    await login(id, config, origin, (authorize) => send({ authorize }))
+    await login(id, config, origin, (authorize) => send({ authorize }), signal)
     send(await oauthCommand('status', id))
   } catch (error) {
     send({ error: error instanceof LoginFailure ? error.code : 'oauth' })
