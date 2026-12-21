@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { gatewayAccess } from './access.js'
 import { guide, state } from './agents.js'
 import { registerContext } from './mcp.js'
-import { definitionSize, toolSizes } from './tool-list.js'
+import { definitionSize, toolList, toolSizes } from './tool-list.js'
 
 const own = new Map()
 function ownTools(key) {
@@ -19,7 +19,8 @@ function ownTools(key) {
 
 // Characters that SharingMD adds to each session of an agent before any work starts. The
 // dashboard estimates tokens from them. Server tools come from the gateway's last listing,
-// so this starts nothing. A server without a listing, or used directly, has no size.
+// so this starts nothing. A server without a listing, or used directly, has no size. One that
+// did not answer the last time an agent connected is false.
 export function contextCost(key, skills) {
   const applied = state(key)
   if (!applied) return null
@@ -35,10 +36,10 @@ export function contextCost(key, skills) {
   } catch {
     return cost
   }
-  const sizes = toolSizes(key)
+  const [names, sizes] = [toolList(key), toolSizes(key)]
   for (const { id } of access.servers) {
     if (!sizes[id]) {
-      cost.servers[id] = null
+      cost.servers[id] = names[id] === null ? false : null
       continue
     }
     const entry = { tools: 0, size: 0, blocked: 0, saved: 0 }

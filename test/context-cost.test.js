@@ -43,7 +43,7 @@ test('the context cost follows what an agent loads, and counts blocked tools apa
   const peers = new Map([['issues', { tools: [tool('small', 2), tool('large', 200)] }]])
   saveToolList('codex', gatewayAccess('codex').servers, peers)
   const { issues, silent } = cost('codex').servers
-  assert.equal(silent, null)
+  assert.equal(silent, false)
   assert.deepEqual([issues.tools, issues.blocked], [1, 1])
   assert.ok(issues.size > 50 && issues.size < 120, String(issues.size))
   assert.ok(issues.saved - issues.size === 198 * 5)
