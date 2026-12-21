@@ -22,11 +22,13 @@ export function pairingKey(path) {
   return key
 }
 
-export function publish(key, { binding, access, expires }) {
+// Earlier versions read only access and expires, and ignore the other fields.
+export function publish(key, { binding, access, expires, renewed, renews, from }) {
   const iv = randomBytes(12)
   const cipher = createCipheriv('aes-256-gcm', key, iv)
   cipher.setAAD(Buffer.from('sharingmd-v1:' + binding))
-  const encrypted = Buffer.concat([cipher.update(JSON.stringify({ access, expires })), cipher.final()])
+  const content = JSON.stringify({ access, expires, renewed, renews, from })
+  const encrypted = Buffer.concat([cipher.update(content), cipher.final()])
   write(envelope(key), Buffer.concat([iv, cipher.getAuthTag(), encrypted]).toString('base64url') + '\n')
 }
 
@@ -39,14 +41,22 @@ export function receive(key, binding) {
     cipher.setAAD(Buffer.from('sharingmd-v1:' + binding))
     cipher.setAuthTag(bytes.subarray(12, 28))
     const data = Buffer.concat([cipher.update(bytes.subarray(28)), cipher.final()])
-    const { access, expires } = JSON.parse(data)
+    const { access, expires, renewed, renews, from } = JSON.parse(data)
     if (
       typeof access !== 'string' ||
       !/^[\x21-\x7e]+$/.test(access) ||
       !(expires === null || Number.isFinite(expires))
     )
       throw Error()
-    return { binding, access, expires, paired: true }
+    return {
+      binding,
+      access,
+      expires,
+      paired: true,
+      renewed: Number.isFinite(renewed) ? renewed : undefined,
+      renews: typeof renews === 'boolean' ? renews : undefined,
+      from: typeof from === 'string' && from.length <= 80 ? from : undefined,
+    }
   } catch {
     throw Error('Login compartilhado indisponível. Sincronize e confira a chave e o servidor.')
   }

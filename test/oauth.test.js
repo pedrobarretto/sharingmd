@@ -211,9 +211,11 @@ test('OAuth restricts discovery, login, refresh and authenticated requests to ap
   assert.equal((await oauthCommand('status', 'demo')).status, 'inactive')
   approve(config)
   assert.equal((await oauthCommand('logout', 'demo')).status, 'disconnected')
-  const before = resource.calls.length
+  // The transport reopens its event stream in the background. Count only tool calls, which have a body.
+  const sent = () => resource.calls.filter(({ body }) => body).length
+  const before = sent()
   assert.equal((await invoke('demo__check')).isError, true)
-  assert.equal(resource.calls.length, before)
+  assert.equal(sent(), before)
   await assert.rejects(call())
   assert.deepEqual(await oauthOptions('demo', config), {})
 })
