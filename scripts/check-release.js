@@ -20,14 +20,23 @@ try {
   assert.ok(!readdirSync(base).some((file) => file.endsWith('.zip')))
   const homepage = readFileSync('dist/index.html', 'utf8')
   const portalPage = readFileSync('dist/portal/index.html', 'utf8')
-  assert.match(homepage, /href="\/portal\/"[^>]*>\s*Open library/)
+  assert.match(homepage, /href="\/portal\/"[^>]*>\s*Web library/)
   assert.doesNotMatch(homepage + portalPage, /href="http:\/\/(127\.0\.0\.1|localhost)|macOS-.*\.zip/)
   assert.match(portalPage, /rel="manifest" href="\/manifest.webmanifest"/)
-  for (const html of [homepage, portalPage]) {
-    assert.match(html, /<script src="\/theme.js"><\/script>[\s\S]*<link rel="stylesheet"/)
-  }
+  assert.match(portalPage, /<script src="\/theme.js"><\/script>[\s\S]*<link rel="stylesheet"/)
+  assert.match(homepage, /<script src="\/head.js"><\/script>[\s\S]*<link rel="stylesheet"/)
+  // The page has to be complete without JavaScript, and the strict CSP blocks inline styles and scripts.
+  assert.doesNotMatch(homepage, /PROMPT_LOCAL|INSTALL_COMMAND|VERSION/)
+  assert.ok(homepage.includes('sharingmd-' + version + '.tgz to a temporary file'))
+  assert.doesNotMatch(homepage, / style="|<style|<script(?![^>]*( src=|application\/ld\+json))/)
+  JSON.parse(homepage.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1])
   for (const file of [
     'LICENSE.txt',
+    'head.js',
+    'landing.css',
+    'sans.woff2',
+    'mono.woff2',
+    'share.png',
     'theme.js',
     'language.js',
     'setup-pt.js',
