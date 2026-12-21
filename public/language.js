@@ -201,6 +201,7 @@ const errors = {
 const endings = {
   " e description preenchida.": ".",
   ". Atualize a prévia.": ". Refresh the preview.",
+  ". Versão local preservada. Escolha qual manter na página Sincronização do painel ou use sharingmd sync --keep local|remote.": ". Your version is safe. Choose which one to keep on the dashboard’s Sync page, or use sharingmd sync --keep local|remote.",
   ". Atualize a lista.": ". Refresh the list.",
   ". Sincronize e tente de novo.": ". Sync and try again.",
   ". Ajuste o acesso naquele dispositivo.": ". Adjust access on that device.",
@@ -213,8 +214,6 @@ export function errorMessage(message, language = locale) {
   for (const [prefix, text] of Object.entries(errors)) {
     if (!prefix.endsWith(' ') || !message.startsWith(prefix)) continue
     let rest = message.slice(prefix.length)
-      .replace('. Versão local preservada. Resolva com git merge --allow-unrelated-histories FETCH_HEAD em ',
-        '. Local version preserved. Resolve with git merge --allow-unrelated-histories FETCH_HEAD in ')
     for (const [ending, translation] of Object.entries(endings))
       if (rest.endsWith(ending)) rest = rest.slice(0, -ending.length) + translation
     return text + rest

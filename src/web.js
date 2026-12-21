@@ -22,7 +22,7 @@ import { discoverMemories, importMemories } from './memory-import.js'
 import { usage } from './usage.js'
 import { installedServers, installedStatus, removeInstalled } from './installed.js'
 import { device, devices, requestRemoval } from './devices.js'
-import { sync, syncInfo } from './sync.js'
+import { conflicts, sync, syncInfo } from './sync.js'
 
 const files = {
   '/': ['public/index.html', 'text/html'],
@@ -147,6 +147,7 @@ async function api(url, data) {
 export function start(port, desktop = false) {
   const token = randomBytes(32).toString('hex')
   let analyzing = false
+  let step = null
   const server = createServer(async (req, res) => {
     res.setHeader('Cache-Control', 'no-store')
     res.setHeader(
@@ -202,7 +203,12 @@ export function start(port, desktop = false) {
       let result
       // Session history is independent of the library. Don't block MCP writes during a scan.
       if (req.url === '/api/state') result = await state(desktop)
-      else if (req.url === '/api/sync') result = await sync(body.remote)
+      else if (req.url === '/api/sync') {
+        result = await sync(body.remote, { keep: body.keep, onStep: (name) => (step = name) }).finally(
+          () => (step = null),
+        )
+      } else if (req.url === '/api/syncStep') result = { step }
+      else if (req.url === '/api/conflicts') result = await conflicts()
       else if (req.url === '/api/activity') result = await activity(body)
       else if (req.url === '/api/clearActivity') clearActivity()
       else if (req.url === '/api/installedStatus') result = await installedStatus()
@@ -223,7 +229,7 @@ export function start(port, desktop = false) {
       res.end(packed || text)
     } catch (e) {
       res.writeHead(400, { 'Content-Type': 'application/json' })
-      res.end(JSON.stringify({ error: e.message }))
+      res.end(JSON.stringify({ error: e.message, conflict: !!e.conflicts }))
     }
   })
   server.sessionToken = token

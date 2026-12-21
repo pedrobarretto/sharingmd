@@ -110,35 +110,46 @@ function validateTree(tree) {
 
 // The library lock is held only while files change. OAuth renewals, Git transfers and login
 // checks wait for other computers, and agents must be able to save a memory meanwhile.
-export async function sync(remote) {
+// "keep" answers a conflict: 'local' or 'remote' for all of it, or a choice for each item.
+export async function sync(remote, { keep, onStep = () => {} } = {}) {
   const { renewShared, reconcileAll } = await import('./reconcile.js')
+  onStep('logins')
   const renewalFailures = await renewShared()
   directory(home)
   try {
-    const result = await exclusive(join(home, '.syncing'), () => synchronize(remote), {
+    const result = await exclusive(join(home, '.syncing'), () => synchronize(remote, keep, onStep), {
       wait: 60000,
       busy: 'Outra sincronização está em andamento. Aguarde e tente de novo.',
     })
+    onStep('agents')
     return { ...result, renewalFailures, logins: await reconcileAll() }
   } catch (error) {
     // A sync that runs in the background has nobody watching. Keep the reason for the dashboard.
-    write(problem, json({ at: new Date().toISOString(), message: error.message }))
+    const { message, conflicts, head } = error
+    write(problem, json({ at: new Date().toISOString(), message, ...(conflicts && { conflicts, head }) }))
     throw error
   }
 }
 
-async function synchronize(remote) {
+async function synchronize(remote, keep, onStep) {
   const url = remote ?? JSON.parse(read(settings) || '{}').remote
   validateRemote(url)
+  onStep('check')
   await locked(prepare)
   const removals = []
+  const received = new Set()
   let head = await remoteHead(url)
-  let revision
+  let revision, sent
   for (let attempt = 1; ; attempt++) {
-    if (head) await download(url, head)
-    revision = await locked(() => integrate(head, removals))
+    if (head) {
+      onStep('receive')
+      await download(url, head)
+    }
+    revision = await locked(() => integrate(head, { removals, received, keep }))
+    sent = await touched(head, revision)
     if (revision === head) break
     try {
+      onStep('send')
       await git('push', url, revision + ':refs/heads/main')
       break
     } catch (error) {
@@ -150,8 +161,22 @@ async function synchronize(remote) {
   }
   const result = { remote: url, lastSync: new Date().toISOString(), revision }
   write(settings, json(result))
-  return removals.length ? { ...result, removals } : result
+  return { ...result, received: tally(received), sent: tally(sent), ...(removals.length && { removals }) }
 }
+
+// Library items, not files, that differ between two revisions.
+async function touched(from, to) {
+  if (from === to) return new Set()
+  const names = from
+    ? await git('diff', '--name-only', '-z', from, to)
+    : await git('ls-tree', '-r', '--name-only', '-z', to)
+  return new Set(names.split('\0').filter((name) => /^(memories|skills|mcps)\//.test(name)).map(itemOf))
+}
+const itemOf = (path) => (path.startsWith('skills/') ? path.split('/', 2).join('/') : path)
+const tally = (items) =>
+  Object.fromEntries(
+    ['memories', 'skills', 'mcps'].map((kind) => [kind, [...items].filter((item) => item.startsWith(kind)).length]),
+  )
 
 // Find problems in the local files before contacting the remote.
 async function prepare() {
@@ -190,14 +215,16 @@ async function download(url, head) {
 }
 
 // The files may have changed since the previous step, so start by saving them again.
-async function integrate(head, removals) {
+async function integrate(head, { removals, received, keep }) {
   catalog()
   publishInventory()
   const { changed } = await ready()
   // Something will be published anyway, so also say that this device is active.
   if (changed) publishInventory([], true)
   await commit(changed)
-  if (head) await merge(head)
+  const mine = await git('rev-parse', 'HEAD')
+  if (head) await merge(head, keep)
+  for (const item of await touched(mine, await git('rev-parse', 'HEAD'))) received.add(item)
   // Removals other devices asked for, then this device's updated list.
   const applied = processRequests()
   if (applied.length) await commit(true)
@@ -205,12 +232,17 @@ async function integrate(head, removals) {
   return git('rev-parse', 'HEAD')
 }
 
-async function merge(head) {
+async function merge(head, keep) {
   if ((await git('rev-parse', 'HEAD')) === head) return
   validateTree(await git('ls-tree', '-r', '-z', head))
   write(merging, head)
   try {
-    await git('merge', '--allow-unrelated-histories', '--no-ff', '--no-commit', head)
+    await git('merge', '--allow-unrelated-histories', '--no-ff', '--no-commit', head).catch(async (error) => {
+      const found = await conflicting(head)
+      if (!found.length) throw error
+      if (!(await settle(found, head, keep)))
+        throw conflict(found.filter(({ local, remote }) => local !== remote), head)
+    })
     initialize()
     catalog()
     if (stat(mergeHead)) {
@@ -222,20 +254,84 @@ async function merge(head) {
       } else await git('commit', '-m', 'SharingMD · sincronização')
     }
   } catch (e) {
-    const conflicts = await git('diff', '--name-only', '--diff-filter=U')
     if (stat(mergeHead)) await git('merge', '--abort')
     initialize()
-    if (conflicts)
-      throw Error(
-        'Conflito em ' +
-          conflicts.split('\n').join(', ') +
-          '. Versão local preservada. Resolva com git merge --allow-unrelated-histories FETCH_HEAD em ' +
-          library,
-      )
     throw e
   } finally {
     rmSync(merging, { force: true })
   }
+}
+
+// A skill is one item with many files. Mixing files from both versions could break it.
+const versionOf = (revision, item) => git('rev-parse', '--verify', '--quiet', revision + ':' + item).catch(() => null)
+async function conflicting(head) {
+  const names = await git('diff', '--name-only', '--diff-filter=U', '-z')
+  const items = new Set(names.split('\0').filter(Boolean).map(itemOf))
+  return Promise.all(
+    [...items].map(async (item) => ({
+      item,
+      local: await versionOf('HEAD', item),
+      remote: await versionOf(head, item),
+    })),
+  )
+}
+
+function conflict(conflicts, head) {
+  const message =
+    'Conflito em ' +
+    conflicts.map(({ item }) => item).join(', ') +
+    '. Versão local preservada. Escolha qual manter na página Sincronização do painel ou use sharingmd sync --keep local|remote.'
+  return Object.assign(Error(message), { conflicts, head })
+}
+
+// Each choice names both versions, so it never replaces text the person has not seen.
+async function settle(conflicts, head, keep) {
+  const side = ({ item, local, remote }) => {
+    if (local === remote) return 'local' // Deleted on both sides, for example.
+    if (typeof keep === 'string') return keep
+    const choice = keep && Object.hasOwn(keep, item) && keep[item]
+    return choice && choice.local === local && choice.remote === remote ? choice.keep : null
+  }
+  if (!conflicts.every((entry) => ['local', 'remote'].includes(side(entry)))) return false
+  for (const entry of conflicts) {
+    const local = side(entry) === 'local'
+    await git('rm', '-r', '-f', '-q', '--ignore-unmatch', '--', entry.item)
+    if (local ? entry.local : entry.remote) await git('checkout', local ? 'HEAD' : head, '--', entry.item)
+  }
+  return true
+}
+
+// Both versions of each conflicting item, for a person to compare. The transfer already
+// brought the other version, so this only reads local objects.
+export async function conflicts() {
+  const { failure } = await syncInfo()
+  const text = async (version, item) => {
+    if (!version) return null
+    const file = item.startsWith('skills/') ? version + ':SKILL.md' : version
+    return (await git('cat-file', 'blob', file).catch(() => '')).slice(0, 200000)
+  }
+  // Every commit that changes the library also updates the list of the device that made it.
+  const origin = async (revision, item) => {
+    const [id, at] = (await git('log', '-1', '--format=%H %cI', revision, '--', item)).split(' ')
+    if (!id) return {}
+    const files = await git('show', '--format=', '--name-only', '-m', '--first-parent', id)
+    const from = /^devices\/([a-f0-9]{32})\/inventory\.json$/m.exec(files)?.[1]
+    return { at, device: from ?? null }
+  }
+  return Promise.all(
+    (failure?.conflicts ?? []).map(async ({ item, local, remote }) => {
+      const [here, there] = await Promise.all([origin('HEAD', item), origin(failure.head, item)])
+      const files = item.startsWith('skills/')
+        ? (await git('diff', '--name-only', 'HEAD', failure.head, '--', item)).split('\n').filter(Boolean)
+        : []
+      return {
+        item,
+        files: files.map((file) => file.slice(item.length + 1)),
+        local: { version: local, text: await text(local, item), ...here },
+        remote: { version: remote, text: await text(remote, item), ...there },
+      }
+    }),
+  )
 }
 
 // Check the complete tree every time, even without changes to save.

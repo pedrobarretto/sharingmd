@@ -121,18 +121,30 @@ sharingmd apply all
 Também é possível informar esses endereços em **Sincronização**. O primeiro sucesso salva o endereço nesta máquina. Um Git HTTPS privado com autenticação local do Git também funciona. Nunca inclua credenciais na URL.
 
 - A sincronização pela CLI e pelo painel local é **manual e bidirecional**. No app para Mac, você também pode ativar a sincronização automática. Execute `sharingmd sync` na origem e depois no destino. É possível trabalhar offline e sincronizar mais tarde.
-- O comando registra mudanças locais, busca a branch `main`, combina edições compatíveis e envia o resultado sem forçar o push. Uma atualização concorrente no remoto pode exigir outra sincronização.
+- Em um servidor, `sharingmd sync --watch` repete a sincronização a cada minuto.
+- O comando registra mudanças locais, busca a branch `main`, combina edições compatíveis e envia o resultado sem forçar o push. Se outro dispositivo publicar ao mesmo tempo, o comando busca a atualização e tenta de novo.
+- Os agentes continuam consultando e salvando memórias durante a sincronização. Se ela falhar em segundo plano, o painel mostra o motivo até a próxima que funcionar.
 - As notas ficam disponíveis imediatamente nas consultas MCP. Para propagar mudanças em skills ou MCPs, revise e aplique em cada dispositivo. Sincronizar não executa scripts nem instala ferramentas.
 - Exclusões também são sincronizadas. O Git mantém versões antigas, inclusive de segredos adicionados por engano. Revogue segredos expostos.
 
 ### Se houver conflito
 
-O SharingMD preserva o commit local, interrompe a mesclagem e informa os arquivos em conflito. Resolva na biblioteca da máquina que reportou o conflito, antes de buscar novas alterações. O commit manual requer identidade Git configurada.
+Há conflito quando dois dispositivos mudam o mesmo item antes de sincronizar. O SharingMD preserva a versão local, não envia nada e mostra as duas versões na página **Sincronização** do painel local, com a data e o dispositivo de cada uma quando conhecidos. Escolha qual manter em cada item e conclua. Se um dos textos mudar enquanto você compara, o painel pede uma nova escolha. Uma skill conta como um único item, com todos os arquivos da versão escolhida.
+
+No terminal, escolha um lado para todos os itens em conflito.
+
+```sh
+sharingmd sync --keep local   # mantém as versões deste dispositivo
+sharingmd sync --keep remote  # mantém as versões do repositório
+```
+
+A versão que não foi escolhida continua no histórico do Git. Para combinar trechos das duas, copie o que falta, mantenha uma delas e edite o item depois.
+
+Você também pode mesclar manualmente com sua identidade Git, na biblioteca da máquina que reportou o conflito.
 
 ```sh
 cd ~/.sharingmd/library
 git merge --allow-unrelated-histories FETCH_HEAD
-git status
 # Edite os arquivos em conflito, remova os marcadores e marque cada um como resolvido.
 git add -- memories/exemplo.md
 git commit
