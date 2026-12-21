@@ -1,7 +1,7 @@
 import { errorMessage, tr, locale, languagePicker, localizePage } from './language.js'
 import { artwork } from './artwork.js'
 
-const $ = (selector) => document.querySelector(selector)
+const $ = (selector, within = document) => within.querySelector(selector)
 const online = document.body.hasAttribute('data-portal')
 if (!online) localizePage()
 let portal
@@ -40,8 +40,7 @@ const icons = {
 const subtitles = {
   gateway: tr('Escolha o que cada agente pode usar e acompanhe as chamadas MCP neste dispositivo.', 'Choose what each agent can use and monitor MCP calls on this device.'),
   graph: tr('Explore as conexões entre as memórias da sua biblioteca.', 'Explore connections between memories in your library.'),
-  usage: tr('Veja quais skills e ferramentas MCP os agentes usam neste dispositivo.', 'See which skills and MCP tools your agents use on this device.'),
-  home: tr('Gerencie o contexto compartilhado entre seus agentes.', 'Manage context shared across your agents.'),
+  usage: tr('Veja o que ocupa o contexto dos agentes e quais ferramentas eles usam neste dispositivo.', 'See what fills your agents’ context and which tools they use on this device.'),
   memories: tr('Notas em Markdown que seus agentes podem consultar e atualizar.', 'Markdown notes your agents can read and update.'),
   skills: tr('Instruções, scripts e recursos reutilizáveis entre agentes.', 'Reuse instructions, scripts, and resources across agents.'),
   mcps: tr('Compartilhe configurações de ferramentas e mantenha as credenciais locais.', 'Share tool settings and keep credentials local.'),
@@ -81,7 +80,7 @@ function icon(name, size = 17) {
   return `<svg class="lucide lucide-${name}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${drawings[name]}</svg>`
 }
 const button = (action, label, glyph, cls = 'secondary') =>
-  `<button type="button" class="${cls}" data-action="${esc(action)}">${glyph ? icon(glyph, 16) : ''}${label}</button>`
+  `<button type="button" class="${cls}" data-action="${esc(action)}">${glyph ? icon(glyph, 16) : ''}<span>${label}</span></button>`
 const arrow = icon('chevron-right', 16)
 const page = () => (Object.hasOwn(names, location.hash.slice(1)) ? location.hash.slice(1) : 'home')
 const format = (time) =>
@@ -91,6 +90,29 @@ const format = (time) =>
     hour: '2-digit',
     minute: '2-digit',
   })
+const relative = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' })
+function distance(time) {
+  const seconds = (new Date(time) - Date.now()) / 1000
+  for (const [unit, size] of [['day', 86400], ['hour', 3600], ['minute', 60]])
+    if (Math.abs(seconds) >= size) return relative.format(Math.trunc(seconds / size), unit)
+  return seconds > 0 ? tr('em menos de um minuto', 'in less than a minute') : tr('agora mesmo', 'just now')
+}
+// Distances within a week, then dates. The exact time is always one hover away.
+const ago = (time) => {
+  const text = Math.abs(new Date(time) - Date.now()) < 7 * 86400000 ? distance(time) : format(time)
+  return `<time datetime="${new Date(time).toISOString()}" title="${format(time)}">${text}</time>`
+}
+setInterval(() => {
+  for (const el of document.querySelectorAll('time[datetime]')) {
+    const text = document.createRange().createContextualFragment(ago(el.dateTime)).textContent
+    if (el.textContent !== text) el.textContent = text
+  }
+}, 30000)
+const number = (value) => value.toLocaleString(locale)
+const compact = new Intl.NumberFormat(locale, { notation: 'compact', maximumFractionDigits: 1 })
+// Models split text differently. About four characters each is close enough to compare sizes.
+const tokens = (characters) => '≈ ' + compact.format(Math.max(1, Math.round(characters / 4)))
+const plural = (count, one, many) => number(count) + ' ' + (count === 1 ? one : many)
 const slug = (title) =>
   title
     .toLowerCase()
@@ -106,9 +128,82 @@ const themes = [
   ['dark', tr('Escuro', 'Dark'), 'moon'],
   ['system', tr('Sistema', 'System'), 'monitor'],
 ]
+const ease = 'cubic-bezier(0.23, 1, 0.32, 1)'
+const still = matchMedia('(prefers-reduced-motion: reduce)')
+// Motion follows the pointer. People on the keyboard repeat the same actions all day and should not wait.
+document.documentElement.dataset.input = 'pointer'
+addEventListener('pointerdown', () => (document.documentElement.dataset.input = 'pointer'), true)
+addEventListener('keydown', () => (document.documentElement.dataset.input = 'keyboard'), true)
+const moves = () => !still.matches && document.documentElement.dataset.input === 'pointer'
+
+// Bring an element to new markup but keep what is already there, so focus, scroll, typed text and
+// open sections survive a refresh. data-key names an item. data-keep leaves its content alone.
+function patch(target, html) {
+  const next = document.createElement('template')
+  next.innerHTML = html
+  const changes = { added: [], removed: [] }
+  morph(target, next.content, changes)
+  const { added, removed } = changes
+  const animated = moves() && added.length + removed.length <= 6
+  for (const el of added) if (animated) resize(el, true)
+  for (const el of removed) animated ? resize(el, false).then(() => el.remove()) : el.remove()
+}
+function morph(from, to, changes) {
+  const keyed = new Map()
+  for (const el of from.children) if (el.dataset.key && !el.inert) keyed.set(el.dataset.key, el)
+  let at = from.firstChild
+  for (const node of [...to.childNodes]) {
+    while (at?.dataset?.key && at.inert) at = at.nextSibling
+    const key = node.dataset?.key
+    const same = key ? keyed.get(key) : at && !at.dataset?.key && at.nodeName === node.nodeName ? at : null
+    if (!same) {
+      from.insertBefore(node, at)
+      if (key) changes.added.push(node)
+      continue
+    }
+    if (same === at) at = at.nextSibling
+    else from.insertBefore(same, at)
+    if (same.nodeType !== 1) {
+      if (same.data !== node.data) same.data = node.data
+      continue
+    }
+    for (const { name } of [...same.attributes])
+      if (!node.hasAttribute(name) && !['style', 'open', 'aria-busy'].includes(name)) same.removeAttribute(name)
+    for (const { name, value } of node.attributes) {
+      if (same.getAttribute(name) === value) continue
+      same.setAttribute(name, value)
+      if (name === 'value' && same !== document.activeElement) same.value = value
+    }
+    if (!('keep' in same.dataset)) morph(same, node, changes)
+  }
+  while (at) {
+    const next = at.nextSibling
+    if (at.dataset?.key && at.isConnected) {
+      if (!at.inert) changes.removed.push(at)
+      at.inert = true
+    } else at.remove()
+    at = next
+  }
+}
+// Rows and panels open and close their own space, so the ones around them do not jump.
+async function resize(el, opening) {
+  const { height } = el.getBoundingClientRect()
+  if (!height) return
+  const closed = { height: 0, minHeight: 0, paddingBlock: 0, marginBottom: 0, opacity: 0, overflow: 'clip' }
+  const open = { height: height + 'px', opacity: 1, overflow: 'clip' }
+  await el
+    .animate(opening ? [closed, open] : [open, closed], { duration: opening ? 220 : 160, easing: ease })
+    .finished.catch(() => {})
+}
+// Sizes and positions that come from data. The security policy refuses inline styles in markup.
+function measure(within) {
+  for (const el of within.querySelectorAll('[data-size]')) el.style.setProperty('--size', el.dataset.size)
+}
+
 let data,
-  toastTimer,
-  busy = false
+  local,
+  busy = false,
+  pressed
 async function api(action, body = {}) {
   if (online) return portal.request(action, body)
   const response = await fetch('/api/' + action, {
@@ -119,43 +214,120 @@ async function api(action, body = {}) {
     throw Error(tr('O SharingMD não respondeu. Confira se ele continua aberto neste dispositivo.', 'SharingMD didn’t respond. Check that it’s still open on this device.'))
   })
   if (response.status === 403) {
-    disposePage?.()
-    data = null
-    modal.close()
-    document.body.classList.remove('menu')
-    $('#workspace').inert = false
-    document.body.classList.add('locked')
-    $('main').innerHTML =
-      tr('<div class="panel empty"><img width="54" src="/icon.svg" alt=""><h1>SharingMD</h1><p>Cole o link privado exibido por <code>sharingmd web</code> no seu terminal.</p><form id="unlock"><input aria-label="Link privado" type="password" autocomplete="off" placeholder="http://127.0.0.1:4317/#key=…" required><button class="primary">Abrir biblioteca</button></form></div>', '<div class="panel empty"><img width="54" src="/icon.svg" alt=""><h1>SharingMD</h1><p>Paste the private link shown by <code>sharingmd web</code> in your terminal.</p><form id="unlock"><input aria-label="Private link" type="password" autocomplete="off" placeholder="http://127.0.0.1:4317/#key=…" required><button class="primary">Open library</button></form></div>')
-    $('#unlock').after(languagePicker())
-    $('#unlock').onsubmit = (event) => {
-      event.preventDefault()
-      const key = $('#unlock input')
-        .value.trim()
-        .match(/(?:^|#key=)([a-f0-9]{64})$/)?.[1]
-      if (!key) return toast(tr('Confira o link copiado.', 'Check the link you copied.'), true)
-      sessionStorage.session = key
-      location.reload()
-    }
+    lock()
     throw Error(session ? tr('Link inválido ou expirado.', 'Invalid or expired link.') : tr('Use o link do terminal.', 'Use the link from your terminal.'))
   }
   const result = await response.json()
-  if (!response.ok) throw Error(errorMessage(result.error))
+  if (!response.ok) throw Object.assign(Error(errorMessage(result.error)), { conflict: result.conflict })
   return result
 }
-function toast(message, error = false) {
-  const el = $('#toast')
-  el.textContent = message
-  el.className = error ? 'visible error' : 'visible'
-  clearTimeout(toastTimer)
-  toastTimer = setTimeout(() => (el.className = ''), error ? 8500 : 3600)
+// Without the private link, ask for it instead of showing the library.
+function lock() {
+  disposePage?.()
+  data = null
+  modal.close()
+  document.body.classList.remove('menu')
+  $('#workspace').inert = false
+  document.body.classList.add('locked')
+  $('main').removeAttribute('data-page')
+  $('main').innerHTML =
+    tr('<div class="panel empty"><img width="54" src="/icon.svg" alt=""><h1>SharingMD</h1><p>Cole o link privado exibido por <code>sharingmd web</code> no seu terminal.</p><form id="unlock"><input aria-label="Link privado" type="password" autocomplete="off" placeholder="http://127.0.0.1:4317/#key=…" required><button class="primary">Abrir biblioteca</button></form></div>', '<div class="panel empty"><img width="54" src="/icon.svg" alt=""><h1>SharingMD</h1><p>Paste the private link shown by <code>sharingmd web</code> in your terminal.</p><form id="unlock"><input aria-label="Private link" type="password" autocomplete="off" placeholder="http://127.0.0.1:4317/#key=…" required><button class="primary">Open library</button></form></div>')
+  $('#unlock').after(languagePicker())
+  $('#unlock').onsubmit = (event) => {
+    event.preventDefault()
+    const key = $('#unlock input')
+      .value.trim()
+      .match(/(?:^|#key=)([a-f0-9]{64})$/)?.[1]
+    if (!key) return toast(tr('Confira o link copiado.', 'Check the link you copied.'), { error: true })
+    sessionStorage.session = key
+    location.reload()
+  }
 }
+
+// Up to three messages at once, the newest at the bottom. Pointing at them stops the clock.
+// A message takes the place of an earlier one about the same subject.
+const toasts = $('#toast')
+function toast(message, { error = false, label, action, about = message } = {}) {
+  for (const other of toasts.children) if (other.about === about) other.lastElementChild.click()
+  const el = document.createElement('div')
+  el.about = about
+  el.className = error ? 'toast error' : 'toast'
+  if (error) el.role = 'alert'
+  el.innerHTML = `${icon(error ? 'circle-alert' : 'circle-check', 18)}<p>${esc(message)}</p>${label ? `<button class="toast-action">${esc(label)}</button>` : ''}<button class="icon-button" aria-label="${tr('Dispensar', 'Dismiss')}">${icon('x', 15)}</button>`
+  const time = error ? 9000 : action ? 8000 : 4000
+  const close = () => {
+    clearTimeout(el.timer)
+    if (el.inert) return
+    el.inert = true
+    el.classList.add('leaving')
+    setTimeout(() => {
+      el.remove()
+      if (!toasts.children.length && toasts.popover) toasts.hidePopover()
+    }, 180)
+  }
+  el.wait = () => (el.timer = setTimeout(close, time))
+  el.lastElementChild.onclick = close
+  if (action)
+    $('.toast-action', el).onclick = () => {
+      close()
+      action().catch(failure)
+    }
+  toasts.append(el)
+  place()
+  el.wait()
+  const shown = [...toasts.children].filter((other) => !other.inert)
+  if (shown.length > 3) shown[0].lastElementChild.click()
+}
+// An open dialog covers the page and makes it inert. The messages move into the dialog and above it.
+function place() {
+  const host = question.open ? question : modal.open ? modal : document.body
+  if (!toasts.children.length || (toasts.parentElement === host && (!toasts.popover || toasts.matches(':popover-open')))) return
+  for (const el of toasts.children) if (toasts.parentElement !== host) el.classList.add('settled')
+  if (toasts.parentElement !== host) host.append(toasts)
+  if (toasts.popover) toasts.showPopover()
+}
+if ('popover' in toasts) toasts.popover = 'manual'
+const pause = () => [...toasts.children].forEach((el) => clearTimeout(el.timer))
+const resume = () => [...toasts.children].forEach((el) => !el.inert && (clearTimeout(el.timer), el.wait()))
+toasts.addEventListener('pointerenter', pause)
+toasts.addEventListener('pointerleave', resume)
+toasts.addEventListener('focusin', pause)
+toasts.addEventListener('focusout', resume)
+document.addEventListener('visibilitychange', () => (document.hidden ? pause() : resume()))
 function failure(e) {
   if (modal.open) {
-    $('.error-text').textContent = e.message
-    $('.error-text').scrollIntoView({ block: 'center' })
-  } else toast(e.message, true)
+    $('.error-text', modal).textContent = e.message
+    $('.error-text', modal).scrollIntoView({ block: 'center' })
+  } else toast(e.message, { error: true })
 }
+
+// A question that names its answers. Esc and the default focus never confirm something destructive.
+const question = document.createElement('dialog')
+question.id = 'ask'
+question.setAttribute('aria-labelledby', 'askTitle')
+document.body.append(question)
+function ask({ title, text = '', confirm, danger = true }) {
+  document.body.append(toasts)
+  question.innerHTML = `<h2 id="askTitle">${esc(title)}</h2>${text ? `<p>${esc(text)}</p>` : ''}<div class="form-actions"><button type="button" class="secondary">${tr('Cancelar', 'Cancel')}</button><button type="button" class="${danger ? 'primary destructive' : 'primary'}">${esc(confirm)}</button></div>`
+  const [cancel, accept] = question.querySelectorAll('button')
+  question.returnValue = ''
+  question.showModal()
+  place()
+  ;(danger ? cancel : accept).focus()
+  cancel.onclick = () => question.close('')
+  accept.onclick = () => question.close('yes')
+  return new Promise((resolve) => (question.onclose = () => resolve(question.returnValue === 'yes')))
+}
+for (const box of [modal, question]) {
+  box.addEventListener('close', place)
+  box.addEventListener('pointerdown', (event) => {
+    if (event.target !== box) return
+    const { left, right, top, bottom } = box.getBoundingClientRect()
+    const outside = event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom
+    if (outside) box === modal ? leave() : box.close('')
+  })
+}
+
 let revision = 0
 async function refresh(always = false) {
   const request = ++revision
@@ -169,6 +341,7 @@ let reopen
 async function start() {
   clearTimeout(reopen)
   try {
+    local ??= (await import('/local.js')).createLocal(ui)
     await refresh()
   } catch (error) {
     if (data || document.body.classList.contains('locked')) return failure(error)
@@ -176,21 +349,34 @@ async function start() {
     reopen = setTimeout(start, 5000)
   }
 }
-async function change(action, payload, message) {
+// The control that was used shows the progress. Everything else stays readable.
+async function working(action, trigger = pressed) {
+  const el = trigger?.isConnected && trigger.closest('button') ? trigger.closest('button') : null
+  el?.setAttribute('aria-busy', 'true')
+  try {
+    return await action()
+  } finally {
+    el?.removeAttribute('aria-busy')
+  }
+}
+async function change(action, payload, message, options) {
   if (busy) return
   busy = true
-  document.body.classList.add('busy')
+  // Undoing from a message leaves the open dialog alone, with whatever is written in it.
+  const aside = !!pressed?.closest('#toast')
   try {
-    const result = await api(action, payload)
-    const snapshot = online ? result : await api('state')
-    revision++
-    data = snapshot
-    modal.close()
-    render()
-    toast(message)
+    return await working(async () => {
+      const result = await api(action, payload)
+      const snapshot = online ? result : await api('state')
+      revision++
+      data = snapshot
+      if (!aside) modal.close()
+      render()
+      if (message) toast(typeof message === 'function' ? message(result) : message, options?.(result))
+      return result
+    })
   } finally {
     busy = false
-    document.body.classList.remove('busy')
   }
 }
 
@@ -220,57 +406,42 @@ mobile.addEventListener('change', () => {
 
 function navigation(current) {
   $('#shade').tabIndex = -1
+  const marks = local?.marks() ?? {}
   const link = (key) => {
     const active = key === current || (key === 'skills' && current === 'import')
-    return `<a href="#${key}" class="nav ${active ? 'active' : ''}" ${active ? 'aria-current="page"' : ''}>${icon(icons[key], 18)}${names[key]}${kinds.includes(key) ? '<span class="count">' + data[key].length + '</span>' : ''}</a>`
+    return `<a href="#${key}" class="nav ${active ? 'active' : ''}" ${active ? 'aria-current="page"' : ''}>${icon(icons[key], 18)}<span>${names[key]}</span>${marks[key] ? `<i class="mark" title="${esc(marks[key])}"><span class="hidden">${esc(marks[key])}</span></i>` : ''}${kinds.includes(key) ? '<span class="count">' + data[key].length + '</span>' : ''}</a>`
   }
   const device = online
-    ? `<span class="device-icon">${icon('cloud-check', 19)}</span><div><strong>${tr("Biblioteca online", "Online library")}</strong><small>sharingmd.com</small></div>`
-    : `<span class="device-icon">${icon(data.os === 'darwin' ? 'laptop' : 'monitor', 19)}</span><div><strong>${esc(data.machine)}</strong><small>${data.os === 'darwin' ? 'macOS' : 'Linux'} · Local</small></div>`
+    ? `<div class="device"><span class="device-icon">${icon('cloud-check', 19)}</span><div><strong>${tr("Biblioteca online", "Online library")}</strong><small>sharingmd.com</small></div></div>`
+    : local.device()
   const expanded = mobile.matches === document.body.classList.contains('menu')
   $('#sidebar').inert = !expanded
-  $('#sidebar').innerHTML =
+  patch(
+    $('#sidebar'),
     `<div class="brand-row"><a class="brand" href="#home"><img src="/icon.svg" width="31" height="31" alt="">SharingMD</a>
     <button data-action="menu" class="icon-button" aria-label="${tr("Fechar menu", "Close menu")}">${icon('x')}</button></div>
-    <nav aria-label="${tr("Principal", "Main")}">${link('home')}${online ? '' : link('gateway') + link('usage')}<h2>${tr("Biblioteca", "Library")}</h2>${link('memories')}${link('graph')}${link('skills')}${link('mcps')}<h2>${tr("Configuração", "Settings")}</h2>${link('agents')}${link('sync')}</nav>
-    <div class="foot">${data.desktop ? button('quit', tr('Encerrar app', 'Quit app'), 'power', 'nav') : ''}<button class="nav" data-action="help">${icon('circle-help')}${tr("Ajuda e atalhos", "Help and shortcuts")}</button>
-    <div class="themes" role="group" aria-label="${tr("Aparência", "Appearance")}">${themes
+    <nav aria-label="${tr("Principal", "Main")}"><i class="nav-mark" data-keep></i>${link('home')}${online ? '' : link('gateway') + link('usage')}<h2>${tr("Biblioteca", "Library")}</h2>${link('memories')}${link('graph')}${link('skills')}${link('mcps')}<h2>${tr("Configuração", "Settings")}</h2>${link('agents')}${link('sync')}</nav>
+    <div class="foot">${data.desktop ? button('quit', tr('Encerrar app', 'Quit app'), 'power', 'nav') : ''}<button class="nav" data-action="help">${icon('circle-help', 18)}<span>${tr("Ajuda e atalhos", "Help and shortcuts")}</span></button>
+    <div class="preferences"><div class="language" data-keep></div><div class="themes" role="group" aria-label="${tr("Aparência", "Appearance")}">${themes
       .map(
         ([value, name, glyph]) =>
-          `<button data-action="theme:${value}" data-appearance-choice="${value}" aria-pressed="${window.sharingTheme.preference === value}" title="${name}" aria-label="${tr('Tema', 'Theme')} ${name.toLowerCase()}">${icon(glyph, 15)}<span>${name}</span></button>`,
+          `<button data-action="theme:${value}" data-appearance-choice="${value}" aria-pressed="${window.sharingTheme.preference === value}" title="${name}" aria-label="${tr('Tema', 'Theme')} ${name.toLowerCase()}">${icon(glyph, 15)}</button>`,
       )
-      .join('')}</div>
-    <div class="device">${device}</div></div>`
-  $('.themes').before(languagePicker())
-  $('#workspace header').innerHTML =
-    `<button class="icon-button" data-action="menu" aria-label="${tr("Alternar menu", "Toggle menu")}" aria-controls="sidebar" aria-expanded="${expanded}">${icon('panel-left', 18)}</button><span class="divider"></span><a class="breadcrumb" href="#home">${tr("Espaço pessoal", "Personal workspace")} ${arrow}</a><strong>${names[current]}</strong>
-    <button data-action="search" class="search" aria-label="${tr("Buscar na biblioteca", "Search library")}">${icon('search', 16)}<span>${tr("Buscar na biblioteca", "Search library")}</span><kbd>${shortcut} K</kbd></button>`
-}
-function badge(agent) {
-  const [label, cls] = agent.error
-    ? [tr('Revisar', 'Review'), 'warn']
-    : !agent.connected
-      ? [tr('Não conectado', 'Not connected'), '']
-      : agent.changes.length
-        ? [tr('Atualização pendente', 'Update pending'), 'warn']
-        : [tr('Conectado', 'Connected'), 'good']
-  return `<span class="badge ${cls}">${label}</span>`
-}
-function agentRows() {
-  return data.agents
-    .map(
-      (a) =>
-        `<button class="agent row" data-action="agent:${a.id}">${logo(a.id)}<strong>${a.name}</strong>${badge(a)}${arrow}</button>`,
-    )
-    .join('')
-}
-function syncCard() {
-  const { remote, lastSync, pending } = data.sync
-  return `<section class="panel syncbox"><div class="panel-head"><h2>${tr("Sincronização", "Sync")}</h2>${remote ? tr('<a href="#sync" class="open-link">Detalhes ', '<a href="#sync" class="open-link">Details ') + arrow + '</a>' : ''}</div>
-    <div class="sync-body"><span class="sync-icon ${remote && !pending ? 'good' : ''}">${icon(remote && !pending ? 'cloud-check' : 'git-branch', 21)}</span>
-    <div><strong>${!remote ? tr('Somente neste dispositivo', 'This device only') : pending ? tr('Alterações locais', 'Local changes') : tr('Última sincronização', 'Last sync')}</strong>
-    <small>${remote ? format(lastSync) : tr('Conecte outros dispositivos via Git.', 'Connect other devices via Git.')}</small></div>
-    ${remote ? button('sync', tr('Sincronizar', 'Sync'), 'refresh-cw') : tr('<a href="#sync" class="secondary">Configurar ', '<a href="#sync" class="secondary">Set up ') + icon('arrow-right', 15) + '</a>'}</div></section>`
+      .join('')}</div></div>
+    ${device}</div>`,
+  )
+  if (!$('.language').children.length) $('.language').append(languagePicker())
+  // One highlight slides between pages, so the eye follows where it went.
+  const active = $('#sidebar .active')
+  const mark = $('.nav-mark')
+  mark.classList.toggle('settled', !!mark.style.height && moves())
+  mark.style.height = active.offsetHeight + 'px'
+  mark.style.transform = `translateY(${active.offsetTop}px)`
+  patch(
+    $('#workspace header'),
+    `<button class="icon-button" data-action="menu" aria-label="${tr("Alternar menu", "Toggle menu")}" aria-controls="sidebar" aria-expanded="${expanded}">${icon('panel-left', 18)}</button><strong class="where" aria-hidden="true">${names[current]}</strong>
+    <button data-action="search" class="search" aria-label="${tr("Buscar na biblioteca", "Search library")}">${icon('search', 16)}<span>${tr("Buscar ou executar…", "Search or run…")}</span><kbd>${shortcut} K</kbd></button>`,
+  )
 }
 const allItems = () =>
   kinds
@@ -279,99 +450,46 @@ const allItems = () =>
 function emptyMark(glyph) {
   return `<div class="empty-mark" aria-hidden="true"><span>${icon(glyph, 26)}</span></div>`
 }
-function homeContent() {
+const statCards = (notes = {}) =>
+  `<div class="stats" data-key="stats">${kinds.map((kind) => `<a href="#${kind}" class="panel stat ${kind}"><div><span class="stat-label">${names[kind]}</span><b>${number(data[kind].length)}</b>${notes[kind] ? `<small>${notes[kind]}</small>` : ''}</div>${artwork(kind)}</a>`).join('')}</div>`
+function recentItems(count = 6) {
   const items = allItems()
-  const available = online ? [] : data.available.filter((s) => !s.error)
-  return `<div class="stats">${kinds.map((kind) => `<a href="#${kind}" class="panel stat ${kind}"><div><span class="stat-label">${names[kind]}</span><b>${data[kind].length}</b></div>${artwork(kind)}</a>`).join('')}</div>
-    ${online ? '' : `<div class="pair"><section class="panel"><div class="panel-head"><h2>${tr("Agentes", "Agents")}</h2><a href="#agents" class="open-link">${tr("Gerenciar", "Manage")} ${arrow}</a></div>${agentRows()}</section>${syncCard()}</div>
-    <a class="panel gateway-entry" href="#gateway"><span class="sync-icon">${icon('waypoints', 21)}</span>
-    <div><h2>Gateway</h2><small>${tr("Controle o acesso por agente e veja as chamadas MCP ao vivo.", "Control access for each agent and monitor live MCP calls.")}</small></div>${arrow}</a>`}
-    ${
-      items.length
-        ? `<section class="panel"><div class="panel-head"><h2>${icon('history', 17)} ${tr("Itens recentes", "Recent items")}</h2><span class="caption">${tr("Última edição", "Last edited")}</span></div>${items
-            .slice(0, 6)
-            .map((item) => itemRow(item, true))
-            .join('')}</section>`
-        : available.length
-          ? `<section class="panel"><div class="panel-head"><h2>${tr("Skills disponíveis para importar", "Skills available to import")} <span class="count">${available.length}</span></h2><a href="#import" class="open-link">${tr("Ver todas", "View all")} ${arrow}</a></div>${available.slice(0, 4).map(importRow).join('')}</section>`
-          : `<section class="panel empty">${emptyMark('notebook-pen')}<div><h2>${tr("Crie sua primeira memória", "Create your first memory")}</h2><p>${online ? tr('Escreva uma nota ou importe um arquivo Markdown do seu computador.', 'Write a note or import a Markdown file from your computer.') : tr('Salve uma preferência ou decisão de projeto para consultar em qualquer agente.', 'Save a preference or project decision for any agent to look up.')}</p></div>${button('new:memories', tr('Nova memória', 'New memory'), 'plus', 'primary')}</section>`
-    }
-    ${
-      online
-        ? `<section class="panel intro connect"><div class="agent-icons">${logo('claude')}${logo('codex')}</div>
+  if (!items.length) return ''
+  return `<section class="panel" data-key="recent"><div class="panel-head"><h2>${tr("Itens recentes", "Recent items")}</h2><button class="open-link" data-action="search">${tr('Buscar todos', 'Search all')} ${arrow}</button></div>${items
+    .slice(0, count)
+    .map((item) => itemRow(item, true))
+    .join('')}</section>`
+}
+const firstMemory = () =>
+  `<section class="panel empty" data-key="first">${emptyMark('notebook-pen')}<div><h2>${tr("Crie sua primeira memória", "Create your first memory")}</h2><p>${online ? tr('Escreva uma nota ou importe um arquivo Markdown do seu computador.', 'Write a note or import a Markdown file from your computer.') : tr('Salve uma preferência ou decisão de projeto para consultar em qualquer agente.', 'Save a preference or project decision for any agent to look up.')}</p></div>${button('new:memories', tr('Nova memória', 'New memory'), 'plus', 'primary')}</section>`
+function portalHome() {
+  return `${statCards()}${recentItems() || firstMemory()}
+    <section class="panel intro connect"><div class="agent-icons">${logo('claude')}${logo('codex')}</div>
       <div><h2>${tr("Usar com Claude Code e Codex", "Use with Claude Code and Codex")}</h2><p>${tr("Configure os agentes no Mac ou no servidor e escolha os arquivos que quer compartilhar.", "Set up agents on your Mac or server and choose which files to share.")}</p></div>
       <a href="#agents" class="secondary">${tr("Conectar agentes", "Connect agents")} ${arrow}</a></section>
       <p class="note">${icon('download')}<a class="inline" download href="/downloads/SharingMD-MAC_VERSION.dmg">${tr("Baixar o app nativo para Mac · vMAC_VERSION", "Download the native Mac app · vMAC_VERSION")}</a></p>`
-        : ''
-    }`
 }
-let installedStatuses = null
-const installedLabels = {
-  'signed-out': [tr('Login necessário', 'Sign-in needed'), 'warn'],
-  connected: [tr('Conectado', 'Connected'), 'good'],
-  failed: [tr('Falha ao conectar', 'Connection failed'), 'warn'],
-  unknown: [tr('Login não informado', 'Login unknown'), ''],
-  unavailable: [tr('CLI não encontrada', 'CLI not found'), ''],
-}
-const installedKey = (server) => server.agent + '/' + (server.project ?? '') + '/' + server.name
-const agentNames = { claude: 'Claude Code', codex: 'Codex' }
-function installedRow(server, actions, extra = '') {
-  const where = server.project ? tr('Projeto ', 'Project ') + server.project : tr('Todos os projetos', 'All projects')
-  return `<div class="row">${logo(server.agent)}<div class="details"><strong>${esc(server.name)}</strong><small>${agentNames[server.agent]} · ${server.remote ? tr('Remoto', 'Remote') : 'Local'} · ${esc(where)}${server.enabled ? '' : tr(' · Desativado', ' · Disabled')}</small><small><code>${esc(server.summary)}</code></small></div>${extra}${
-    server.managed ? `<span class="badge">${tr('Gerenciado pelo SharingMD', 'Managed by SharingMD')}</span>` : actions
-  }</div>`
-}
-// Everything the agents load on each device, including servers added outside SharingMD.
-// Other devices publish their lists through Git. Their removals wait for that device's next sync.
-function installedPanel() {
-  const { servers = [], errors = [] } = data.installed ?? {}
-  const importable = new Set(data.servers.filter((s) => !s.error).map((s) => s.key + '/' + s.id))
-  const local = servers.map((server, index) => {
-    const [label, cls] =
-      (server.remote && installedLabels[installedStatuses?.[installedKey(server)]]) || []
-    const review =
-      !server.project && importable.has(server.agent + '/' + server.name)
-        ? button('preview:' + server.agent + ':' + server.name, tr('Revisar', 'Review'), 'download')
-        : ''
-    return installedRow(
-      server,
-      review + button('uninstall:' + index, tr('Remover', 'Remove'), 'trash-2'),
-      label ? `<span class="badge ${cls}">${label}</span>` : '',
-    )
-  })
-  let content = `<section class="panel native"><div class="panel-head"><h2>${tr('Este dispositivo', 'This device')} · ${esc(data.device?.name ?? data.machine)} <span class="count">${servers.length}</span></h2>${button('checkInstalled', tr('Verificar logins', 'Check logins'), 'refresh-cw')}</div>
-    ${errors.map((e) => `<div class="row"><div class="details"><small>${esc(errorMessage(e.error))}</small></div></div>`).join('')}${local.join('') || `<div class="row"><div class="details"><small>${tr('Nenhum MCP configurado no Claude Code ou no Codex.', 'No MCP servers set up in Claude Code or Codex.')}</small></div></div>`}</section>`
-  for (const [deviceIndex, other] of (data.devices ?? []).entries()) {
-    const rows = other.servers.map((server, index) =>
-      installedRow(
-        server,
-        server.pending
-          ? `<span class="badge warn">${tr('Remoção pendente', 'Removal pending')}</span>`
-          : button('requestRemoval:' + deviceIndex + ':' + index, tr('Remover', 'Remove'), 'trash-2'),
-      ),
-    )
-    const failed = other.results.filter((r) => r.status === 'failed').slice(0, 3)
-    content += `<section class="panel native"><div class="panel-head"><h2>${esc(other.name)} <span class="count">${other.servers.length}</span></h2><span class="caption">${other.updated ? tr('Atualizado em ', 'Updated ') + format(other.updated) : ''}</span></div>
-      ${rows.join('') || `<div class="row"><div class="details"><small>${tr('Nenhum MCP configurado.', 'No MCP servers set up.')}</small></div></div>`}
-      ${failed.map((r) => `<div class="row"><div class="details"><strong>${tr('Remoção recusada', 'Removal refused')} · ${esc(r.name)}</strong><small>${esc(errorMessage(r.reason ?? ''))}</small></div></div>`).join('')}</section>`
-  }
-  return `<h2 class="section-title">${tr('MCPs instalados nos agentes', 'MCP servers installed in your agents')}</h2>` + content
-}
-function importRow(skill) {
-  return `<div class="row"><span class="tile skills">${icon('layers', 18)}</span><div class="details"><strong>${esc(skill.id)}</strong><small>${esc(skill.error || skill.description)}</small></div><span class="origin">${logo(skill.key)}${skill.key === 'claude' ? 'Claude Code' : 'Codex'}</span>
-    ${skill.error ? tr('<span class="badge warn">Indisponível</span>', '<span class="badge warn">Unavailable</span>') : button('import:' + skill.key + ':' + skill.id, tr('Importar', 'Import'), 'download')}</div>`
-}
+// Markdown signs only add noise to a one-line summary.
+const plain = (text) =>
+  text
+    .slice(0, 600)
+    .replace(/\[\[([^\]\n]+)\]\]/g, '$1')
+    .replace(/\[([^\]\n]+)\]\([^)\n]*\)/g, '$1')
+    .replace(/^[ \t]*(?:#{1,6}|[-*>]|\d+\.)[ \t]+/gm, '')
+    .replace(/[*`]+/g, '')
+const summary = (item) =>
+  plain(
+    item.body || item.description || item.config?.url || [item.config?.command, ...(item.config?.args || [])].join(' '),
+  )
+// What an agent receives when it opens the item.
+const itemSize = (item) => (item.body ? item.title.length + item.body.length : item.source?.length)
 function itemRow(item, showKind = false) {
   const { kind, id } = item
-  const summary =
-    item.body ||
-    item.description ||
-    item.config?.url ||
-    [item.config?.command, ...(item.config?.args || [])].join(' ')
-  const row = `<button class="row item" data-action="edit:${kind}:${esc(id)}"><span class="tile ${kind}">${icon(icons[kind], 19)}</span><div class="details"><strong>${esc(item.title || id)}</strong><small>${esc(summary)}</small></div>${showKind ? `<span class="category">${singular[kind]}</span>` : ''}<span class="date">${format(item.modified)}</span>${arrow}</button>`
+  const size = !showKind && itemSize(item)
+  const row = `<button class="row item" data-key="${kind}:${esc(id)}" data-action="${kind === 'mcps' && !online ? 'server:' + esc(id) : `edit:${kind}:${esc(id)}`}"><span class="tile ${kind}">${icon(icons[kind], 19)}</span><div class="details"><strong>${esc(item.title || id)}</strong><small>${esc(summary(item))}</small></div>${showKind ? `<span class="category">${singular[kind]}</span>` : ''}${size ? `<span class="tokens" title="${tr('Estimativa: cerca de 4 caracteres por token', 'Estimate: about 4 characters per token')}">${tokens(size)} ${tr('tokens', 'tokens')}</span>` : ''}<span class="date">${ago(item.modified)}</span>${arrow}</button>`
   if (kind !== 'memories' || showKind) return row
   const label = item.pinned ? tr('Desafixar', 'Unpin') : tr('Fixar', 'Pin')
-  return `<div class="memory-row">${row}<button class="icon-button" data-action="pin:${esc(id)}" aria-label="${label} ${esc(item.title)}" aria-pressed="${!!item.pinned}" title="${label}">${icon('pin', 16)}</button></div>`
+  return `<div class="memory-row" data-key="memory:${esc(id)}">${row.replace(/ data-key="[^"]*"/, '')}<button class="icon-button" data-action="pin:${esc(id)}" aria-label="${label} ${esc(item.title)}" aria-pressed="${!!item.pinned}" title="${label}">${icon('pin', 16)}</button></div>`
 }
 function portalSettings(key) {
   if (key === 'sync')
@@ -410,102 +528,6 @@ function portalSettings(key) {
     </section>
     <section class="note">${icon('info')}<p>${tr("Instalar a CLI não sincroniza os dados da conta com os agentes.", "Installing the CLI doesn’t sync your account data with agents.")} <a class="inline" href="#sync">${tr("Veja como transferir arquivos.", "Learn how to transfer files.")}</a></p></section>`
 }
-function settingsContent(key) {
-  if (online) return portalSettings(key)
-  if (key === 'agents')
-    return `<section class="panel">${agentRows()}</section>
-    <section class="note">${icon('info')}<p>${tr("Ao conectar, o SharingMD instala o servidor de memórias, adiciona instruções globais e copia as skills e os MCPs da biblioteca. Novas memórias ficam disponíveis imediatamente. Aplique outras mudanças pelo agente e reinicie a sessão.", "Connecting installs the memory server, adds global instructions, and copies skills and MCP servers from your library. New memories are available immediately. Apply other changes under Agents and restart the session.")}</p></section>`
-  return `<section class="panel content"><h2>${icon('git-branch', 19)} ${tr("Repositório da biblioteca", "Library repository")}</h2>
-    <p>${tr("Use um remoto privado e exclusivo, vazio na primeira vez. O SharingMD envia memórias, pastas de skills e definições de MCP para a branch main.", "Use a dedicated private remote that’s empty on first sync. SharingMD pushes memories, skill folders, and MCP definitions to the main branch.")}</p>
-    <form id="syncForm"><label>${tr("Endereço Git", "Git address")}<input name="remote" value="${esc(data.sync.remote)}" required placeholder="${tr("usuario@servidor:sharingmd.git", "user@host:sharingmd.git")}"></label>
-    <div class="form-actions"><span>${data.sync.lastSync ? tr('Última sincronização · ', 'Last sync · ') + format(data.sync.lastSync) : tr('Ainda não sincronizado', 'Not synced yet')}</span><button class="primary">${icon('refresh-cw', 16)} ${tr("Sincronizar agora", "Sync now")}</button></div></form></section>
-    <section class="panel content"><h2>${tr("Usar seu servidor via SSH", "Use your server over SSH")}</h2><p>${tr("Crie um remoto no servidor e use o caminho absoluto no campo acima.", "Create a remote on the server and enter its absolute path above.")}</p>
-    <pre>git init --bare -b main ~/sharingmd.git</pre>
-    <p>${tr("No Mac, use o endereço SSH do mesmo remoto. Sincronize em cada dispositivo quando fizer mudanças. Revise as skills e os MCPs recebidos antes de aplicá-los em Agentes.", "On your Mac, use the SSH address of the same remote. Sync each device after making changes. Review incoming skills and MCP servers before applying them under Agents.")}</p>
-    <small>${tr("Biblioteca local", "Local library")}</small><pre>${esc(data.library)}</pre></section>`
-}
-let usageReport, scanning = false
-const usageFilters = { days: 7, agent: 'all', server: '' }
-const agentName = (key) => key === 'claude' ? 'Claude Code' : 'Codex'
-function usageContent() {
-  const report = usageReport
-  const picker = (key, title, options) =>
-    `<label>${title}<select id="usage-${key}" ${scanning ? 'disabled' : ''}>${options.map(([value, name]) =>
-      `<option value="${esc(value)}" ${value === usageFilters[key] ? 'selected' : ''}>${esc(name)}</option>`).join('')}</select></label>`
-  const filters = `<section class="panel content usage-filters">
-    <div class="setup-actions">
-    ${picker('days', tr('Período', 'Period'), [[7, tr('Últimos 7 dias', 'Last 7 days')], [30, tr('Últimos 30 dias', 'Last 30 days')]])}
-    ${picker('agent', tr('Agente', 'Agent'), [['all', tr('Todos os agentes', 'All agents')], ['claude', 'Claude Code'], ['codex', 'Codex']])}
-    ${report?.servers.length ? picker('server', tr('Servidor MCP', 'MCP server'), [['', tr('Todos os MCPs e skills', 'All MCP servers and skills')], ...report.servers.map(s => [s,s])]) : ''}
-    ${button('usage', scanning ? tr('Analisando…', 'Analyzing…') : report ? tr('Atualizar', 'Refresh') : tr('Analisar uso', 'Analyze usage'), report ? 'refresh-cw' : 'chart-column', 'primary')}</div>
-    <small role="status">${scanning ? tr('Lendo sessões locais…', 'Reading local sessions…') : report ? `${report.files} ${report.files === 1 ? tr('arquivo', 'session file') : tr('arquivos', 'session files')} ${tr("de sessão ·", "·")} ${report.partial ? tr('Análise parcial. Alguns arquivos ou registros foram ignorados.', 'Partial analysis. Some files or records were skipped.') : tr('Análise concluída.', 'Analysis complete.')}` : tr('A análise lê o histórico local dos agentes selecionados, inclusive de outros projetos. O relatório fica em memória e não inclui conversas nem argumentos.', 'Analysis reads local history for selected agents, including other projects. The report stays in memory and excludes conversations and arguments.')}</small></section>`
-  if (!report || scanning) return filters
-  const { totals, daily, recent } = report
-  if (!recent.length) return filters + `<section class="panel empty">${emptyMark('chart-no-axes-column')}<h2>${tr("Nenhuma atividade encontrada", "No activity found")}</h2><p>${tr("Confira os filtros e se o agente salva sessões nesta máquina. Instalar uma skill ou configurar um MCP não conta como uso.", "Check your filters and whether the agent saves sessions on this machine. Installing a skill or configuring an MCP server doesn’t count as usage.")}</p></section>`
-  const unused = []
-  if (!usageFilters.server) {
-    for (const kind of ['skills', 'mcps']) {
-      const observed = new Set(report[kind].map(row => row.name))
-      for (const item of data[kind]) {
-        if (!observed.has(item.id)) unused.push(`<div class="row"><div class="details"><strong>${esc(item.id)}</strong><small>${singular[kind]}</small></div></div>`)
-      }
-    }
-  }
-  const max = Math.max(...daily.map(d => d.skills + d.mcps))
-  const bars = daily.map(({ at, skills, mcps }, i) => {
-    const date = new Date(at).toLocaleDateString(locale, { day: '2-digit', month: '2-digit', timeZone: report.timeZone })
-    const label = `${date} · ${skills} ${tr("em skills ·", "skill uses ·")} ${mcps} ${tr("chamadas MCP", "MCP calls")}`
-    const h = mcps * 100 / max
-    const total = (mcps + skills) * 100 / max
-    return `<div title="${label}"><svg role="img" aria-label="${label}" width="100%" height="104" viewBox="0 0 20 104" preserveAspectRatio="none">
-      <rect x="1" width="18" y="${102 - h}" height="${h}" fill="var(--brand)"/>
-      <rect x="1" width="18" y="${102 - total}" height="${total - h}" fill="var(--green)"/>
-      </svg><small>${daily.length === 7 || i % 5 === 2 ? date : ''}</small></div>`
-  }).join('')
-  const ranking = (title, items, kind) => {
-    const row = (item) => `<div class="row"><div class="details"><strong>${esc(kind === 'agent' ? agentName(item.name) : item.name)}</strong>
-      <small>${format(item.last)}${item.reads ? ' · ' + item.reads + (item.reads === 1 ? tr(' leitura', ' read') : tr(' leituras', ' reads')) : ''}${item.errors ? ' · ' + item.errors + (item.errors === 1 ? tr(' erro', ' error') : tr(' erros', ' errors')) : ''}</small></div><b>${item.count}</b></div>`
-    return `<section class="panel usage-list"><div class="panel-head"><h2>${title}</h2><small>${items.length}</small></div>
-      ${items.slice(0, 5).map(row).join('') || tr('<div class="row">Sem registros no período.</div>', '<div class="row">No records for this period.</div>')}
-      ${items.length > 5 ? `<details><summary>${tr("Ver mais", "Show more")} ${items.length - 5}</summary>${items.slice(5).map(row).join('')}</details>` : ''}</section>`
-  }
-  const stat = (title, value) => `<div class="panel stat"><div><span class="stat-label">${title}</span><b>${value}</b></div></div>`
-  const rate = totals.known ? (totals.errors / totals.known).toLocaleString(locale, { style: 'percent', maximumFractionDigits: 1 }) : '—'
-  return filters + `<div class="stats">
-    ${usageFilters.server ? stat(tr('Ferramentas', 'Tools'), report.tools.length) : stat(tr('Usos de skills', 'Skill uses'), totals.skills)}
-    ${stat(tr('Chamadas MCP', 'MCP calls'), totals.mcps)}${stat(tr('Taxa de erro MCP', 'MCP error rate'), rate)}</div>
-    <section class="panel"><div class="panel-head"><h2>${tr("Atividade diária", "Daily activity")}</h2><small class="usage-legend">${tr("Pico de", "Peak of")} ${max} <span class="usage-skills">Skills</span> <span>MCP</span></small></div>
-    <div class="usage-bars">${bars}</div><div class="usage-notes"><small>${totals.errors} ${tr("erros em", "errors in")} ${totals.known} ${tr("chamadas MCP com resultado conhecido.", "MCP calls with known outcomes.")} ${totals.mcps - totals.known} ${tr("sem resultado.", "without an outcome.")}</small>
-    ${usageFilters.server ? '' : `<small>${tr("Skills incluem", "Skills include")} ${totals.skills - totals.reads} ${tr("invocações e", "invocations and")} ${totals.reads} ${tr("leituras de SKILL.md. Ler o arquivo não confirma a execução.", "SKILL.md reads. Reading a file doesn’t confirm execution.")}</small>`}</div></section>
-    ${usageFilters.server ? '' : `<div class="pair">${ranking('Skills', report.skills)}${ranking(tr('Servidores MCP', 'MCP servers'), report.mcps)}</div>`}
-    <div class="pair">${ranking(tr('Ferramentas MCP', 'MCP tools'), report.tools)}${ranking(tr('Atividade por agente', 'Activity by agent'), report.agents, 'agent')}</div>
-    ${unused.length ? `<details class="panel usage-list"><summary>${tr("Sem uso detectado na biblioteca (", "No detected usage in the library (")}${unused.length})</summary><div class="usage-notes"><small>${tr("Comparação por nome, limitada às sessões analisadas. Um item pode ter sido usado fora do histórico.", "Names are compared only within analyzed sessions. An item may have been used outside this history.")}</small></div>${unused.join('')}</details>` : ''}
-    <section class="panel usage-list"><div class="panel-head"><h2>${tr("Atividade recente", "Recent activity")}</h2><small>${tr("Até 30 registros", "Up to 30 records")}</small></div>
-    ${recent.map(e => `<div class="row">${logo(e.agent)}<div class="details"><strong>${esc(e.name)}${e.tool ? ' / ' + esc(e.tool) : ''}</strong>
-      <small>${agentName(e.agent)} · ${{ mcp: 'MCP', skill: 'Skill', read: tr('Leitura de SKILL.md', 'SKILL.md read') }[e.kind]} · ${format(e.at)}</small></div>
-      ${e.status ? `<span class="badge ${e.status === 'ok' ? 'good' : 'warn'}">${e.status === 'ok' ? tr('Sucesso', 'Success') : tr('Erro', 'Error')}</span>` : ''}</div>`).join('')}</section>`
-}
-async function analyzeUsage() {
-  if (online || scanning || page() !== 'usage') return
-  scanning = true
-  render()
-  try {
-    const result = await api('usage', usageFilters)
-    if (page() === 'usage') {
-      usageReport = result
-      if (usageFilters.server && !result.servers.includes(usageFilters.server))
-        result.servers.push(usageFilters.server)
-    }
-  } catch (error) {
-    usageReport = null
-    usageFilters.server = ''
-    throw error
-  } finally {
-    scanning = false
-    if (data && page() === 'usage') render()
-  }
-}
-
 let disposePage
 async function mountPage(key, container) {
   const current = () => container.isConnected && page() === key && data
@@ -525,10 +547,7 @@ async function mountPage(key, container) {
     } else {
       const { mountGateway } = await import('/gateway-ui.js')
       if (!current()) return
-      disposePage = mountGateway(container, {
-        data, api, change, dialog, modal, failure, esc, icon, logo, badge, button, agentName,
-        review: (id) => data && page() === 'gateway' && confirmAgent(id),
-      })
+      disposePage = mountGateway(container, ui)
     }
   } catch (error) {
     if (!current()) return
@@ -537,185 +556,132 @@ async function mountPage(key, container) {
     failure(error)
   }
 }
+const emptyLists = {
+  import: [tr('Nenhuma skill disponível', 'No skills available'), tr('As skills locais ainda não importadas aparecem aqui.', 'Local skills you haven’t imported yet appear here.')],
+  memories: [tr('Crie sua primeira memória', 'Create your first memory'), tr('Escreva uma nota ou importe um arquivo Markdown para guardar decisões e preferências.', 'Write a note or import a Markdown file to save decisions and preferences.')],
+  skills: [tr('Adicione sua primeira skill', 'Add your first skill'), tr('Escreva instruções reutilizáveis ou importe um arquivo SKILL.md.', 'Write reusable instructions or import a SKILL.md file.')],
+  mcps: [tr('Adicione seu primeiro servidor MCP', 'Add your first MCP server'), tr('Configure um comando local ou uma URL para conectar ferramentas aos seus agentes.', 'Set up a local command or URL to connect tools to your agents.')],
+}
+function listPage(key) {
+  const items = key === 'import' ? data.available : data[key].map((item) => ({ ...item, kind: key }))
+  if (!items.length)
+    return `<section class="panel empty" data-key="list">${emptyMark(icons[key])}<h2>${emptyLists[key][0]}</h2><p>${emptyLists[key][1]}</p>${key === 'import' ? tr('<a href="#skills" class="secondary">Voltar às skills</a>', '<a href="#skills" class="secondary">Back to skills</a>') : button('new:' + key, actions[key], 'plus', 'primary')}</section>`
+  const row = key === 'import' ? local.importRow : key === 'mcps' && !online ? local.serverRow : (item) => itemRow(item)
+  return `<section class="panel" data-key="list"><div class="panel-head"><h2 id="listCount">${plural(items.length, 'item', tr('itens', 'items'))}</h2><label class="filter">${icon('search', 15)}<input type="search" aria-label="${tr("Filtrar itens", "Filter items")}" placeholder="${tr("Filtrar…", "Filter…")}" id="filter"></label></div>
+      <div id="list">${items.map(row).join('')}</div><div id="noMatches" class="empty" hidden><h2>${tr("Nenhum resultado", "No results")}</h2>${button('clear', tr('Limpar filtro', 'Clear filter'), 'x')}</div></section>`
+}
+function filterList() {
+  const field = $('#filter')
+  if (!field) return
+  const q = normalize(field.value)
+  let count = 0
+  for (const row of document.querySelectorAll('#list > .row, #list > .memory-row')) {
+    row.hidden = !normalize(row.textContent).includes(q)
+    if (!row.hidden) count++
+  }
+  $('#noMatches').hidden = !!count
+  $('#listCount').textContent = plural(count, 'item', tr('itens', 'items'))
+}
+let shown
+// The page title moves to the header once it scrolls away.
+const titles = new IntersectionObserver(([entry]) => {
+  document.body.classList.toggle('scrolled', !entry.isIntersecting)
+}, { rootMargin: '-60px 0px 0px' })
 function render() {
-  disposePage?.()
-  disposePage = null
-  const focused = document.activeElement
-  const restore =
-    focused.closest('#workspace, #sidebar') &&
-    (focused.id
-      ? '#' + focused.id
-      : focused.dataset.action
-        ? `[data-action="${CSS.escape(focused.dataset.action)}"]`
-        : null)
   const key = page()
+  const main = $('#workspace main')
+  const arriving = shown !== key || !main.dataset.page
+  const lazy = key === 'gateway' || key === 'graph'
+  if (arriving || lazy) {
+    // The gateway keeps itself up to date and only needs the new state.
+    if (!arriving && disposePage?.update) disposePage.update()
+    else {
+      disposePage?.()
+      disposePage = null
+    }
+  }
   document.title = names[key] + ' · SharingMD'
   navigation(key)
   const add =
     key === 'home'
-      ? `<div class="new"><button class="primary" data-action="newMenu" aria-expanded="false" aria-controls="create">${icon('plus', 16)} ${tr("Novo", "New")} ${icon('chevron-down', 15)}</button><div id="create" class="dropdown" hidden>${kinds.map((k) => button('new:' + k, singular[k], icons[k], '')).join('')}</div></div>`
+      ? `<div class="new"><button class="primary" data-action="newMenu" aria-expanded="false" aria-controls="create">${icon('plus', 16)}<span>${tr("Novo", "New")}</span>${icon('chevron-down', 15)}</button><div id="create" class="dropdown" hidden>${kinds.map((k) => button('new:' + k, singular[k], icons[k], '')).join('')}</div></div>`
       : key === 'graph'
         ? button('new:memories', actions.memories, 'plus', 'primary')
         : kinds.includes(key)
           ? button('new:' + key, actions[key], 'plus', 'primary')
-          : key === 'gateway'
-            ? button('retry', tr('Atualizar', 'Refresh'), 'refresh-cw')
-            : ''
+          : ''
   const importNotes = key === 'memories' && !online ? button('memoryImport', tr('Importar memórias', 'Import memories'), 'download') : ''
-  const head = `<div class="title"><div><h1>${names[key]}</h1><p>${subtitles[key]}</p></div><div class="buttons">${importNotes}${key === 'skills' && !online ? '<a href="#import" class="secondary">' + icon('download', 16) + tr('Importar</a>', 'Import</a>') : ''}${add}</div></div>`
+  const importSkills = key === 'skills' && !online ? `<a href="#import" class="secondary">${icon('download', 16)}${tr('Importar', 'Import')}</a>` : ''
+  const head = `<div class="title" data-key="title"><div><h1>${names[key]}</h1><p>${local?.subtitle(key) ?? subtitles[key]}</p></div><div class="buttons">${importNotes}${importSkills}${local?.buttons(key) ?? ''}${add}</div></div>`
   let content
-  if (key === 'home') content = homeContent()
-  else if (key === 'gateway' || key === 'graph')
-    content = tr('<div id="extension"><p role="status">Carregando…</p></div>', '<div id="extension"><p role="status">Loading…</p></div>')
-  else if (key === 'usage') content = usageContent()
-  else if (key === 'agents' || key === 'sync') content = settingsContent(key)
-  else {
-    const items = key === 'import' ? data.available : data[key].map((item) => ({ ...item, kind: key }))
-    content = items.length
-      ? `<section class="panel"><div class="panel-head"><h2>${items.length} ${items.length === 1 ? 'item' : tr('itens', 'items')}</h2><label class="filter">${icon('search', 15)}<input type="search" aria-label="${tr("Filtrar itens", "Filter items")}" placeholder="${tr("Filtrar…", "Filter…")}" id="filter"></label></div>
-      <div id="list">${items.map(key === 'import' ? importRow : (item) => itemRow(item)).join('')}</div><div id="noMatches" class="empty" hidden><h2>${tr("Nenhum resultado", "No results")}</h2>${button('clear', tr('Limpar filtro', 'Clear filter'), 'x')}</div></section>`
-      : `<section class="panel empty">${emptyMark(icons[key])}<h2>${
-          {
-            import: tr('Nenhuma skill disponível', 'No skills available'),
-            memories: tr('Crie sua primeira memória', 'Create your first memory'),
-            skills: tr('Adicione sua primeira skill', 'Add your first skill'),
-            mcps: tr('Adicione seu primeiro servidor MCP', 'Add your first MCP server'),
-          }[key]
-        }</h2><p>${
-          {
-            import: tr('As skills locais ainda não importadas aparecem aqui.', 'Local skills you haven’t imported yet appear here.'),
-            memories: tr('Escreva uma nota ou importe um arquivo Markdown para guardar decisões e preferências.', 'Write a note or import a Markdown file to save decisions and preferences.'),
-            skills: tr('Escreva instruções reutilizáveis ou importe um arquivo SKILL.md.', 'Write reusable instructions or import a SKILL.md file.'),
-            mcps: tr('Configure um comando local ou uma URL para conectar ferramentas aos seus agentes.', 'Set up a local command or URL to connect tools to your agents.'),
-          }[key]
-        }</p>${key === 'import' ? tr('<a href="#skills" class="secondary">Voltar às skills</a>', '<a href="#skills" class="secondary">Back to skills</a>') : button('new:' + key, actions[key], 'plus', 'primary')}</section>`
+  if (lazy) content = `<div id="extension" data-key="extension" data-keep><p role="status" class="loading">${tr('Carregando…', 'Loading…')}</p></div>`
+  else if (local?.pages[key]) content = local.pages[key]()
+  else if (key === 'home') content = portalHome()
+  else if (key === 'agents' || key === 'sync') content = portalSettings(key)
+  else content = listPage(key) + (key === 'mcps' && !online ? local.installed() : '')
+  if (arriving) {
+    main.dataset.page = shown = key
+    main.innerHTML = head + content
+    if (moves())
+      [...main.children].slice(0, 6).forEach((el, i) =>
+        el.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 260, delay: i * 35, easing: ease, fill: 'backwards' }),
+      )
+    titles.disconnect()
+    titles.observe($('h1', main))
+  } else {
+    patch(main, head + content)
+    filterList()
   }
-  if (key === 'mcps' && !online) content += installedPanel()
-  $('#workspace main').innerHTML = head + content
-  if (key === 'gateway' || key === 'graph') mountPage(key, $('#extension'))
-  if (key === 'usage') {
-    $('.usage-filters button').disabled = scanning
-    for (const field of document.querySelectorAll('.usage-filters select')) {
-      field.onchange = () => {
-        const name = field.id.slice(6)
-        usageFilters[name] = name === 'days' ? Number(field.value) : field.value
-        if (name === 'server') analyzeUsage().catch(failure)
-        else if (usageReport) {
-          usageFilters.server = ''
-          usageReport = null
-          render()
-        }
-      }
-    }
-  }
+  if (lazy && !disposePage) mountPage(key, $('#extension'))
+  local?.mounted(key, arriving)
+  measure(main)
   if (online && key === 'agents')
     $('#environment').onchange = (event) => {
       $('#prompt').textContent = portal.instructions(event.target.value)
     }
-  if (restore) ($(restore) || $('.title .primary'))?.focus({ preventScroll: true })
 }
-function dialog(title, content) {
+// Details open at the side and leave the list in view. Forms and questions open in the center.
+function dialog(title, content, { sheet = false, label } = {}) {
   modal.setAttribute('aria-labelledby', 'dialogTitle')
-  modal.innerHTML = `<div class="modal-head"><h2 id="dialogTitle">${esc(title)}</h2><button data-action="close" aria-label="${tr("Fechar", "Close")}">${icon('x', 20)}</button></div><div class="modal-body">${content}<div class="error-text" role="alert"></div></div>`
+  modal.className = sheet ? 'sheet' : ''
+  document.body.append(toasts)
+  modal.innerHTML = `<div class="modal-head"><h2 id="dialogTitle">${label ?? esc(title)}</h2><button data-action="close" aria-label="${tr("Fechar", "Close")}">${icon('x', 20)}</button></div><div class="modal-body">${content}<div class="error-text" role="alert"></div></div>`
+  measure(modal)
   const first =
-    modal.querySelector('input:not([readonly],[type=file],:disabled),textarea,select') || modal.querySelector('button')
+    modal.querySelector('.modal-body :is(input:not([readonly],[type=file],[type=checkbox],[type=radio]),textarea,select):not(:disabled)') || modal.querySelector('.modal-body .primary') || modal.querySelector('button')
   first.autofocus = true
   if (!modal.open) modal.showModal()
+  place()
   first.focus()
-  $('.modal-body').scrollTop = 0
+  $('.modal-body', modal).scrollTop = 0
 }
-async function memoryImport() {
-  dialog(
-    tr('Importar memórias existentes', 'Import existing memories'),
-    tr('<p id="scanning" role="status">Procurando notas de Claude Code e Codex…</p>', '<p id="scanning" role="status">Looking for Claude Code and Codex notes…</p>'),
-  )
-  const pending = $('#scanning')
-  const { notes, skipped, truncated } = await api('memoryPreview')
-  if (!modal.open || !pending.isConnected) return
-  const groups = new Map()
-  for (const note of notes) {
-    const group = note.agent + ' · ' + note.project
-    if (!groups.has(group)) groups.set(group, [])
-    groups.get(group).push(note)
-  }
-  const available = notes.filter((n) => !n.duplicate)
-  const choices = [...groups]
-    .map(
-      ([group, entries]) =>
-        `<section class="memory-group">
-      <label class="gw-choice"><input type="checkbox" class="project" ${entries.every((n) => n.duplicate) ? 'disabled' : ''}>
-      <strong>${esc(group)} (${entries.length})</strong></label>
-      ${entries
-        .map(
-          (note) => `<div class="memory-option">
-        <label class="gw-choice"><input type="checkbox" name="note" value="${note.key}" ${note.duplicate ? 'disabled' : ''}>
-        <span>${esc(note.source)}${note.duplicate ? tr(' · Duplicada', ' · Duplicate') : ''}</span></label>
-        <details><summary>${tr("Prévia", "Preview")}</summary><strong>${esc(note.title)}</strong><pre></pre></details>
-      </div>`,
-        )
-        .join('')}
-    </section>`,
-    )
-    .join('')
-  dialog(
-    tr('Importar memórias existentes', 'Import existing memories'),
-    `
-    <p>${notes.length ? `${tr("Disponíveis:", "Available:")} ${available.length} ${tr("· Duplicadas:", "· Duplicates:")} ${notes.length - available.length}` : tr('Nenhuma memória encontrada neste computador.', 'No memories found on this computer.')}</p>
-    ${skipped ? `<p>${tr("Itens ignorados por possível segredo, formato ou erro de leitura:", "Skipped due to possible secrets, formatting, or read errors:")} ${skipped}.</p>` : ''}
-    ${truncated ? tr('<p>Limite de leitura atingido. A lista está incompleta.</p>', '<p>Read limit reached. This list is incomplete.</p>') : ''}
-    ${notes.length ? tr('<p>Confira os textos antes de copiar. Os agentes conectados e a sincronização Git podem compartilhar dados privados.</p>', '<p>Review the text before copying. Connected agents and Git sync may share private data.</p>') : ''}
-    <div id="memoryChoices">
-      ${available.length ? tr('<label class="gw-choice"><input type="checkbox" id="allNotes">Selecionar todas as disponíveis</label>', '<label class="gw-choice"><input type="checkbox" id="allNotes">Select all available</label>') : ''}
-      ${choices}
-    </div>
-    <div class="form-actions"><button class="secondary" data-action="close">${tr("Cancelar", "Cancel")}</button>
-    <button class="primary" id="copyMemories" disabled>${tr("Importar (0)", "Import (0)")}</button></div>`,
-  )
-  const list = $('#memoryChoices')
-  const submit = $('#copyMemories')
-  const byKey = new Map(notes.map((n) => [n.key, n]))
-  for (const detail of list.querySelectorAll('details')) {
-    detail.ontoggle = () => {
-      const key = detail.parentElement.querySelector('input').value
-      detail.querySelector('pre').textContent = detail.open ? byKey.get(key).body : ''
-    }
-  }
-  const selection = () => [...list.querySelectorAll('input[name=note]:checked')].map((el) => el.value)
-  list.onchange = ({ target }) => {
-    const all = $('#allNotes')
-    if (target === all) {
-      for (const item of list.querySelectorAll('input:enabled')) {
-        item.checked = all.checked
-        item.indeterminate = false
-      }
-    } else {
-      const group = target.closest('section')
-      const project = group.querySelector('.project')
-      const items = [...group.querySelectorAll('input[name=note]:enabled')]
-      if (target === project) items.forEach((item) => (item.checked = project.checked))
-      project.checked = items.every((item) => item.checked)
-      project.indeterminate = !project.checked && items.some((item) => item.checked)
-    }
-    const count = selection().length
-    all.checked = count === available.length
-    all.indeterminate = count > 0 && !all.checked
-    submit.textContent = tr('Importar (', 'Import (') + count + ')'
-    submit.disabled = !count
-  }
-  submit.onclick = () => {
-    const keys = selection()
-    change('importMemories', { keys }, tr('Memórias importadas: ', 'Memories imported: ') + keys.length).catch(failure)
-  }
-  modal.addEventListener(
-    'close',
-    () => {
-      list.remove()
-      submit.onclick = null
-    },
-    { once: true },
-  )
+// Closing by accident must not lose what someone typed.
+const written = () => {
+  const form = $('#editForm', modal)
+  if (!form) return false
+  return [...form.elements].some((field) => {
+    if (field.type === 'checkbox' || field.type === 'radio') return field.checked !== field.defaultChecked
+    if (field.type === 'select-one')
+      return field.selectedIndex !== Math.max(0, [...field.options].findIndex((option) => option.defaultSelected))
+    return /^(text|textarea|search|url)/.test(field.type) && !field.readOnly && field.value !== field.defaultValue
+  })
 }
-
+async function leave() {
+  if (
+    written() &&
+    !(await ask({ title: tr('Descartar o que você escreveu?', 'Discard your changes?'), text: tr('As mudanças deste formulário ainda não foram salvas.', 'What you changed in this form isn’t saved yet.'), confirm: tr('Descartar', 'Discard') }))
+  )
+    return
+  modal.close()
+}
+modal.addEventListener('cancel', (event) => {
+  if (!written()) return
+  event.preventDefault()
+  leave()
+})
+addEventListener('beforeunload', (event) => {
+  if (modal.open && written()) event.preventDefault()
+})
 function editor(kind, id, preview) {
   const item = data[kind].find((entry) => entry.id === id)
   const cfg = item?.config || preview
@@ -723,9 +689,11 @@ function editor(kind, id, preview) {
   let fields
   if (kind === 'memories')
     fields = `<label>${tr("Título", "Title")}<input name="title" value="${esc(item?.title)}" maxlength="160" placeholder="${tr("Preferências de código", "Coding preferences")}" required></label>
-    <label>${tr("Conteúdo Markdown", "Markdown content")}<textarea name="body" placeholder="${tr("Escreva sua memória. Use [[identificador]] para criar um link.", "Write your memory. Use [[identifier]] to add a link.")}" required>${esc(item?.body)}</textarea></label>`
+    <label>${tr("Conteúdo Markdown", "Markdown content")}<textarea name="body" placeholder="${tr("Escreva sua memória. Use [[identificador]] para criar um link.", "Write your memory. Use [[identifier]] to add a link.")}" required>${esc(item?.body)}</textarea></label>
+    <small class="size"></small>`
   if (kind === 'skills')
     fields = `<label>SKILL.md<textarea name="source" required spellcheck="false">${esc(item?.source || '---\nname: \ndescription: \n---\n\n')}</textarea></label>
+    <small class="size"></small>
     <small>${tr("O campo name deve ser igual ao identificador.", "The name field must match the identifier.")} ${online ? tr('Apenas o SKILL.md será salvo na conta.', 'Only SKILL.md will be saved to your account.') : tr('Os arquivos auxiliares da skill serão preservados.', 'Supporting files will be preserved.')}</small>`
   if (kind === 'mcps')
     fields = `<label>${tr("Transporte", "Transport")}<select name="type"><option value="stdio">${tr("stdio · comando local", "stdio · local command")}</option><option value="http" ${http ? 'selected' : ''}>${tr("HTTP · servidor remoto", "HTTP · remote server")}</option></select></label>
@@ -801,6 +769,13 @@ function editor(kind, id, preview) {
       f.body.value = text.slice(heading?.[0].length || 0).trim()
       imported(file)
     }
+  // Long notes cost more each time an agent reads them. Show it while writing.
+  const measured = () => {
+    const text = kind === 'memories' ? form.elements.title.value + form.elements.body.value : form.elements.source?.value
+    if (text) $('.size', form).textContent = `${tokens(text.length)} ${tr('tokens cada vez que um agente abre', 'tokens each time an agent opens it')} · ${tr('estimativa', 'estimate')}`
+    else if ($('.size', form)) $('.size', form).textContent = ''
+  }
+  measured()
   let custom = !!id
   form.oninput = ({ target }) => {
     const f = form.elements
@@ -814,6 +789,7 @@ function editor(kind, id, preview) {
       $('#stdio').hidden = target.value !== 'stdio'
       $('#http').hidden = target.value !== 'http'
     }
+    measured()
   }
   form.onsubmit = (event) => {
     event.preventDefault()
@@ -837,86 +813,135 @@ function editor(kind, id, preview) {
         ? tr('Salvo na sua biblioteca online.', 'Saved to your online library.')
         : kind === 'memories'
           ? tr('Memória salva.', 'Memory saved.')
-          : tr('Salvo. Aplique as mudanças em Agentes.', 'Saved. Apply changes under Agents.'),
+          : tr('Salvo. Falta aprovar nos agentes.', 'Saved. Your agents need your approval.'),
+      () => (online || kind === 'memories' ? {} : { about: 'agents', label: tr('Revisar', 'Review'), action: async () => (location.hash = 'agents') }),
     ).catch(failure)
   }
 }
-function confirmAgent(id) {
-  const agent = data.agents.find((a) => a.id === id)
-  const access = data.access?.[id]
-  const skills = data.skills.filter(item => !access?.disabledSkills.includes(item.id))
-  const servers = data.mcps.filter(item =>
-    agent.review ? agent.review.servers.includes(item.id) : !access?.disabledServers.includes(item.id),
-  )
-  const paths = agent.changes?.length ? agent.changes : [agent.config, agent.instructions, agent.skills]
-  dialog(
-    agent.name,
-    `${badge(agent)}
-    <p>${tr("O SharingMD gerencia o MCP de memórias, um bloco de instruções e as cópias locais da biblioteca. Configurações anteriores são salvas em backup.", "SharingMD manages the memory server, a block of instructions, and local library copies. Previous settings are backed up.")}</p>
-    <strong>${agent.changes?.length ? tr('Arquivos a atualizar', 'Files to update') : tr('Caminhos locais', 'Local paths')}</strong>
-    <pre>${paths.map(esc).join('\n')}</pre>
-    <p>${access?.gateway ? tr('Gateway local', 'Local gateway') : tr('Modo direto', 'Direct mode')} · ${skills.length} ${skills.length === 1 ? 'skill' : 'skills'} · ${servers.length} ${servers.length === 1 ? tr('servidor MCP adicional', 'additional MCP server') : tr('servidores MCP adicionais', 'additional MCP servers')}</p>
-    ${agent.review?.external.length ? tr('<p>MCPs próprios do agente, fora do Gateway e sem alterações pelo SharingMD: ', '<p>Agent’s own MCP servers outside the gateway, unchanged by SharingMD: ') + agent.review.external.map(esc).join(', ') + '.</p>' : ''}
-    ${agent.error ? '<p class="danger">' + esc(errorMessage(agent.error)) + '</p>' : ''}
-    ${servers.map((item) => '<pre>' + esc(item.id + ' · ' + JSON.stringify(item.config)) + '</pre>').join('')}
-    ${!agent.error && !agent.changes?.length
-      ? tr('<small>A configuração está em dia. Não há arquivos a atualizar.</small>', '<small>Configuration is up to date. No files need updating.</small>')
-      : tr('<small>Revise os comandos e scripts antes de aplicar. Reinicie o agente após as mudanças.</small>', '<small>Review commands and scripts before applying. Restart the agent afterward.</small>')}
-    <div class="form-actions">${agent.connected ? button('disconnect:' + id, tr('Desconectar', 'Disconnect'), null, 'danger') : ''}${button('close', tr('Fechar', 'Close'))}
-    ${agent.changes?.length ? button('apply:' + id, agent.connected ? tr('Aplicar mudanças', 'Apply changes') : tr('Conectar', 'Connect'), 'check', 'primary') : ''}</div>`,
-  )
-}
-const normalize = (value) =>
+const fold = (value) =>
   value
     .toLowerCase()
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
-    .trim()
+const normalize = (value) => fold(value).trim()
+// Folding keeps the length of ordinary text, so positions found there also fit the original.
+function highlight(text, terms) {
+  const folded = fold(text)
+  if (folded.length !== text.length) return esc(text)
+  const marked = new Set()
+  for (const term of terms)
+    for (let at = folded.indexOf(term); at >= 0; at = folded.indexOf(term, at + term.length))
+      for (let i = at; i < at + term.length; i++) marked.add(i)
+  let html = ''
+  for (let i = 0, start = 0; i <= text.length; i++) {
+    if (i < text.length && marked.has(i) === marked.has(start)) continue
+    const part = esc(text.slice(start, i))
+    html += marked.has(start) ? `<mark>${part}</mark>` : part
+    start = i
+  }
+  return html
+}
+function excerpt(text, terms) {
+  const folded = fold(text)
+  const found = terms.map((term) => folded.indexOf(term)).filter((at) => at >= 0)
+  const start = found.length ? Math.max(0, Math.min(...found) - 36) : 0
+  return highlight((start ? '…' : '') + text.slice(start, start + 150), terms)
+}
+const commands = () => [
+  ...(local?.commands() ?? []),
+  ...kinds.map((kind) => ({ label: actions[kind], glyph: 'plus', run: () => editor(kind) })),
+  ...Object.keys(names).map((key) => ({ label: tr('Abrir ', 'Open ') + names[key], glyph: icons[key], run: () => (location.hash = key) })),
+  ...themes.map(([value, name, glyph]) => ({ label: tr('Tema: ', 'Theme: ') + name.toLowerCase(), glyph, run: () => handle('theme:' + value) })),
+  { label: tr('Ajuda e atalhos', 'Help and shortcuts'), glyph: 'circle-help', run: () => handle('help') },
+]
+// The focus stays in the field. Arrows choose and Enter runs. No motion: this opens many times a day.
 function searchDialog() {
   dialog(
-    tr('Buscar na biblioteca', 'Search library'),
-    `<label class="query">${icon('search', 20)}<input id="query" type="search" aria-label="${tr("Buscar", "Search")}" placeholder="${tr("Buscar memórias, skills e MCPs…", "Search memories, skills, and MCP servers…")}" autocomplete="off"></label>
-    <div id="resultCount" role="status"></div><div id="results"></div>
+    tr('Buscar ou executar', 'Search or run'),
+    `<div class="query">${icon('search', 19)}<input id="query" type="search" role="combobox" aria-expanded="true" aria-controls="results" aria-autocomplete="list" aria-label="${tr("Buscar na biblioteca ou executar uma ação", "Search your library or run an action")}" placeholder="${tr("Buscar na biblioteca ou executar uma ação…", "Search your library or run an action…")}" autocomplete="off" spellcheck="false"></div>
+    <div id="results" role="listbox" aria-label="${tr('Resultados', 'Results')}"></div><div id="resultCount" class="hidden" role="status"></div>
     <div class="hints"><kbd>↑</kbd><kbd>↓</kbd> ${tr("Navegar", "Navigate")} <kbd>↵</kbd> ${tr("Abrir", "Open")} <kbd>Esc</kbd> ${tr("Fechar", "Close")}</div>`,
   )
+  modal.classList.add('palette')
   const query = $('#query')
   const results = $('#results')
-  const index = allItems().map((item) => ({
+  const library = allItems().map((item) => ({
     item,
-    text: normalize(
-      [item.id, item.title, item.body, item.description, item.source, JSON.stringify(item.config)].join(' '),
-    ),
+    title: normalize((item.title ?? '') + ' ' + item.id),
+    // A skill opens with settings that say nothing to a reader. Its description does.
+    text: plain((item.body ?? [summary(item), item.source?.replace(/^---[\s\S]*?\n---/, '')].join(' ')).slice(0, 20000)),
+    all: normalize([item.id, item.title, item.body, item.description, item.source, JSON.stringify(item.config)].join(' ')),
   }))
+  const every = commands().map((command) => ({ ...command, words: normalize(command.label).split(/\s+/) }))
+  let options = []
+  let active = 0
+  const choose = (index, scroll = true) => {
+    active = (index + options.length) % options.length || 0
+    results.querySelectorAll('[role=option]').forEach((el, i) => {
+      el.setAttribute('aria-selected', i === active)
+      if (i !== active) return
+      query.setAttribute('aria-activedescendant', el.id)
+      if (scroll) el.scrollIntoView({ block: 'nearest' })
+    })
+  }
   const update = () => {
-    const q = normalize(query.value)
-    const matches = index.filter(({ text }) => text.includes(q))
-    $('#resultCount').textContent = q
-      ? matches.length + (matches.length === 1 ? tr(' resultado', ' result') : tr(' resultados', ' results'))
-      : tr('Itens recentes', 'Recent items')
+    const terms = [...new Set(normalize(query.value).split(/\s+/).filter(Boolean))]
+    const found = terms.length
+      ? library
+          .filter(({ all }) => terms.every((term) => all.includes(term)))
+          .map((entry) => ({ ...entry, score: terms.filter((term) => entry.title.includes(term)).length + Number(entry.title.startsWith(terms[0])) }))
+          .sort((a, b) => b.score - a.score || b.item.modified - a.item.modified)
+          .slice(0, 40)
+      : library.slice(0, 5)
+    const runs = terms.length
+      ? every.filter(({ words }) => terms.every((term) => words.some((word) => word.startsWith(term)))).slice(0, 5)
+      : every.slice(0, 4)
+    options = [
+      ...found.map(({ item, text }) => ({
+        html: `<span class="tile ${item.kind}">${icon(icons[item.kind], 18)}</span><div class="details"><strong>${highlight(item.title || item.id, terms)}</strong><small>${excerpt(text, terms)}</small></div><span class="category">${singular[item.kind]}</span>`,
+        run: () => handle(item.kind === 'mcps' && !online ? 'server:' + item.id : `edit:${item.kind}:${item.id}`),
+      })),
+      ...runs.map(({ label, glyph, run }) => ({
+        html: `<span class="tile">${icon(glyph, 17)}</span><div class="details"><strong>${highlight(label, terms)}</strong></div>`,
+        run,
+      })),
+    ]
+    const option = ({ html }, i) => `<div class="row" role="option" id="option-${i}" data-index="${i}">${html}</div>`
+    const group = (title, from, to) =>
+      to > from ? `<div role="group" aria-label="${title}"><h3 aria-hidden="true">${title}</h3>${options.slice(from, to).map((entry, i) => option(entry, from + i)).join('')}</div>` : ''
     results.innerHTML =
-      matches.map(({ item }) => itemRow(item, true)).join('') ||
-      `<div class="empty">${emptyMark('search')}<h2>${q ? tr('Nenhum resultado', 'No results') : tr('Biblioteca vazia', 'Empty library')}</h2><p>${q ? tr('Tente outra palavra ou confira a grafia.', 'Try another word or check the spelling.') : tr('Os itens que você adicionar vão aparecer aqui.', 'Items you add will appear here.')}</p></div>`
+      group(terms.length ? tr('Biblioteca', 'Library') : tr('Itens recentes', 'Recent items'), 0, found.length) + group(tr('Ações', 'Actions'), found.length, options.length) ||
+      `<div class="empty">${emptyMark('search')}<div><h2>${tr('Nenhum resultado', 'No results')}</h2><p>${tr('Tente outra palavra ou confira a grafia.', 'Try another word or check the spelling.')}</p></div></div>`
+    $('#resultCount').textContent = plural(options.length, tr('resultado', 'result'), tr('resultados', 'results'))
     results.scrollTop = 0
+    if (options.length) choose(0)
+    else query.removeAttribute('aria-activedescendant')
+  }
+  const run = async () => {
+    const chosen = options[active]
+    if (!chosen) return
+    modal.close()
+    await chosen.run()
   }
   query.oninput = update
-  $('.modal-body').onkeydown = (event) => {
+  query.onkeydown = (event) => {
     if (event.isComposing) return
-    const target = event.target
-    if (target === query && event.key === 'Enter') {
-      event.preventDefault()
-      event.stopPropagation()
-      results.querySelector('button')?.click()
-      return
-    }
-    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
+    if (event.key === 'Enter') run().catch(failure)
+    else if (event.key === 'ArrowDown' && options.length) choose(active + 1)
+    else if (event.key === 'ArrowUp' && options.length) choose(active - 1)
+    else return
     event.preventDefault()
-    const next =
-      target === query
-        ? results.querySelector('button')
-        : event.key === 'ArrowDown'
-          ? target.nextElementSibling
-          : target.previousElementSibling
-    ;(next || query).focus()
+    event.stopPropagation()
+  }
+  results.onpointermove = (event) => {
+    const el = event.target.closest('[role=option]')
+    if (el && Number(el.dataset.index) !== active) choose(Number(el.dataset.index), false)
+  }
+  results.onclick = (event) => {
+    const el = event.target.closest('[role=option]')
+    if (!el) return
+    active = Number(el.dataset.index)
+    run().catch(failure)
   }
   update()
 }
@@ -925,6 +950,16 @@ function toggleNew(open) {
   $('#create').hidden = !open
   $('[data-action="newMenu"]').setAttribute('aria-expanded', open)
 }
+async function copy(source, done) {
+  try {
+    await navigator.clipboard.writeText(source.textContent)
+    toast(done)
+  } catch {
+    if (source.closest('details')) source.closest('details').open = true
+    getSelection().selectAllChildren(source)
+    toast(tr('Texto selecionado. Pressione Ctrl+C ou ⌘C.', 'Text selected. Press Ctrl+C or ⌘C.'))
+  }
+}
 async function handle(command) {
   const [action, key, id] = command.split(':')
   switch (action) {
@@ -932,22 +967,15 @@ async function handle(command) {
       return start()
     case 'retry':
       return refresh(true)
-    case 'usage':
-      return analyzeUsage()
     case 'copyPrompt':
     case 'copyInstall':
-    case 'copyStart': {
-      const source = $({ copyPrompt: '#prompt', copyInstall: '#install', copyStart: '#start' }[action])
-      try {
-        await navigator.clipboard.writeText(source.textContent)
-        toast(action === 'copyPrompt' ? tr('Prompt copiado. Cole no seu agente.', 'Prompt copied. Paste it into your agent.') : tr('Comando copiado.', 'Command copied.'))
-      } catch {
-        if (source.closest('details')) source.closest('details').open = true
-        getSelection().selectAllChildren(source)
-        toast(tr('Texto selecionado. Pressione Ctrl+C ou ⌘C.', 'Text selected. Press Ctrl+C or ⌘C.'))
-      }
-      break
-    }
+    case 'copyStart':
+      return copy(
+        $({ copyPrompt: '#prompt', copyInstall: '#install', copyStart: '#start' }[action]),
+        action === 'copyPrompt' ? tr('Prompt copiado. Cole no seu agente.', 'Prompt copied. Paste it into your agent.') : tr('Comando copiado.', 'Command copied.'),
+      )
+    case 'copy':
+      return copy(document.getElementById(key), tr('Copiado.', 'Copied.'))
     case 'download': {
       const item = data[key].find((entry) => entry.id === id)
       const content =
@@ -963,27 +991,18 @@ async function handle(command) {
       setTimeout(() => URL.revokeObjectURL(link.href), 5000)
       break
     }
-    case 'quit':
-      if (confirm(tr('Encerrar o SharingMD neste dispositivo?', 'Quit SharingMD on this device?'))) {
-        await api('quit')
-        disposePage?.()
-        sessionStorage.removeItem('session')
-        document.body.className = 'locked'
-        $('main').innerHTML =
-          tr('<div class="panel empty"><h1>SharingMD encerrado</h1><p>Você já pode fechar esta aba.</p></div>', '<div class="panel empty"><h1>SharingMD has closed</h1><p>You can close this tab now.</p></div>')
-        data = null
-      }
-      break
     case 'menu':
       setMenu($('#sidebar').inert)
       break
     case 'clear':
       $('#filter').value = ''
-      $('#filter').dispatchEvent(new Event('input', { bubbles: true }))
+      filterList()
       $('#filter').focus()
       break
     case 'theme':
-      window.sharingTheme.set(key)
+      // One crossfade for the whole page, instead of every element changing at its own pace.
+      if (document.startViewTransition && !document.hidden) document.startViewTransition(() => window.sharingTheme.set(key))
+      else window.sharingTheme.set(key)
       break
     case 'newMenu':
       toggleNew($('#create').hidden)
@@ -993,8 +1012,7 @@ async function handle(command) {
       editor(key, id)
       break
     case 'close':
-      modal.close()
-      break
+      return leave()
     case 'help':
       if (online) {
         dialog(
@@ -1007,7 +1025,7 @@ async function handle(command) {
       }
       dialog(
         tr('Ajuda e atalhos', 'Help and shortcuts'),
-        `<p>Use <kbd>${shortcut} K</kbd> ${tr("para buscar,", "to search,")} <kbd>${shortcut} ↵</kbd> ${tr("para salvar e", "to save, and")} <kbd>Esc</kbd> ${tr("para fechar a janela.", "to close the window.")}</p>
+        `<p>Use <kbd>${shortcut} K</kbd> ${tr("para buscar ou executar uma ação,", "to search or run an action,")} <kbd>${shortcut} ↵</kbd> ${tr("para salvar e", "to save, and")} <kbd>Esc</kbd> ${tr("para fechar a janela.", "to close the window.")}</p>
       <h3>${tr("Como começar", "Getting started")}</h3><ol><li>${tr("Adicione uma memória ou importe uma skill.", "Add a memory or import a skill.")}</li><li>${tr("Conecte Claude Code e Codex em Agentes.", "Connect Claude Code and Codex under Agents.")}</li><li>${tr("Reinicie os agentes e peça para consultar as memórias do SharingMD.", "Restart the agents and ask them to look up SharingMD memories.")}</li><li>${tr("Configure o mesmo remoto Git nos dois computadores para sincronizar.", "Set up the same Git remote on both computers to sync.")}</li></ol><small>${tr("Biblioteca", "Library")}</small><pre>${esc(data.library)}</pre>`,
       )
       break
@@ -1017,102 +1035,40 @@ async function handle(command) {
     case 'cloud':
       if (online) $('#openCloud')?.click()
       break
-    case 'agent':
-      confirmAgent(key)
-      break
-    case 'preview':
-      editor('mcps', null, { id, ...(await api('preview', { key, id })) })
-      break
-    case 'checkInstalled':
-      toast(tr('Consultando as CLIs dos agentes…', 'Asking the agents’ CLIs…'))
-      installedStatuses = await api('installedStatus')
-      render()
-      toast(tr('Logins verificados.', 'Logins checked.'))
-      break
-    case 'requestRemoval': {
-      const other = data.devices[Number(key)]
-      const server = other.servers[Number(id)]
-      if (
-        confirm(
-          tr('Pedir a ', 'Ask ') + other.name + tr(' para remover ', ' to remove ') + server.name + tr(' do ', ' from ') + agentNames[server.agent] +
-            tr('? O pedido segue na próxima sincronização e é aplicado quando ', '? The request goes out with your next sync and is applied, with a backup, when ') + other.name + tr(' sincronizar, com backup.', ' syncs.'),
-        )
-      )
-        await change(
-          'requestRemoval',
-          { device: other.id, agent: server.agent, name: server.name, project: server.project },
-          tr('Pedido salvo. Sincronize para enviá-lo a ', 'Request saved. Sync to send it to ') + other.name + '.',
-        )
-      break
-    }
-    case 'uninstall': {
-      const server = data.installed.servers[Number(key)]
-      const agentName = server.agent === 'claude' ? 'Claude Code' : 'Codex'
-      if (
-        confirm(
-          tr('Remover ', 'Remove ') + server.name + tr(' do ', ' from ') + agentName + (server.project ? tr(' no projeto ', ' in project ') + server.project : '') +
-            tr('? O SharingMD salva um backup da configuração. Logins já feitos continuam guardados pelo agente até você revogá-los no serviço.', '? SharingMD backs up the settings. The agent keeps existing logins until you revoke them in the service.'),
-        )
-      )
-        await change(
-          'removeInstalled',
-          { agent: server.agent, name: server.name, project: server.project, fingerprint: server.fingerprint },
-          tr('MCP removido. Reinicie ', 'MCP server removed. Restart ') + agentName + '.',
-        )
-      break
-    }
-    case 'apply':
-      await change(
-        'apply',
-        { key, revision: data.agents.find((a) => a.id === key).revision },
-        tr('Aplicado. Reinicie o agente.', 'Applied. Restart the agent.'),
-      )
-      break
-    case 'disconnect':
-      if (
-        confirm(tr('Remover do agente as integrações instaladas pelo SharingMD? A biblioteca será preservada.', 'Remove the integrations SharingMD installed for this agent? Your library will be preserved.'))
-      )
-        await change('apply', { key, disconnect: true }, tr('Agente desconectado.', 'Agent disconnected.'))
-      break
     case 'pin': {
-      const memory = data.memories.find(item=>item.id===key)
-      await change('pin',{id:key,version:memory.version,pinned:!memory.pinned},memory.pinned ? tr('Memória desafixada.', 'Memory unpinned.') : tr('Memória fixada no início da lista.', 'Memory pinned to the top.'))
+      const memory = data.memories.find((item) => item.id === key)
+      await change('pin', { id: key, version: memory.version, pinned: !memory.pinned }, memory.pinned ? tr('Memória desafixada.', 'Memory unpinned.') : tr('Memória fixada no início da lista.', 'Memory pinned to the top.'))
       break
     }
     case 'remove': {
       const item = data[key].find((entry) => entry.id === id)
+      const name = item.title || id
       if (
-        confirm(
-          online
-            ? tr('Excluir ', 'Delete ') + id + tr(' da sua conta online? Esta ação não pode ser desfeita.', ' from your online account? This cannot be undone.')
-            : tr('Remover ', 'Remove ') + id + tr(' da biblioteca e propagar a exclusão na próxima sincronização?', ' from the library and sync the deletion next time?'),
-        )
+        online &&
+        !(await ask({
+          title: tr('Excluir ', 'Delete ') + name + '?',
+          text: tr('O item sai da sua conta online. Esta ação não pode ser desfeita.', 'It leaves your online account. This can’t be undone.'),
+          confirm: tr('Excluir', 'Delete'),
+        }))
       )
-        await change(
-          'remove',
-          { kind: key, id, version: item.version },
-          online ? tr('Item excluído da sua conta.', 'Item deleted from your account.') : tr('Item movido para a lixeira local.', 'Item moved to local trash.'),
-        )
+        break
+      await change(
+        'remove',
+        { kind: key, id, version: item.version },
+        name + tr(' excluído.', ' deleted.'),
+        // On this device the item waits in a trash folder, so undoing beats asking first.
+        online ? undefined : (removed) => ({
+          label: tr('Desfazer', 'Undo'),
+          action: () => change('restore', { kind: key, id, ...removed }, name + tr(' de volta à biblioteca.', ' is back in your library.')),
+        }),
+      )
       break
     }
-    case 'memoryImport':
-      if (!online) await memoryImport()
-      break
-    case 'import':
-      if (
-        confirm(
-          tr('Copiar a pasta completa de ', 'Copy the entire folder for ') +
-            id +
-            tr(' para a biblioteca? Confira se não há dados privados nos arquivos.', ' to your library? Check the files for private data first.'),
-        )
-      )
-        await change('import', { key, id }, tr('Skill importada. Aplique em Agentes.', 'Skill imported. Apply it under Agents.'))
-      break
-    case 'sync':
-      await change('sync', {}, tr('Biblioteca sincronizada.', 'Library synced.'))
-      break
+    default:
+      return local?.handle(action, key, id)
   }
 }
+document.addEventListener('click', (event) => (pressed = event.target.closest('button')), true)
 document.addEventListener('click', (event) => {
   const command = event.target.closest('[data-action]')?.dataset.action
   if (command !== 'newMenu') {
@@ -1128,33 +1084,12 @@ document.addEventListener('click', (event) => {
   if (event.target.closest('#modal a[href^="#"]')) modal.close()
   if (command) handle(command).catch(failure)
 })
+document.addEventListener('submit', (event) => (pressed = event.submitter), true)
 document.addEventListener('focusin', (event) => {
   if (!event.target.closest('.new')) toggleNew(false)
 })
 document.addEventListener('input', ({ target }) => {
-  if (target.id !== 'filter') return
-  const q = normalize(target.value)
-  let count = 0
-  for (const row of document.querySelectorAll('#list > .row, #list > .memory-row')) {
-    row.hidden = !normalize(row.textContent).includes(q)
-    if (!row.hidden) count++
-  }
-  $('#noMatches').hidden = !!count
-  $('.panel-head h2').textContent = count + (count === 1 ? ' item' : tr(' itens', ' items'))
-})
-document.addEventListener('submit', (event) => {
-  if (event.target.id !== 'syncForm') return
-  event.preventDefault()
-  const remote = event.target.elements.remote.value.trim()
-  if (
-    remote === data.sync.remote ||
-    confirm(
-      tr('Enviar e receber toda a biblioteca com ', 'Send and receive your entire library with ') +
-        remote +
-        tr('? Confirme que é um repositório privado e confiável.', '? Confirm this is a trusted private repository.'),
-    )
-  )
-    change('sync', { remote }, tr('Biblioteca sincronizada.', 'Library synced.')).catch(failure)
+  if (target.id === 'filter') filterList()
 })
 document.addEventListener('keydown', (event) => {
   if (event.isComposing) return
@@ -1168,7 +1103,7 @@ document.addEventListener('keydown', (event) => {
       $('[data-action="newMenu"]').focus()
     } else if (mobile.matches && document.body.classList.contains('menu')) setMenu(false)
   }
-  if (event.target.closest('.new') && ['ArrowDown', 'ArrowUp'].includes(event.key)) {
+  if (event.target.closest?.('.new') && ['ArrowDown', 'ArrowUp'].includes(event.key)) {
     event.preventDefault()
     toggleNew(true)
     const options = [...document.querySelectorAll('#create button')]
@@ -1178,16 +1113,16 @@ document.addEventListener('keydown', (event) => {
       index === -1 ? (step === 1 ? 0 : options.length - 1) : (index + step + options.length) % options.length
     ].focus()
   }
-  if (data && (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k' && !modal.open) {
+  if (data && (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
     event.preventDefault()
+    if (modal.classList.contains('palette') && modal.open) return modal.close()
+    if (modal.open || question.open) return
     if (mobile.matches && document.body.classList.contains('menu')) setMenu(false)
     searchDialog()
   }
 })
 window.addEventListener('hashchange', () => {
-  usageReport = null
-  usageFilters.server = ''
-  modal.close()
+  if (!written()) modal.close()
   if (data) {
     if (mobile.matches && document.body.classList.contains('menu')) setMenu(false)
     render()
@@ -1196,24 +1131,30 @@ window.addEventListener('hashchange', () => {
   }
   window.scrollTo(0, 0)
 })
-window.addEventListener('focus', () => {
-  if (
-    data &&
-    !busy &&
-    !modal.open &&
-    !$('#extension') &&
-    !$('#syncForm') &&
-    !$('#environment') &&
-    !$('#filter')?.value &&
-    !$('#create:not([hidden])') &&
-    !document.body.classList.contains('locked')
-  )
-    refresh().catch(failure)
-})
+// Another device, an agent or the terminal can change the library while this page is open.
+function catchUp() {
+  if (online || !data || document.hidden || busy || modal.open || $('#create:not([hidden])')) return
+  refresh().catch(() => {})
+}
+window.addEventListener('focus', () => (online ? data && !busy && !modal.open && !$('#environment') && refresh().catch(failure) : catchUp()))
+if (!online) setInterval(catchUp, 30000)
 
+const ui = {
+  $, api, change, refresh, render, patch, measure, dialog, leave, modal, ask, toast, failure, working, handle, page, editor,
+  esc, icon, logo, button, arrow, emptyMark, names, singular, icons, actions, subtitles, plain,
+  ago, distance, format, number, tokens, plural, moves, ease, statCards, recentItems, firstMemory, allItems, normalize,
+  get data() {
+    return data
+  },
+  set data(next) {
+    revision++
+    data = next
+  },
+}
 export function mountPortal(connection, initial) {
   portal = connection
   data = initial
   render()
+  return ui
 }
 if (!online) start()

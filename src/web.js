@@ -26,7 +26,12 @@ import { conflicts, sync, syncInfo } from './sync.js'
 
 const files = {
   '/': ['public/index.html', 'text/html'],
+  '/local.js': ['public/local.js', 'text/javascript'],
+  '/servers-ui.js': ['public/servers-ui.js', 'text/javascript'],
+  '/sync-ui.js': ['public/sync-ui.js', 'text/javascript'],
+  '/usage-ui.js': ['public/usage-ui.js', 'text/javascript'],
   '/gateway-ui.js': ['public/gateway-ui.js', 'text/javascript'],
+  '/charts.js': ['public/charts.js', 'text/javascript'],
   '/memory-graph.js': ['public/memory-graph.js', 'text/javascript'],
   '/memory-graph.css': ['public/memory-graph.css', 'text/css'],
   '/app.js': ['public/app.js', 'text/javascript'],
@@ -34,6 +39,7 @@ const files = {
   '/theme.js': ['public/theme.js', 'text/javascript'],
   '/language.js': ['public/language.js', 'text/javascript'],
   '/style.css': ['public/style.css', 'text/css'],
+  '/local.css': ['public/local.css', 'text/css'],
   '/icon.svg': ['assets/icon.svg', 'image/svg+xml'],
   '/icons.js': [icons, 'text/javascript'],
   '/inter.woff2': [
