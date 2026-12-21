@@ -225,6 +225,20 @@ function manifest(key) {
 function state(key) {
   return JSON.parse(read(manifest(key)) ?? 'null')
 }
+// The definitions this device approved, in the library's format.
+function approvedServers(key, previous) {
+  if (previous?.gatewayServers) return previous.gatewayServers
+  const { sharingmd, ...native } =
+    (key === 'claude' ? previous?.servers : previous?.toml && parse(previous.toml).mcp_servers) ?? {}
+  return Object.fromEntries(Object.entries(native).map(([id, def]) => [id, portable(key, def)]))
+}
+function differences(before, after) {
+  const plain = (value) => (value === undefined ? null : JSON.parse(JSON.stringify(value)))
+  return [...new Set([...Object.keys(before), ...Object.keys(after)])]
+    .sort()
+    .map((id) => ({ id, before: plain(before[id]), after: plain(after[id]) }))
+    .filter((entry) => !isDeepStrictEqual(entry.before, entry.after))
+}
 function plan(key, items, disconnect = false) {
   const agent = target(key)
   const previous = state(key)
@@ -290,12 +304,18 @@ function plan(key, items, disconnect = false) {
     if (before && before !== was[id]) throw Error('Skill local diferente. Preserve suas edições em ' + file)
     steps.push({ file, before, after, source })
   }
+  const servers = Object.fromEntries(enabled.map(({ id, config }) => [id, config]))
   const review = {
     gateway: !!policy?.gateway,
     activeGateway: !!previous?.gatewayServers,
     servers: enabled.map(({ id }) => id),
     external,
     skills: wanted.map(({ id }) => id),
+    // What approving would change. A server can keep its name and run another command.
+    changes: {
+      servers: differences(approvedServers(key, previous), servers),
+      skills: differences(was, next.skills),
+    },
   }
   return { steps, next: disconnect ? null : next, connected: !!previous, review }
 }
