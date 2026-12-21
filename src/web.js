@@ -5,7 +5,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { runInNewContext } from 'node:vm'
 import { promisify } from 'node:util'
 import { gzip } from 'node:zlib'
-import { catalog, library, locked, pinMemory, remove, save } from './store.js'
+import { catalog, library, locked, pinMemory, remove, restore, save } from './store.js'
 import {
   agents,
   apply,
@@ -125,6 +125,8 @@ async function api(url, data) {
       return pinMemory(data)
     case '/api/remove':
       return remove(data)
+    case '/api/restore':
+      return restore(data)
     case '/api/preview':
       return previewServer(data.key, data.id)
     case '/api/memoryPreview':

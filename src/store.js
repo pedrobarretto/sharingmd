@@ -157,11 +157,24 @@ export function save({ kind, id, data, version }) {
 
 export function remove({ kind, id, version }) {
   checkVersion(kind, id, z.string().min(1).parse(version))
-  if (kind === 'memories' && pinnedIds().has(id)) pinMemory({ id, version, pinned: false })
-  const target = location(kind, id)
-  const trash = join(home, 'trash', randomUUID())
-  directory(trash)
-  fs.renameSync(target, join(trash, target.split('/').pop()))
+  const pinned = kind === 'memories' && pinnedIds().has(id)
+  if (pinned) pinMemory({ id, version, pinned: false })
+  const trash = randomUUID()
+  directory(join(home, 'trash', trash))
+  fs.renameSync(location(kind, id), trashed(kind, id, trash))
+  return { trash, pinned }
+}
+const trashed = (kind, id, trash) => join(home, 'trash', trash, location(kind, id).split('/').pop())
+// Undo a removal, unless something else took its name in the meantime.
+export function restore({ kind, id, trash, pinned }) {
+  checkVersion(kind, id, null)
+  const source = trashed(kind, id, z.string().uuid().parse(trash))
+  if (!stat(source)) throw Error('Este item não está mais na lixeira.')
+  directory(join(library, kind))
+  fs.renameSync(source, location(kind, id))
+  const item = getItem(kind, id)
+  if (pinned && kind === 'memories') pinMemory({ id, version: item.version, pinned: true })
+  return item
 }
 
 const memories = new ContextIndex()

@@ -117,6 +117,7 @@ const errors = {
   "O item já existe ou mudou em outra sessão. Reabra antes de editar.": "This item already exists or changed in another session. Reopen it before editing.",
   "A biblioteca online comporta até 500 itens e 5 MB. Exporte e remova itens para liberar espaço.": "Your online library holds up to 500 items and 5 MB. Export and remove items to free up space.",
   "Já existe uma chave com esse nome.": "A key with that name already exists.",
+  "Este item não está mais na lixeira.": "This item is no longer in the trash.",
   "Revogue uma chave antes de criar outra. O limite é de 100 chaves.": "Revoke a key before creating another one. The limit is 100 keys.",
   "Selecione até seis conectores autorizados com permissão de edição.": "Select up to six authorized connectors with write access.",
   "A seleção mudou. Atualize a lista e confira os itens.": "The selection changed. Refresh the list and review your items.",
