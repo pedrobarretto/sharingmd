@@ -16,7 +16,7 @@ import {
   previewServer,
 } from './agents.js'
 import { access, saveAccess } from './access.js'
-import { toolList } from './tool-list.js'
+import { toolList, toolSizes } from './tool-list.js'
 import { activity, clearActivity } from './activity.js'
 import { discoverMemories, importMemories } from './memory-import.js'
 import { usage } from './usage.js'
@@ -50,6 +50,7 @@ const read = (file) => readFileSync(new URL('../' + file, import.meta.url))
 // These bring the MCP SDK along. Load it after the dashboard is up, not before.
 const oauth = () => import('./oauth.js')
 const reconcile = () => import('./reconcile.js')
+const context = () => import('./context-cost.js')
 const compress = promisify(gzip)
 
 // The dashboard uses a few dozen of Lucide's icons. Send only those its files mention, not the whole set.
@@ -87,7 +88,7 @@ async function asset(url) {
 }
 
 async function state(desktop) {
-  const { logins } = await oauth()
+  const [{ logins }, { contextCost }] = await Promise.all([oauth(), context()])
   // Git has its own locks. Reading it outside ours keeps agents from waiting on the dashboard.
   const [sync, rest] = await Promise.all([
     syncInfo(),
@@ -101,6 +102,7 @@ async function state(desktop) {
         machine: hostname(),
         os: platform(),
         agents: Object.keys(agents).map((key) => status(key, items)),
+        context: Object.fromEntries(Object.keys(agents).map((key) => [key, contextCost(key, items.skills)])),
         available: discoverSkills(),
         servers: discoverServers(),
         logins: logins(),
@@ -117,6 +119,8 @@ async function api(url, data) {
   switch (url) {
     case '/api/tools':
       return toolList(data.key)
+    case '/api/toolSizes':
+      return toolSizes(data.key)
     case '/api/access':
       return saveAccess(data)
     case '/api/save':
@@ -289,7 +293,7 @@ export function start(port, desktop = false) {
     server.once('error', reject)
     server.listen(port, '127.0.0.1', () => {
       resolve(server)
-      oauth().catch(() => {})
+      Promise.all([oauth(), context()]).catch(() => {})
     })
   })
 }
