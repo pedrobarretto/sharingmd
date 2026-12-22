@@ -3,332 +3,1064 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>SharingMD — Shared memory for Claude Code and Codex</title>
+    <title>SharingMD: shared memory for Claude Code and Codex</title>
     <meta
       name="description"
-      content="Share Markdown memories, skills, and MCP servers across Claude Code and Codex. Download the Mac app, open the web portal, or install the CLI."
+      content="Tell Claude Code to remember something, and Codex can look it up later. A free, open-source app for shared memories, skills, and MCP servers on Mac and Linux."
     />
     <link rel="canonical" href="https://sharingmd.com/" />
     <meta property="og:type" content="website" />
     <meta property="og:locale" content="en_US" />
     <meta property="og:site_name" content="SharingMD" />
     <meta property="og:url" content="https://sharingmd.com/" />
-    <meta property="og:title" content="SharingMD — Shared memory for Claude Code and Codex" />
+    <meta property="og:title" content="Tell Claude Code. Ask Codex." />
     <meta
       property="og:description"
-      content="Share Markdown memories, skills, and MCP servers across Claude Code and Codex without repeating yourself."
+      content="SharingMD keeps memories, skills, and MCP servers for both agents in one folder on your computer. Free and open source."
     />
-    <meta property="og:image" content="https://sharingmd.com/share-en.png" />
+    <meta property="og:image" content="https://sharingmd.com/share.png" />
     <meta property="og:image:type" content="image/png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="SharingMD — Your agents, one memory." />
-    <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="SharingMD — Shared memory for Claude Code and Codex" />
     <meta
-      name="twitter:description"
-      content="Share Markdown memories, skills, and MCP servers across Claude Code and Codex without repeating yourself."
+      property="og:image:alt"
+      content="An orange strip folded into an S shows Claude Code saving a note and Codex finding it later."
     />
-    <meta name="twitter:image" content="https://sharingmd.com/share-en.png" />
-    <meta name="twitter:image:alt" content="SharingMD — Your agents, one memory." />
-    <meta name="theme-color" content="#faf9f6" />
-    <script src="/theme.js"></script>
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="theme-color" content="#f1f2f2" />
+    <script src="/head.js"></script>
     <link rel="icon" href="/icon.svg" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <link rel="preload" href="/inter.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="preload" href="/newsreader.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="stylesheet" href="/site.css" />
+    <link rel="preload" href="/sans.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/mono.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="/landing.css" />
     <script type="module" src="/site.js"></script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebSite",
+            "@id": "https://sharingmd.com/#website",
+            "url": "https://sharingmd.com/",
+            "name": "SharingMD",
+            "inLanguage": "en"
+          },
+          {
+            "@type": "SoftwareApplication",
+            "@id": "https://sharingmd.com/#app",
+            "name": "SharingMD",
+            "url": "https://sharingmd.com/",
+            "description": "A free, open-source app that keeps memories, skills, and MCP servers for Claude Code and Codex in one folder on your computer.",
+            "applicationCategory": "DeveloperApplication",
+            "operatingSystem": "macOS 14 or later, Linux",
+            "isAccessibleForFree": true,
+            "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+            "license": "https://sharingmd.com/LICENSE.txt",
+            "downloadUrl": "https://sharingmd.com/#downloads",
+            "image": "https://sharingmd.com/icon-512.png",
+            "sameAs": "https://github.com/pedrobarretto/sharingmd"
+          }
+        ]
+      }
+    </script>
   </head>
   <body>
-    <header>
+    <svg class="sprite" aria-hidden="true" focusable="false">
+      <defs>
+        <linearGradient id="tape" x2=".5" y2="1">
+          <stop stop-color="#ff8b45" />
+          <stop offset=".5" stop-color="#ff6d2c" />
+          <stop offset="1" stop-color="#f4571b" />
+        </linearGradient>
+        <linearGradient id="tape-back" x2="1" y1=".42" y2=".58">
+          <stop stop-color="#7f210a" />
+          <stop offset=".22" stop-color="#c23c0d" />
+          <stop offset=".78" stop-color="#c23c0d" />
+          <stop offset="1" stop-color="#7f210a" />
+        </linearGradient>
+        <clipPath id="spine-shape">
+          <path d="M9 45Q10 33 18 32L82 47Q91 49 91 56 90 68 82 69L18 54Q9 52 9 45Z" />
+        </clipPath>
+        <filter id="soft" x="-10%" y="-20%" width="120%" height="140%">
+          <feGaussianBlur stdDeviation="1.6" />
+        </filter>
+        <path id="ray" d="M22.2 26 21.3 2Q21 0 25.3 1L25.9 26Z" />
+        <g id="fan">
+          <use href="#ray" />
+          <use href="#ray" transform="rotate(22 24 24)" />
+          <use href="#ray" transform="rotate(47 24 24)" />
+          <use href="#ray" transform="rotate(69 24 24)" />
+        </g>
+      </defs>
+      <symbol id="i-claude" viewBox="0 0 48 48" fill="currentColor" stroke="none">
+        <use href="#fan" />
+        <use href="#fan" transform="rotate(90 24 24)" />
+        <use href="#fan" transform="rotate(180 24 24)" />
+        <use href="#fan" transform="rotate(270 24 24)" />
+      </symbol>
+      <symbol id="i-codex" viewBox="0 0 48 48" stroke="none">
+        <path
+          fill="currentColor"
+          fill-rule="evenodd"
+          d="M12 41C-2 41-4 22 7 18 8 6 22 2 30 9 37 8 42 13 42 20 52 26 48 41 36 41ZM16.3 17.7a1.9 1.9 0 0 0-2.7 2.7L18.3 25l-4.7 4.7a1.9 1.9 0 0 0 2.7 2.7l6-6a1.9 1.9 0 0 0 0-2.7ZM25 29.1a1.9 1.9 0 0 0 0 3.8h8a1.9 1.9 0 0 0 0-3.8Z"
+        />
+      </symbol>
+      <symbol id="i-apple" viewBox="0 0 24 24" fill="currentColor" stroke="none">
+        <path
+          d="M17.1 1c.12 1.28-.45 2.64-1.24 3.56-.82.96-2.14 1.68-3.45 1.58-.15-1.25.47-2.64 1.26-3.5C14.55 1.68 16 .97 17.1 1ZM20.85 8.44a4.98 4.98 0 0 0-2.43 4.21c.04 3.22 2.83 4.32 2.86 4.34-.03.08-.45 1.55-1.47 3.04-1 1.44-2.02 2.87-3.64 2.9-1.59.04-2.1-.94-3.92-.94-1.82 0-2.4.91-3.91.98-1.56.06-2.76-1.56-3.77-3-2.05-2.96-3.6-8.36-1.49-11.98a5.78 5.78 0 0 1 4.93-2.98c1.54-.03 2.99 1.04 3.91 1.04.93 0 2.67-1.29 4.51-1.1 1.02.04 3.06.41 4.42 2.49Z"
+        />
+      </symbol>
+      <symbol id="i-copy" viewBox="0 0 24 24">
+        <rect width="14" height="14" x="8" y="8" rx="2" />
+        <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
+      </symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5" /></symbol>
+      <symbol id="i-download" viewBox="0 0 24 24">
+        <path d="M12 15V3M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5" />
+      </symbol>
+      <symbol id="i-out" viewBox="0 0 24 24"><path d="M7 7h10v10M7 17 17 7" /></symbol>
+      <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 5v14M19 12l-7 7-7-7" /></symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14" /></symbol>
+      <symbol id="i-sun" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="4" />
+        <path
+          d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"
+        />
+      </symbol>
+      <symbol id="i-moon" viewBox="0 0 24 24">
+        <path
+          d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"
+        />
+      </symbol>
+      <symbol id="i-monitor" viewBox="0 0 24 24">
+        <rect width="20" height="14" x="2" y="3" rx="2" />
+        <path d="M8 21h8M12 17v4" />
+      </symbol>
+    </svg>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="top">
       <div class="wrap bar">
-        <a class="brand" href="#inicio"><img src="/icon.svg" width="36" height="36" alt="" />SharingMD</a>
-        <nav id="nav">
-          <a href="#recursos">Features</a><a href="#setup">Setup</a><a href="#downloads">Downloads</a
-          ><a href="#faq">FAQ</a>
+        <a class="brand" href="/" aria-label="SharingMD home"
+          ><img src="/icon.svg" width="34" height="34" alt="" />SharingMD</a
+        >
+        <nav id="nav" aria-label="Main">
+          <a href="#how">How it works</a><a href="#gateway">Gateway</a><a href="#data">Your data</a
+          ><a href="#downloads">Downloads</a><a href="#faq">FAQ</a
+          ><a href="https://github.com/pedrobarretto/sharingmd">GitHub</a>
+          <div class="appearance" role="group" aria-label="Theme">
+            <button type="button" data-appearance-choice="light" aria-label="Light" title="Light">
+              <svg class="i"><use href="#i-sun" /></svg>
+            </button>
+            <button type="button" data-appearance-choice="dark" aria-label="Dark" title="Dark">
+              <svg class="i"><use href="#i-moon" /></svg>
+            </button>
+            <button type="button" data-appearance-choice="system" aria-label="System" title="System">
+              <svg class="i"><use href="#i-monitor" /></svg>
+            </button>
+          </div>
         </nav>
-        <div class="appearance" role="group" aria-label="Theme">
-          <button data-appearance-choice="light" title="Light" aria-label="Light">
-            <i data-lucide="sun"></i>
-          </button>
-          <button data-appearance-choice="dark" title="Dark" aria-label="Dark">
-            <i data-lucide="moon"></i>
-          </button>
-          <button data-appearance-choice="system" title="System" aria-label="System">
-            <i data-lucide="monitor"></i>
-          </button>
-        </div>
-        <a href="/portal/" class="button portal">Web portal <i data-lucide="arrow-up-right"></i></a>
-        <button id="menu" aria-label="Menu" aria-expanded="false" aria-controls="nav">
-          <i data-lucide="menu"></i>
-        </button>
+        <a class="library" href="/portal/">Web library</a>
+        <button type="button" id="menu" aria-expanded="false" aria-controls="nav">Menu</button>
       </div>
     </header>
-    <main id="inicio">
-      <section class="hero" aria-labelledby="headline">
-        <div class="pitch wrap">
-          <a class="release" href="#downloads">
-            <span></span> vMAC_VERSION for Mac <i data-lucide="chevron-right"></i>
-          </a>
-          <h1 id="headline">
-            Your
-            <span class="agents" aria-hidden="true">
-              <img src="/claude.svg" width="72" height="72" alt="" />
-              <img src="/codex.svg" width="72" height="72" alt="" />
-            </span>
-            agents,<br /><em>one memory.</em>
-          </h1>
-          <p>
-            Share memories, skills, and MCP servers across<br class="wide" />
-            Claude Code and Codex without repeating yourself.
+
+    <main id="main">
+      <section class="hero wrap" aria-labelledby="headline">
+        <div class="pitch">
+          <h1 id="headline">Tell Claude Code. <br />Ask Codex.</h1>
+          <p class="lede">
+            Ask one agent to remember how to reproduce a bug, and the other can look it up later. SharingMD is
+            a free, <span class="keep">open-source</span> app that keeps memories, skills, and MCP servers for
+            Claude Code and Codex in one folder on your computer.
           </p>
           <div class="actions">
-            <a class="button primary" download href="/downloads/SharingMD-MAC_VERSION.dmg">
-              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                <path
-                  d="M17.1 1c.12 1.28-.45 2.64-1.24 3.56-.82.96-2.14 1.68-3.45 1.58-.15-1.25.47-2.64 1.26-3.5C14.55 1.68 16 .97 17.1 1ZM20.85 8.44a4.98 4.98 0 0 0-2.43 4.21c.04 3.22 2.83 4.32 2.86 4.34-.03.08-.45 1.55-1.47 3.04-1 1.44-2.02 2.87-3.64 2.9-1.59.04-2.1-.94-3.92-.94-1.82 0-2.4.91-3.91.98-1.56.06-2.76-1.56-3.77-3-2.05-2.96-3.6-8.36-1.49-11.98a5.78 5.78 0 0 1 4.93-2.98c1.54-.03 2.99 1.04 3.91 1.04.93 0 2.67-1.29 4.51-1.1 1.02.04 3.06.41 4.42 2.49Z"
-                /></svg
-              >Download for Mac</a
+            <a class="button primary for-mac" download href="/downloads/SharingMD-MAC_VERSION.dmg"
+              ><svg class="i"><use href="#i-apple" /></svg>Download for Mac</a
             >
-            <a class="button" href="/portal/">Open library <i data-lucide="arrow-up-right"></i></a>
+            <a class="button primary for-linux" download href="/downloads/SharingMD-Linux-VERSION.tar.gz"
+              ><svg class="i"><use href="#i-download" /></svg>Download for Linux</a
+            >
+            <a class="button primary for-other" href="#downloads"
+              ><svg class="i"><use href="#i-down" /></svg>See downloads</a
+            >
+            <a class="button" href="#setup">Set up with a prompt</a>
           </div>
-          <div class="compat">
-            macOS 14+ <b></b> <a href="#downloads">Linux</a> <b></b> <a href="#cli">Terminal</a>
-          </div>
+          <p class="terms">For macOS 14 or later and Linux. No account needed.</p>
         </div>
-        <div class="demo" role="group" aria-label="How agents share context">
-          <div class="scene">
-            <div class="waves" aria-hidden="true">
-              <div class="stream"></div>
-              <div class="stream"></div>
-            </div>
-            <div class="flow">
-              <article class="agent from">
-                <h2><img src="/claude.svg" alt="" width="24" height="24" />Claude Code</h2>
-                <p>Always use <code>pnpm</code> in this project.</p>
-                <small><i data-lucide="circle-check"></i><span>Memory saved</span></small>
-              </article>
-              <div class="bridge" aria-hidden="true"><span></span></div>
-              <div class="hub">
-                <img src="/app-light.png" class="light" width="136" height="136" alt="SharingMD" />
-                <img src="/app-dark.png" class="dark" width="136" height="136" alt="SharingMD" />
-                <div class="filename"><i data-lucide="file-text"></i><code>project.md</code></div>
+        <figure class="ribbon" id="ribbon" aria-label="Example: one note, two agents">
+          <div class="art">
+            <div class="leg leg-top">
+              <div class="leg-in">
+                <svg viewBox="9 .4 82 98.8" aria-hidden="true" focusable="false">
+                  <path fill="url(#tape)" d="M9 45V36Q9 28 18 25L81 3Q91 0 91 10V24L18 49Q12 51 9 45Z" />
+                </svg>
+                <div class="face">
+                  <p class="run">
+                    <span class="label"
+                      ><svg class="i" aria-hidden="true"><use href="#i-claude" /></svg>You tell Claude
+                      Code</span
+                    >
+                    <span class="print">Remember: TZ=UTC pnpm test <br />reproduces the date bug</span>
+                  </p>
+                </div>
               </div>
-              <div class="bridge" aria-hidden="true"><span></span></div>
-              <article class="agent to">
-                <h2><img src="/codex.svg" alt="" width="24" height="24" />Codex</h2>
-                <p>I’ll run <code>pnpm install</code>.</p>
-                <small><i data-lucide="circle-check"></i><span>Memory read</span></small>
-              </article>
+            </div>
+            <div class="leg leg-spine">
+              <div class="leg-in">
+                <svg viewBox="9 .4 82 98.8" aria-hidden="true" focusable="false">
+                  <path
+                    fill="url(#tape-back)"
+                    d="M9 45Q10 33 18 32L82 47Q91 49 91 56 90 68 82 69L18 54Q9 52 9 45Z"
+                  />
+                  <g clip-path="url(#spine-shape)" fill="#3a0f03" opacity=".5">
+                    <path filter="url(#soft)" d="M9 47V36Q9 28 18 25L91 3V26L18 51Q12 53 9 47Z" />
+                    <path filter="url(#soft)" d="M91 54V65Q91 73 82 76L9 98V75L82 50Q88 48 91 54Z" />
+                  </g>
+                </svg>
+                <div class="face">
+                  <p class="run">
+                    <span class="label">SharingMD saves a note</span>
+                    <span class="print">utc-date-bug.md</span>
+                  </p>
+                </div>
+              </div>
+            </div>
+            <div class="leg leg-bottom">
+              <div class="leg-in">
+                <svg viewBox="9 .4 82 98.8" aria-hidden="true" focusable="false">
+                  <path fill="url(#tape)" d="M91 56V65Q91 73 82 76L19 98Q9 101 9 91V77L82 52Q88 50 91 56Z" />
+                </svg>
+                <div class="face">
+                  <p class="run">
+                    <span class="label"
+                      ><svg class="i" aria-hidden="true"><use href="#i-codex" /></svg>Later, Codex looks it
+                      up</span
+                    >
+                    <span class="print">Found your note. Running <br />TZ=UTC pnpm test</span>
+                  </p>
+                </div>
+              </div>
             </div>
           </div>
-          <div class="examples">
-            <div class="switch" role="group" aria-label="Example type">
-              <button data-example="memory" aria-pressed="true">
-                <i data-lucide="notebook-text"></i>Memories
+          <div class="feeds" role="group" aria-label="Show an example with">
+            <button type="button" data-feed="memory" aria-pressed="true">Memory</button>
+            <button type="button" data-feed="skill" aria-pressed="false">Skill</button>
+            <button type="button" data-feed="server" aria-pressed="false">MCP server</button>
+          </div>
+        </figure>
+      </section>
+
+      <section id="how" class="how" aria-labelledby="how-title">
+        <div class="wrap opener">
+          <h2 id="how-title">Share memory between Claude&nbsp;Code and Codex</h2>
+          <p>
+            Claude Code and Codex keep separate memories, so what one saves isn’t there when you switch to the
+            other. SharingMD gives both agents tools to search, read, and save notes in the same folder.
+          </p>
+        </div>
+        <div class="relay" id="relay">
+          <div class="wrap">
+            <div class="sheet chat">
+              <p class="who">
+                <svg class="i" aria-hidden="true"><use href="#i-claude" /></svg>Claude Code
+              </p>
+              <p class="ask">
+                Remember: the date bug only shows up in UTC. <code>TZ=UTC pnpm test</code> reproduces it.
+              </p>
+              <p class="call"><b>save_memory</b> utc-date-bug</p>
+              <p class="reply">Saved to your shared notes.</p>
+            </div>
+            <div class="printed">
+              <div>
+                <p class="path">library/memories/<wbr /><span class="keep">utc-date-bug.md</span></p>
+                <pre>
+# UTC date bug
+
+It only shows up in UTC.
+Run `TZ=UTC pnpm test`.
+
+See [[date-handling]]</pre>
+              </div>
+            </div>
+            <div class="sheet chat">
+              <p class="who">
+                <svg class="i" aria-hidden="true"><use href="#i-codex" /></svg>Codex
+              </p>
+              <p class="ask">The date bug is back. Can you reproduce it?</p>
+              <p class="call later"><b>search_memories</b> date bug</p>
+              <p class="reply later">Found your note. Running <span>TZ=UTC pnpm test</span></p>
+            </div>
+          </div>
+        </div>
+        <ol class="wrap steps">
+          <li>
+            <h3>Save a note from Claude Code</h3>
+            <p>
+              Ask it to remember something. Claude Code calls <code>save_memory</code> and SharingMD writes
+              the note. Both agents are told to save only when you ask.
+            </p>
+          </li>
+          <li>
+            <h3>Read or edit it yourself</h3>
+            <p>
+              Every memory is a Markdown file in <code>~/.sharingmd/library</code>. Read it, correct it, or
+              delete it.
+            </p>
+          </li>
+          <li>
+            <h3>Pick it up in Codex</h3>
+            <p>
+              SharingMD tells Codex to search your notes when an earlier decision or preference might matter.
+              Claude Code gets the same instruction, so it works in both directions.
+            </p>
+          </li>
+        </ol>
+        <div class="wrap aside">
+          <p>
+            <strong>What changes when you connect an agent.</strong> SharingMD adds a short, marked block to
+            <code>~/.claude/CLAUDE.md</code> or <code>~/.codex/AGENTS.md</code> and registers an MCP server
+            called <code>sharingmd</code>. You review and approve the changes first, and SharingMD backs up
+            any files it replaces. Disconnecting removes the block and the server registration.
+          </p>
+        </div>
+      </section>
+
+      <section id="library" class="shelf" aria-labelledby="library-title">
+        <div class="wrap opener">
+          <h2 id="library-title">One library for memories, skills, and MCP servers</h2>
+        </div>
+        <article class="wrap memories">
+          <div class="text">
+            <p class="path">library/memories</p>
+            <h3>Memories that link to each other</h3>
+            <p>
+              Import Claude Code’s auto memory and the notes in Codex’s <code>~/.codex/memories</code>. You
+              choose each note, and the originals stay in place.
+            </p>
+            <p>
+              Link related notes with <code>[[note-name]]</code>, then follow the links in the memory graph.
+              It also shows links to notes that don’t exist yet.
+            </p>
+          </div>
+          <div
+            class="graph"
+            id="graph"
+            role="img"
+            aria-label="Example memory graph. The note utc-date-bug is linked with acme-web, date-handling, and acme-web-ci."
+          >
+            <svg aria-hidden="true" focusable="false">
+              <line x1="49%" y1="9%" x2="81%" y2="14%" />
+              <line x1="49%" y1="9%" x2="17%" y2="16%" />
+              <line x1="81%" y1="14%" x2="79%" y2="37%" />
+              <line x1="77%" y1="63%" x2="42%" y2="90%" />
+              <line x1="19%" y1="75%" x2="42%" y2="90%" />
+              <line class="dash" x1="77%" y1="63%" x2="82%" y2="91%" />
+              <line class="on" x1="44%" y1="52%" x2="49%" y2="9%" />
+              <line class="on" x1="44%" y1="52%" x2="18%" y2="34%" />
+              <line class="on" x1="44%" y1="52%" x2="77%" y2="63%" />
+              <g>
+                <circle cx="17%" cy="16%" r="5" />
+                <text x="17%" y="16%" dy="-14">review-style</text>
+              </g>
+              <g class="on">
+                <circle cx="49%" cy="9%" r="8" />
+                <text x="49%" y="9%" dy="-14">acme-web</text>
+              </g>
+              <g>
+                <circle cx="81%" cy="14%" r="5" />
+                <text x="81%" y="14%" dy="-14">acme-web-auth</text>
+              </g>
+              <g>
+                <circle cx="79%" cy="37%" r="5" />
+                <text x="79%" y="37%" dy="24">api-error-format</text>
+              </g>
+              <g class="on">
+                <circle cx="18%" cy="34%" r="5" />
+                <text x="18%" y="34%" dy="-14">date-handling</text>
+              </g>
+              <g class="focus">
+                <rect x="44%" y="52%" width="126" height="34" rx="6" transform="translate(-63 -17)" />
+                <text x="44%" y="52%" dy="5">utc-date-bug</text>
+              </g>
+              <g class="on">
+                <circle cx="77%" cy="63%" r="6" />
+                <text x="77%" y="63%" dy="24">acme-web-ci</text>
+              </g>
+              <g>
+                <circle cx="19%" cy="75%" r="5" />
+                <text x="19%" y="75%" dy="24">commit-messages</text>
+              </g>
+              <g>
+                <circle cx="42%" cy="90%" r="5" />
+                <text x="42%" y="90%" dy="24">deploy-checklist</text>
+              </g>
+              <g class="missing">
+                <circle cx="82%" cy="91%" r="6" />
+                <text x="82%" y="91%" dy="24">rollback-plan</text>
+              </g>
+            </svg>
+          </div>
+        </article>
+        <div class="wrap pair">
+          <article>
+            <p class="path">library/skills</p>
+            <h3>The same skill in both agents</h3>
+            <p>
+              SharingMD installs the whole skill folder, with its SKILL.md, scripts, and reference files,
+              where each agent looks for skills. If you’ve edited an installed copy, it stops and leaves your
+              changes intact.
+            </p>
+            <div class="fork">
+              <div class="tape">
+                <pre>
+pr-review/
+├── SKILL.md
+├── scripts/check-diff.sh
+└── references/api-rules.md</pre>
+              </div>
+              <div class="sheet">
+                <p class="who">
+                  <svg class="i" aria-hidden="true"><use href="#i-claude" /></svg>Claude Code
+                </p>
+                <code>~/.claude/skills/<wbr /><span class="keep">pr-review</span></code>
+              </div>
+              <div class="sheet">
+                <p class="who">
+                  <svg class="i" aria-hidden="true"><use href="#i-codex" /></svg>Codex
+                </p>
+                <code>~/.agents/skills/<wbr /><span class="keep">pr-review</span></code>
+              </div>
+            </div>
+          </article>
+          <article>
+            <p class="path">library/mcps</p>
+            <h3>Configure each MCP server once</h3>
+            <p>
+              Claude Code reads JSON. Codex reads TOML. SharingMD writes both from one definition. It stores
+              the name of the variable that holds your token, and you set the value in your environment on
+              each computer.
+            </p>
+            <div class="fork">
+              <div class="tape">
+                <pre>
+{
+  "type": "http",
+  "url": "https://mcp.example.com",
+  "tokenEnv": "DOCS_TOKEN"
+}</pre>
+              </div>
+              <div class="sheet">
+                <p class="who">
+                  <svg class="i" aria-hidden="true"><use href="#i-claude" /></svg>~/.claude.json
+                </p>
+                <pre>
+"docs": {
+  "type": "http",
+  "url": "https://mcp.example.com",
+  "headers": {
+    "Authorization":
+      "Bearer ${DOCS_TOKEN}"
+  }
+}</pre>
+              </div>
+              <div class="sheet">
+                <p class="who">
+                  <svg class="i" aria-hidden="true"><use href="#i-codex" /></svg>~/.codex/config.toml
+                </p>
+                <pre>
+[mcp_servers.docs]
+url = "https://mcp.example.com"
+bearer_token_env_var = "DOCS_TOKEN"</pre>
+              </div>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <section id="gateway" class="gateway" aria-labelledby="gateway-title">
+        <div class="wrap">
+          <div class="text">
+            <h2 id="gateway-title">Choose which MCP tools each agent can use</h2>
+            <p>
+              With the optional local gateway, SharingMD checks each MCP tool call against your rules. Block a
+              tool for Codex and leave it on for Claude Code.
+            </p>
+            <p class="limits">
+              <strong>What it doesn’t do.</strong> The gateway covers MCP tools, not resources or prompts. It
+              doesn’t sandbox servers, and it can’t limit what an agent runs in the terminal.
+            </p>
+          </div>
+          <div class="rules">
+            <table role="table">
+              <caption>
+                Example rules
+              </caption>
+              <thead role="rowgroup">
+                <tr role="row">
+                  <th role="columnheader" scope="col">Tool</th>
+                  <th role="columnheader" scope="col">Claude Code</th>
+                  <th role="columnheader" scope="col">Codex</th>
+                </tr>
+              </thead>
+              <tbody role="rowgroup">
+                <tr role="row">
+                  <th role="rowheader" scope="row"><small>github</small> search_code</th>
+                  <td role="cell" data-rule="on">Allowed</td>
+                  <td role="cell" data-rule="on">Allowed</td>
+                </tr>
+                <tr role="row">
+                  <th role="rowheader" scope="row"><small>github</small> merge_pull_request</th>
+                  <td role="cell" data-rule="on">Allowed</td>
+                  <td role="cell" data-rule="off">Blocked</td>
+                </tr>
+                <tr role="row">
+                  <th role="rowheader" scope="row"><small>database</small> query</th>
+                  <td role="cell" data-rule="on">Allowed</td>
+                  <td role="cell" data-rule="on">Allowed</td>
+                </tr>
+                <tr role="row">
+                  <th role="rowheader" scope="row"><small>database</small> run_migration</th>
+                  <td role="cell" data-rule="off">Blocked</td>
+                  <td role="cell" data-rule="off">Blocked</td>
+                </tr>
+              </tbody>
+            </table>
+            <p class="verdict" id="verdict" role="status">
+              Codex calls merge_pull_request. The gateway blocks it.
+            </p>
+          </div>
+          <div class="metrics">
+            <div class="text">
+              <h3>See which tools each agent called</h3>
+              <p>
+                See call counts, errors, latency, and cache hits for the last 7 or 30 days. The log records
+                the time, agent, server, tool, duration, cache use, and success or failure. It leaves out
+                arguments, responses, and error details.
+              </p>
+            </div>
+            <div class="numbers">
+              <dl>
+                <div>
+                  <dt>Calls</dt>
+                  <dd>312</dd>
+                </div>
+                <div>
+                  <dt>Errors</dt>
+                  <dd>7</dd>
+                </div>
+                <div>
+                  <dt>Average latency</dt>
+                  <dd>186 ms</dd>
+                </div>
+                <div>
+                  <dt>p95 latency</dt>
+                  <dd>910 ms</dd>
+                </div>
+                <div>
+                  <dt>Cache hits</dt>
+                  <dd>41</dd>
+                </div>
+              </dl>
+              <p class="sample">Last 7 days, sample data</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="devices" aria-label="Logins and sync">
+        <div class="wrap pair">
+          <article id="logins">
+            <h2>One MCP login for both agents</h2>
+            <div class="pass tape">
+              <p><small>MCP login</small> acme-tasks</p>
+              <p>
+                <svg class="i" aria-hidden="true"><use href="#i-claude" /></svg>Claude Code
+              </p>
+              <p>
+                <svg class="i" aria-hidden="true"><use href="#i-codex" /></svg>Codex
+              </p>
+            </div>
+            <p>
+              Sign in through the SharingMD gateway once per server. Claude Code and Codex can both use that
+              login on this computer if you authorize them.
+            </p>
+            <p>
+              To use it on another computer, pair the two with a key file. SharingMD encrypts the access token
+              with <span class="keep">AES-256-GCM</span> before syncing it. The refresh token stays where you
+              signed in.
+            </p>
+            <p class="limits">
+              <strong>What to know first.</strong> The server must support OAuth with PKCE and dynamic client
+              registration. SharingMD stores the tokens unencrypted on disk, where other programs running
+              under your account can read them.
+            </p>
+          </article>
+          <article id="sync">
+            <h2>Keep your computers in sync</h2>
+            <div class="hop">
+              <div class="sheet">
+                <p class="who">Your Mac</p>
+                <ul>
+                  <li>utc-date-bug</li>
+                  <li>pr-review</li>
+                  <li>docs</li>
+                </ul>
+              </div>
+              <p class="git">Git</p>
+              <div class="sheet">
+                <p class="who">Your server</p>
+                <ul>
+                  <li>utc-date-bug <small>Ready to search</small></li>
+                  <li>pr-review <small>Waiting for review</small></li>
+                  <li>docs <small>Waiting for review</small></li>
+                </ul>
+              </div>
+            </div>
+            <p>
+              SharingMD syncs through a private Git repository you control. With automatic sync on, the Mac
+              app checks for changes every minute while it’s open. On a server, run
+              <code>sharingmd sync <span class="keep">--watch</span></code> to do the same.
+            </p>
+            <p>
+              Notes are ready as soon as they arrive. New skills and MCP servers wait for your review on each
+              computer.
+            </p>
+            <p class="limits">
+              <strong>If Git reports a conflict,</strong> SharingMD keeps your local commit and lists the
+              affected files. It never force-pushes.
+            </p>
+          </article>
+        </div>
+      </section>
+
+      <section id="usage" class="usage" aria-labelledby="usage-title">
+        <div class="wrap">
+          <div class="text">
+            <h2 id="usage-title">See which skills and MCP tools you use</h2>
+            <p>
+              When you request a report, SharingMD reads the Claude Code and Codex session logs on your
+              computer. For the last 7 or 30 days, it shows which skills and MCP tools ran, which ones failed,
+              and which ones have no recorded use. The report isn’t saved or uploaded.
+            </p>
+          </div>
+          <figure class="tally">
+            <figcaption>Last 30 days, sample data</figcaption>
+            <ol>
+              <li>
+                <span>docs <small>MCP server</small></span> <b>148</b>
+              </li>
+              <li>
+                <span>pr-review <small>Skill</small></span> <b>61</b>
+              </li>
+              <li>
+                <span>github <small>MCP server, 3 errors</small></span> <b>29</b>
+              </li>
+              <li>
+                <span>release-notes <small>Skill</small></span> <b>4</b>
+              </li>
+              <li>
+                <span>old-tracker <small>MCP server, no recorded use</small></span> <b>0</b>
+              </li>
+            </ol>
+          </figure>
+          <div class="text tidy">
+            <h3>Remove an MCP server from another computer</h3>
+            <p>
+              SharingMD lists every MCP server your agents load on each computer you sync, including the ones
+              you added with <code class="keep">claude mcp add</code> or
+              <code class="keep">codex mcp add</code>. Choose one to remove. At the next sync, SharingMD backs
+              up the configuration on that computer and removes the server.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section id="data" class="data" aria-labelledby="data-title">
+        <div class="wrap opener">
+          <h2 id="data-title">Where your data lives</h2>
+          <p>
+            Your SharingMD library is a folder on your computer: <code>~/.sharingmd/library</code>. You don’t
+            need an account, and you decide whether it syncs. If you turn on Git sync, here’s what goes into
+            your repository and what stays on your computer.
+          </p>
+        </div>
+        <div class="wrap split">
+          <div class="tape">
+            <h3>Synced through Git</h3>
+            <ul>
+              <li>Memories</li>
+              <li>Skills, with their scripts and files</li>
+              <li>MCP server definitions</li>
+              <li>The list of MCP servers on each computer</li>
+              <li>Encrypted access tokens, if you pair logins</li>
+            </ul>
+          </div>
+          <div class="sheet">
+            <h3>Stays on this computer</h3>
+            <ul>
+              <li>Values of environment variables</li>
+              <li>Local OAuth token files, including refresh tokens</li>
+              <li>Tool rules and approvals</li>
+              <li>Gateway history, kept for about 30 days</li>
+              <li>Backups and deleted items</li>
+            </ul>
+          </div>
+        </div>
+        <div class="wrap steps notes">
+          <p>
+            <strong>Keep secrets out of notes.</strong> The import filter catches some credential formats, not
+            all of them, and Git keeps old versions.
+          </p>
+          <p>
+            <strong>Agents read notes like any file.</strong> When one opens a note, the text becomes part of
+            its session with Anthropic or OpenAI.
+          </p>
+          <p>
+            <strong>The web library is separate.</strong> <a href="/portal/">sharingmd.com/portal</a> has its
+            own storage on Cloudflare, under your account, and the service can read it. Your local files are
+            never sent there automatically.
+          </p>
+        </div>
+      </section>
+
+      <section id="compare" class="compare" aria-labelledby="compare-title">
+        <div class="wrap opener">
+          <h2 id="compare-title">Why use SharingMD if I have CLAUDE.md and AGENTS.md?</h2>
+          <p>
+            Keep project rules in those files. Claude Code reads AGENTS.md when a project has no CLAUDE.md, so
+            one file can cover both agents. Use SharingMD for the decisions and discoveries you want either
+            agent to find later, and for skills and MCP servers you want to configure once.
+          </p>
+        </div>
+        <div class="wrap">
+          <table role="table">
+            <thead role="rowgroup">
+              <tr role="row">
+                <td role="cell"></td>
+                <th role="columnheader" scope="col">Without SharingMD</th>
+                <th role="columnheader" scope="col">With SharingMD</th>
+              </tr>
+            </thead>
+            <tbody role="rowgroup">
+              <tr role="row">
+                <th role="rowheader" scope="row">Project rules</th>
+                <td role="cell">One AGENTS.md can cover both</td>
+                <td role="cell">Leave them in your repository</td>
+              </tr>
+              <tr role="row">
+                <th role="rowheader" scope="row">Saved memories</th>
+                <td role="cell">Each agent keeps its own</td>
+                <td role="cell">One set that both agents can search and update</td>
+              </tr>
+              <tr role="row">
+                <th role="rowheader" scope="row">Skills</th>
+                <td role="cell">A folder for each agent</td>
+                <td role="cell">One folder, copied to both agents</td>
+              </tr>
+              <tr role="row">
+                <th role="rowheader" scope="row">MCP servers</th>
+                <td role="cell">JSON for one, TOML for the other</td>
+                <td role="cell">One definition for both config files</td>
+              </tr>
+              <tr role="row">
+                <th role="rowheader" scope="row">MCP logins</th>
+                <td role="cell">A separate sign-in for each agent</td>
+                <td role="cell">One sign-in for both, through the gateway</td>
+              </tr>
+              <tr role="row">
+                <th role="rowheader" scope="row">MCP tool permissions</th>
+                <td role="cell">Set in each agent’s settings</td>
+                <td role="cell">Rules for both agents in the gateway</td>
+              </tr>
+              <tr role="row">
+                <th role="rowheader" scope="row">Another computer</th>
+                <td role="cell">Dotfiles or copying by hand</td>
+                <td role="cell">Synced through your private Git repository</td>
+              </tr>
+            </tbody>
+          </table>
+          <p class="footnote">
+            <strong>What about Codex’s own importer?</strong> <code>/import</code> copies your Claude Code
+            setup into Codex, including project memories, skills, and MCP servers. With SharingMD, both agents
+            keep using the same library. Ask Codex to save a note today and Claude Code can find it tomorrow.
+          </p>
+        </div>
+      </section>
+
+      <section id="setup" class="setup" aria-labelledby="setup-title">
+        <div class="wrap">
+          <div class="text">
+            <h2 id="setup-title">Let your agent <br />install it</h2>
+            <p>
+              Paste this prompt into Claude Code or Codex. It asks the agent to verify the download’s
+              <span class="keep">SHA-256</span> checksum, show you every change, and wait for your approval
+              before changing your settings.
+            </p>
+          </div>
+          <div class="prompt">
+            <div class="prompt-bar">
+              <div class="modes" role="group" aria-label="Where to install">
+                <button type="button" data-target="local" aria-pressed="true">Local</button>
+                <button type="button" data-target="server" aria-pressed="false">Server</button>
+                <button type="button" data-target="both" aria-pressed="false">Both</button>
+              </div>
+              <button type="button" class="button" data-copy="full">
+                <svg class="i"><use href="#i-copy" /></svg>Copy prompt
               </button>
-              <button data-example="skill" aria-pressed="false"><i data-lucide="layers-3"></i>Skills</button>
-              <button data-example="server" aria-pressed="false"><i data-lucide="unplug"></i>MCPs</button>
             </div>
-            <button id="playback" aria-label="Pause animation" title="Pause animation">
-              <i data-lucide="pause"></i><i data-lucide="play"></i>
-            </button>
+            <pre id="full" tabindex="0" role="region" aria-label="Setup prompt">PROMPT_LOCAL</pre>
           </div>
-          <div class="sr-only" aria-live="polite" id="exampleSummary"></div>
         </div>
       </section>
-      <section id="recursos" class="wrap block">
-        <div class="kicker">Features</div>
-        <h2>Pick up where you left off.</h2>
-        <div class="grid">
-          <article class="box">
-            <div data-artwork="memories"></div>
-            <h3>Markdown memories</h3>
-            <p>
-              Save a decision in Claude Code and ask Codex to look it up. Both agents read and write the same notes.
-            </p>
-          </article>
-          <article class="box">
-            <div data-artwork="skills"></div>
-            <h3>Shared skills</h3>
-            <p>
-              Import a skill folder with its instructions, scripts, and supporting files. Review changes before applying them.
-            </p>
-          </article>
-          <article class="box">
-            <div data-artwork="mcps"></div>
-            <h3>MCP servers</h3>
-            <p>
-              Add a server once and generate the configuration for each agent. Set environment variables on each machine.
-            </p>
-          </article>
+
+      <section id="downloads" class="downloads" aria-labelledby="downloads-title">
+        <div class="wrap opener">
+          <h2 id="downloads-title">Download SharingMD</h2>
+          <p>Free and open source under the MIT license.</p>
         </div>
-      </section>
-      <section id="setup" class="wrap setup box">
-        <div class="top">
-          <div class="setup-title">
-            <div class="tile"><i data-lucide="sparkles"></i></div>
-            <div>
-              <h2>Set up with your agent</h2>
-              <p>To use local files, paste the prompt into Claude Code or Codex.</p>
-            </div>
-          </div>
-          <div class="switch" aria-label="Installation environment" role="group">
-            <button data-target="local" aria-pressed="true"><i data-lucide="laptop"></i> Local</button>
-            <button data-target="server" aria-pressed="false"><i data-lucide="server"></i> Server</button>
-            <button data-target="both" aria-pressed="false">
-              <i data-lucide="arrow-right-left"></i> Both
-            </button>
-          </div>
-        </div>
-        <div class="prompt">
-          <div class="sample">
-            <span aria-hidden="true">❯</span>
-            <p id="snippet" aria-live="polite"></p>
-          </div>
-          <button class="button copy" data-copy="full"><i data-lucide="copy"></i> Copy prompt</button>
-        </div>
-        <details class="review">
-          <summary>View full prompt <i data-lucide="chevron-down"></i></summary>
-          <pre id="full"></pre>
-        </details>
-      </section>
-      <section id="downloads" class="wrap block">
-        <div class="kicker">Downloads</div>
-        <h2>Choose your setup.</h2>
-        <p>
-          On Mac, connect your agents in the native app without opening Terminal. The Linux app and CLI require Node.js 22.16 or later. To sync across machines, use Git 2.30 or later.
+        <ul class="wrap">
+          <li>
+            <h3>Mac app <small>MAC_VERSION</small></h3>
+            <p>
+              macOS 14 or later, on Apple silicon or Intel. Signed and notarized. You don’t need to install
+              Node.js.
+            </p>
+            <a class="button primary" download href="/downloads/SharingMD-MAC_VERSION.dmg"
+              ><svg class="i"><use href="#i-download" /></svg>Download DMG</a
+            >
+          </li>
+          <li>
+            <h3>Linux app <small>VERSION</small></h3>
+            <p>Opens the dashboard in your browser. Needs Node.js 22.16 or later.</p>
+            <a class="button" download href="/downloads/SharingMD-Linux-VERSION.tar.gz"
+              ><svg class="i"><use href="#i-download" /></svg>Download tar.gz</a
+            >
+          </li>
+          <li>
+            <h3>Command line <small>VERSION</small></h3>
+            <p>
+              For macOS and Linux, including remote servers. Needs Node.js 22.16 or later. Sync needs Git 2.30
+              or later.
+            </p>
+            <a class="button" href="#cli"
+              ><svg class="i"><use href="#i-down" /></svg>Install with npm</a
+            >
+          </li>
+        </ul>
+        <p class="wrap extras">
+          <a href="/downloads/SHA256SUMS" download>SHA-256 checksums</a>
+          <a href="/downloads/sharingmd-VERSION.tgz" download>CLI package</a>
+          <a href="https://github.com/pedrobarretto/sharingmd">Source on GitHub</a>
         </p>
-        <div class="grid downloads">
-          <article class="box">
-            <i data-lucide="laptop"></i>
-            <h3>Mac app · vMAC_VERSION</h3>
-            <p>
-              For macOS 14 or later on Apple silicon and Intel. Open the DMG and drag SharingMD to <strong>Applications</strong>. Signed with Developer ID and notarized by Apple.
-            </p>
-            <a download href="/downloads/SharingMD-MAC_VERSION.dmg" class="button primary"
-              ><i data-lucide="download"></i> Download DMG</a
-            >
-          </article>
-          <article class="box">
-            <i data-lucide="monitor"></i>
-            <h3>Linux app · vVERSION</h3>
-            <p>
-              Extract the archive and run <code>./SharingMD</code> in the new folder. On a headless server, use the CLI.
-            </p>
-            <a download href="/downloads/SharingMD-Linux-VERSION.tar.gz" class="button"
-              ><i data-lucide="download"></i> Download TAR.GZ</a
-            >
-          </article>
-          <article class="box">
-            <i data-lucide="terminal"></i>
-            <h3>Universal CLI · vVERSION</h3>
-            <p>
-              Install with npm on macOS or Linux. The package includes all SharingMD dependencies.
-            </p>
-            <a download href="/downloads/sharingmd-VERSION.tgz" class="button"
-              ><i data-lucide="download"></i> Download CLI</a
-            >
-          </article>
-        </div>
-        <a class="subtle" href="/downloads/SHA256SUMS" download
-          ><i data-lucide="shield-check"></i> Verify downloads with SHA-256</a
-        >
       </section>
-      <section id="cli" class="wrap block">
-        <div class="kicker">Manual setup</div>
-        <h2>From the terminal.</h2>
-        <div class="steps">
-          <article>
-            <h3>1. Install the CLI for your user account</h3>
-            <p>
-              Install <a href="https://nodejs.org/en/download">Node.js 22.16+ with npm</a>. Paste this command into your terminal to install the CLI and verify the installation.
-            </p>
-            <div class="codebox">
-              <pre id="install"></pre>
-              <button data-copy="install" aria-label="Copy installation command"><i data-lucide="copy"></i></button>
+
+      <section id="cli" class="cli" aria-labelledby="cli-title">
+        <div class="wrap opener">
+          <h2 id="cli-title">Install from the terminal</h2>
+        </div>
+        <ol class="wrap">
+          <li>
+            <div>
+              <h3>Install the CLI</h3>
+              <p>
+                You need <a href="https://nodejs.org/en/download">Node.js 22.16 or later with npm</a>. This
+                installs SharingMD in your user account, without sudo.
+              </p>
             </div>
-          </article>
-          <article>
-            <h3>2. Open the local dashboard and connect your agents</h3>
-            <p>
-              Run this command in the same terminal to open your browser. Under Agents (Agentes), review the files, connect each agent, and restart your sessions. In a new terminal, run <code>~/.local/bin/sharingmd app</code> to reopen the dashboard.
-            </p>
-            <div class="codebox">
-              <pre id="start">sharingmd app</pre>
-              <button data-copy="start" aria-label="Copy command"><i data-lucide="copy"></i></button>
+            <div>
+              <div class="code">
+                <pre id="install">INSTALL_COMMAND</pre>
+                <button type="button" data-copy="install" aria-label="Copy the install command">
+                  <svg class="i"><use href="#i-copy" /></svg>
+                </button>
+              </div>
             </div>
-          </article>
-          <article>
-            <h3>3. Sync with your server (optional)</h3>
-            <p>
-              Use a new private folder on your server. On your Mac, replace <code>user@host</code> with your SSH destination. Run <code>sharingmd sync</code> on the source machine and then on the destination.
-            </p>
-            <div class="codebox">
-              <pre id="server">
-# On the server
+          </li>
+          <li>
+            <div>
+              <h3>Connect your agents</h3>
+              <p>
+                This opens the local dashboard in your browser. Under Agents, review the changes, connect
+                Claude Code and Codex, and restart your sessions.
+              </p>
+            </div>
+            <div>
+              <div class="code">
+                <pre id="start">sharingmd app</pre>
+                <button type="button" data-copy="start" aria-label="Copy the dashboard command">
+                  <svg class="i"><use href="#i-copy" /></svg>
+                </button>
+              </div>
+            </div>
+          </li>
+          <li>
+            <div>
+              <h3>Sync with a server <small>Optional</small></h3>
+              <p>Create a private repository on the server, then connect your computer to it over SSH.</p>
+            </div>
+            <div>
+              <div class="code">
+                <p>On the server</p>
+                <pre id="server">
 umask 077
 git init --bare -b main "$HOME/sharingmd.git"
 sharingmd sync "$HOME/sharingmd.git"</pre>
-              <button data-copy="server" aria-label="Copy server setup">
-                <i data-lucide="copy"></i>
-              </button>
-            </div>
-            <div class="codebox">
-              <pre id="mac">
-# On your Mac
+                <button type="button" data-copy="server" aria-label="Copy the server commands">
+                  <svg class="i"><use href="#i-copy" /></svg>
+                </button>
+              </div>
+              <div class="code">
+                <p>On your computer</p>
+                <pre id="mac">
 sharingmd sync user@host:sharingmd.git
-sharingmd apply all --dry-run</pre>
-              <button data-copy="mac" aria-label="Copy Mac setup"><i data-lucide="copy"></i></button>
+sharingmd apply all <span class="keep">--dry-run</span></pre>
+                <button type="button" data-copy="mac" aria-label="Copy the commands for your computer">
+                  <svg class="i"><use href="#i-copy" /></svg>
+                </button>
+              </div>
             </div>
-          </article>
+          </li>
+        </ol>
+      </section>
+
+      <section id="faq" class="faq" aria-labelledby="faq-title">
+        <div class="wrap">
+          <div class="text">
+            <h2 id="faq-title">Frequently asked questions</h2>
+            <p>
+              Something missing?
+              <a href="https://github.com/pedrobarretto/sharingmd/issues">Open an issue on GitHub</a>.
+            </p>
+          </div>
+          <div class="list">
+            <details open>
+              <summary>What is SharingMD?</summary>
+              <p>
+                SharingMD is a free, open-source app for developers who use both Claude Code and Codex. It
+                keeps memories, skills, and MCP server definitions in one library on your computer and
+                connects both agents to it. There’s a Mac app, a Linux app, and a CLI.
+              </p>
+            </details>
+            <details>
+              <summary>Will the other agent always find a note?</summary>
+              <p>
+                No. SharingMD tells each agent to search your notes when an earlier decision or preference
+                might matter, but an agent can still miss one. You can also ask it directly to search your
+                shared memories.
+              </p>
+            </details>
+            <details>
+              <summary>Does SharingMD save or read my conversations?</summary>
+              <p>
+                It never imports conversations, and it tells agents to save a note only when you ask. When you
+                request a usage report, it reads the session logs on your computer to count skills and MCP
+                tools. It doesn’t save or upload the report.
+              </p>
+            </details>
+            <details>
+              <summary>Which memories can I import?</summary>
+              <p>
+                Claude Code’s auto memory in <code>~/.claude/projects</code> and Codex’s notes in
+                <code>~/.codex/memories</code>. You choose each one. SharingMD doesn’t read
+                <code>~/.codex/memories_v2</code>, the folder that newer Codex profiles use.
+              </p>
+            </details>
+            <details>
+              <summary>Does it work with other agents?</summary>
+              <p>No. SharingMD supports Claude Code and Codex only.</p>
+            </details>
+            <details>
+              <summary>How does it handle credentials?</summary>
+              <p>
+                MCP definitions store the name of an environment variable, and you set its value on each
+                computer. If you sign in to a server through the gateway, SharingMD stores the OAuth tokens
+                unencrypted in
+                <code>~/.sharingmd/oauth</code>, outside the library. Only your account can open those files,
+                but any program running under it can read them.
+              </p>
+            </details>
+            <details>
+              <summary>Do I need to keep the app open?</summary>
+              <p>
+                No. Each agent starts the SharingMD server when it needs it. Keep the Mac app open only if you
+                want it to sync automatically. If you move the app or the CLI, reconnect your agents.
+              </p>
+            </details>
+            <details>
+              <summary>How do I open the dashboard on a remote server?</summary>
+              <p>
+                Install the CLI on the server and run <code>~/.local/bin/sharingmd web</code>. On your
+                computer, run <code>ssh -N -L 4317:127.0.0.1:4317 user@host</code> with your own SSH
+                destination. Keep both running and open the private link that the server printed. That link
+                gives full access to the dashboard, so don’t share it.
+              </p>
+            </details>
+            <details>
+              <summary>Does it work on Windows?</summary>
+              <p>
+                There’s no Windows version. The apps and the CLI run on macOS and Linux. You can use the web
+                library in a browser on Windows.
+              </p>
+            </details>
+            <details>
+              <summary>Is it available in other languages?</summary>
+              <p>
+                The Mac app, the dashboard, and the web library come in English and Portuguese. The CLI’s help
+                and messages are available only in Portuguese.
+              </p>
+            </details>
+            <details>
+              <summary>How do I remove it?</summary>
+              <p>
+                Disconnect each agent in the app, or run <code>sharingmd disconnect claude</code> and
+                <code>sharingmd disconnect codex</code>. That removes what SharingMD added to your settings.
+                Your library stays in <code>~/.sharingmd/library</code> until you delete it.
+              </p>
+            </details>
+          </div>
         </div>
       </section>
-      <section id="faq" class="wrap block faq">
-        <div class="kicker">FAQ</div>
-        <h2>Frequently asked questions.</h2>
-        <details>
-          <summary>Where is my data stored?</summary>
-          <p>
-            The portal stores your items on Cloudflare, separated by Clerk account. The CLI and desktop apps store files in <code>~/.sharingmd/library</code>. Signing in doesn’t upload local files. You choose what to transfer between libraries. Keep secrets out of notes and commands.
-          </p>
-        </details>
-        <details>
-          <summary>How do I access the dashboard on a remote server?</summary>
-          <p>
-            Install the CLI on the server and run <code>~/.local/bin/sharingmd web</code>. On your Mac, replace the SSH destination and run <code>ssh -N -L 4317:127.0.0.1:4317 user@host</code>. Keep both processes running and open the private link from the server terminal. Never share that link.
-          </p>
-        </details>
-        <details>
-          <summary>Does SharingMD import my entire chat history?</summary>
-          <p>
-            You choose which notes, skills, and MCP servers to share. SharingMD doesn’t automatically import past conversations or private memories.
-          </p>
-        </details>
-        <details>
-          <summary>How does SharingMD handle credentials?</summary>
-          <p>
-            SharingMD uses environment variable names in MCP configurations. Set their values separately on each device. Review commands, arguments, and files before syncing. Git history retains older versions.
-          </p>
-        </details>
-        <details>
-          <summary>Does SharingMD sync automatically?</summary>
-          <p>
-            The portal shows your library in any browser. Under Cloud, choose what agents can access through MCP. Sync local files manually with Git. SharingMD keeps both versions if there’s a conflict. Review and apply changes under Agents (Agentes) to activate new scripts and MCP servers.
-          </p>
-        </details>
-        <details>
-          <summary>Do I need to keep the app open?</summary>
-          <p>
-            The portal works independently. After setup, your agents start the memory MCP server themselves. Keep the app or CLI in its original location. If you move it, reapply the configuration.
-          </p>
-        </details>
-      </section>
     </main>
-    <footer class="wrap">
-      <a class="brand" href="#inicio"><img src="/icon.svg" width="28" alt="" />SharingMD</a
-      ><a href="/THIRD-PARTY.txt">Licenses</a><a href="#inicio">Back to top ↑</a>
+
+    <footer>
+      <div class="wrap">
+        <p class="last">Tell Codex. <br />Ask Claude Code.</p>
+        <p class="both">It works both ways.</p>
+        <div class="actions">
+          <a class="button primary for-mac" download href="/downloads/SharingMD-MAC_VERSION.dmg"
+            ><svg class="i"><use href="#i-apple" /></svg>Download for Mac</a
+          >
+          <a class="button primary for-linux" download href="/downloads/SharingMD-Linux-VERSION.tar.gz"
+            ><svg class="i"><use href="#i-download" /></svg>Download for Linux</a
+          >
+          <a class="button primary for-other" href="#downloads"
+            ><svg class="i"><use href="#i-down" /></svg>See downloads</a
+          >
+          <a class="button" href="#setup">Set up with a prompt</a>
+        </div>
+        <nav aria-label="Footer">
+          <a href="#downloads">Downloads</a>
+          <a href="/portal/">Web library</a>
+          <a href="https://github.com/pedrobarretto/sharingmd">GitHub</a>
+          <a href="https://github.com/pedrobarretto/sharingmd/blob/main/docs/guide.md" hreflang="pt-BR"
+            >Guide in Portuguese</a
+          >
+          <a href="https://github.com/pedrobarretto/sharingmd/blob/main/SECURITY.md" hreflang="pt-BR"
+            >Security</a
+          >
+          <a href="/LICENSE.txt">MIT license</a>
+          <a href="/THIRD-PARTY.txt">Third-party licenses</a>
+        </nav>
+        <p class="legal">
+          SharingMD is an independent project. It isn’t affiliated with Anthropic or OpenAI.
+        </p>
+        <svg class="mark" viewBox="9 .4 82 98.8" aria-hidden="true" focusable="false">
+          <path fill="url(#tape-back)" d="M9 45Q10 33 18 32L82 47Q91 49 91 56 90 68 82 69L18 54Q9 52 9 45Z" />
+          <path fill="url(#tape)" d="M9 45V36Q9 28 18 25L81 3Q91 0 91 10V24L18 49Q12 51 9 45Z" />
+          <path fill="url(#tape)" d="M91 56V65Q91 73 82 76L19 98Q9 101 9 91V77L82 52Q88 50 91 56Z" />
+        </svg>
+      </div>
     </footer>
     <div id="toast" role="status"></div>
   </body>

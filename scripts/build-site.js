@@ -1,6 +1,7 @@
 import { bundleCLI, licenseNotices } from './bundle-cli.js'
 import { checkUpdate } from './appcast.js'
 import { manifest, macVersion as approvedMacVersion, restoreLegacy } from './downloads.js'
+import { renderSite } from './render-site.js'
 import { build } from 'esbuild'
 import sharp from 'sharp'
 import { execFileSync } from 'node:child_process'
@@ -108,7 +109,9 @@ write(
     '\n@fontsource-variable/newsreader\n' +
     readFileSync('node_modules/@fontsource-variable/newsreader/LICENSE', 'utf8') +
     '\n@clerk/localizations\n' +
-    readFileSync('node_modules/@clerk/localizations/LICENSE', 'utf8'),
+    readFileSync('node_modules/@clerk/localizations/LICENSE', 'utf8') +
+    '\nSpecial Gothic\n' +
+    readFileSync('site/sans-license.txt', 'utf8'),
 )
 const cli = 'sharingmd-' + version + '.tgz'
 const linux = 'SharingMD-Linux-' + version + '.tar.gz'
@@ -164,17 +167,11 @@ write(
     JSON.stringify(checksums[cli]) +
     ';\n',
 )
-for (const page of ['dist/index.html', 'dist/portal/index.html']) {
-  if (existsSync(page))
-    write(
-      page,
-      readFileSync(page, 'utf8').replaceAll('MAC_VERSION', macVersion).replaceAll('VERSION', version),
-    )
-}
+await renderSite('dist', { version, macVersion })
 write('dist/app.js', readFileSync('public/app.js', 'utf8').replaceAll('MAC_VERSION', macVersion))
 write('dist/language.js', readFileSync('public/language.js', 'utf8').replaceAll('MAC_VERSION', macVersion))
 
-// Bundle the landing page after version.js exists and only include its own Lucide icons.
+// Bundle the landing page script after version.js exists.
 await build({
   entryPoints: ['dist/site.js'],
   outfile: 'dist/site.js',

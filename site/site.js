@@ -1,267 +1,176 @@
-import {
-  createIcons,
-  ArrowRightLeft,
-  ArrowUpRight,
-  ChevronDown,
-  ChevronRight,
-  CircleCheck,
-  Copy,
-  Download,
-  FileText,
-  Laptop,
-  Layers3,
-  Menu,
-  Monitor,
-  Moon,
-  NotebookText,
-  Pause,
-  Play,
-  Server,
-  ShieldCheck,
-  Sparkles,
-  Sun,
-  Terminal,
-  Unplug,
-} from 'lucide'
-import { installCommand, setup, instructions } from './setup.js'
-import { artwork } from './artwork.js'
+import { instructions } from './setup.js'
 
-for (const node of document.querySelectorAll('[data-artwork]')) {
-  node.innerHTML = artwork(node.dataset.artwork)
+const $ = (selector, root = document) => root.querySelector(selector)
+const $$ = (selector, root = document) => [...root.querySelectorAll(selector)]
+const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+const easeInOut = 'cubic-bezier(0.77, 0, 0.175, 1)'
+
+function press(buttons, active) {
+  for (const button of buttons) button.setAttribute('aria-pressed', String(button === active))
 }
 
-const $ = (selector) => document.querySelector(selector)
-createIcons({
-  icons: {
-    ArrowRightLeft,
-    ArrowUpRight,
-    ChevronDown,
-    ChevronRight,
-    CircleCheck,
-    Copy,
-    Download,
-    FileText,
-    Laptop,
-    Layers3,
-    Menu,
-    Monitor,
-    Moon,
-    NotebookText,
-    Pause,
-    Play,
-    Server,
-    ShieldCheck,
-    Sparkles,
-    Sun,
-    Terminal,
-    Unplug,
-  },
-  attrs: { 'stroke-width': 1.8 },
+/* Small-screen menu */
+const menu = $('#menu')
+const nav = $('#nav')
+function toggleMenu(open) {
+  menu.setAttribute('aria-expanded', String(open))
+  menu.textContent = open ? 'Close' : 'Menu'
+  nav.classList.toggle('open', open)
+}
+menu.addEventListener('click', () => toggleMenu(menu.getAttribute('aria-expanded') !== 'true'))
+nav.addEventListener('click', (event) => event.target.closest('a') && toggleMenu(false))
+document.addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape' || !nav.classList.contains('open')) return
+  toggleMenu(false)
+  menu.focus()
+})
+document.addEventListener('click', (event) => {
+  if (!event.target.closest('.top')) toggleMenu(false)
 })
 
-const reduced = matchMedia('(prefers-reduced-motion: reduce)')
-
-function select(mode) {
-  for (const button of document.querySelectorAll('[data-target]'))
-    button.setAttribute('aria-pressed', String(button.dataset.target === mode))
-  $('#snippet').textContent = setup[mode]
-  $('#full').textContent = instructions(mode)
-}
-
-function toggle(button, panel) {
-  if (!button) return
-  const set = (open) => {
-    button.setAttribute('aria-expanded', String(open))
-    panel.classList.toggle('expanded', open)
-  }
-  button.addEventListener('click', (event) => {
-    const open = button.getAttribute('aria-expanded') !== 'true'
-    set(open)
-    if (!open) return
-    panel.querySelector('a').focus({ preventScroll: true })
-    if (event.detail && !reduced.matches) {
-      panel.animate(
-        { opacity: [0, 1], transform: ['scale(.98) translateY(-4px)', 'none'] },
-        { duration: 160, easing: 'cubic-bezier(.23, 1, .32, 1)' },
-      )
-    }
-  })
-  document.addEventListener('focusin', (e) => {
-    if (!e.target.closest('.bar')) set(false)
-  })
-  matchMedia('(max-width: 890px)').addEventListener('change', () => set(false))
-  document.addEventListener('click', (e) => {
-    if (!button.contains(e.target) && !e.target.closest('.appearance')) set(false)
-  })
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && panel.classList.contains('expanded')) {
-      set(false)
-      button.focus()
-    }
-  })
-}
-
-let timer
-async function copy(button) {
-  const source = $('#' + button.dataset.copy)
-  const value = source.textContent
-  try {
-    await navigator.clipboard.writeText(value)
-    $('#toast').textContent =
-      button.dataset.copy === 'full' ? 'Prompt copied. Paste it into your agent.' : 'Command copied.'
-  } catch {
-    const details = source.closest('details')
-    if (details) details.open = true
-    const range = document.createRange()
-    range.selectNodeContents(source)
-    const selection = getSelection()
-    selection.removeAllRanges()
-    selection.addRange(range)
-    $('#toast').textContent = 'Text selected. Press Ctrl+C or ⌘C.'
-  }
-  $('#toast').className = 'visible'
-  clearTimeout(timer)
-  timer = setTimeout(() => ($('#toast').className = ''), 3000)
-}
-$('#install').textContent = installCommand
-for (const button of document.querySelectorAll('[data-target]'))
-  button.onclick = (event) => {
-    select(button.dataset.target)
-    if (event.detail && !reduced.matches)
-      $('#snippet').animate(
-        { opacity: [0.4, 1], transform: ['translateY(4px)', 'none'] },
-        { duration: 200, easing: 'cubic-bezier(.23, 1, .32, 1)' },
-      )
-  }
-for (const button of document.querySelectorAll('[data-copy]')) button.onclick = () => copy(button)
-select('local')
-toggle($('#menu'), $('#nav'))
-
-const examples = {
-  memory: [
-    'project.md',
-    'Always use <code>pnpm</code> in this project.',
-    'Memory saved',
-    'I’ll run <code>pnpm install</code>.',
-    'Memory read',
-  ],
+/* Ribbon examples. The strip runs left on the outer legs and right on the spine, as one belt would. */
+const faces = $$('.ribbon .face')
+const run = (label, print, icon) =>
+  `<p class="run"><span class="label">${
+    icon ? `<svg class="i" aria-hidden="true"><use href="#i-${icon}"/></svg>` : ''
+  }${label}</span> <span class="print">${print}</span></p>`
+const feeds = {
+  memory: faces.map((face) => face.innerHTML),
   skill: [
-    'SKILL.md',
-    'I created the skill <code>review</code>.',
-    'Skill shared',
-    'I’ll use <code>review</code> on this PR.',
-    'Skill available',
+    run('You import a skill from Claude Code', 'pr-review/<br>SKILL.md and 2 files', 'claude'),
+    run('SharingMD keeps a copy', 'pr-review/'),
+    run('Codex gets the same skill', '~/.agents/skills/<br>pr-review/', 'codex'),
   ],
   server: [
-    'docs.json',
-    'I use <code>docs</code> for the API.',
-    'MCP configured',
-    'I’ll look it up with <code>docs</code>.',
-    'MCP connected',
+    run('You add an MCP server for Claude Code', 'https://mcp.example.com', 'claude'),
+    run('SharingMD saves it once', 'docs.json'),
+    run('Codex gets its own config', '[mcp_servers.docs] in<br>~/.codex/config.toml', 'codex'),
   ],
 }
-const hero = $('.hero')
-const flow = $('.flow')
-const playback = $('#playback')
-const buttons = [...document.querySelectorAll('[data-example]')]
-let inView = false
-let paused = false
-
-function stop() {
-  for (const animation of flow.getAnimations({ subtree: true })) {
-    if (!(animation instanceof CSSAnimation)) animation.cancel()
-  }
-}
-function replay() {
-  stop()
-  if (reduced.matches) return
-  const easing = 'cubic-bezier(.23, 1, .32, 1)'
-  const vertical = matchMedia('(max-width: 700px)').matches
-  const packet = [
-    { opacity: 0, transform: vertical ? 'translateY(-100%)' : 'translateX(-100%)' },
-    { opacity: 1, offset: 0.16 },
-    { opacity: 1, offset: 0.84 },
-    { opacity: 0, transform: 'translate(0,0)' },
-  ]
-  const [send, receive] = flow.querySelectorAll('.bridge span')
-  const flight = { duration: 620, easing: 'cubic-bezier(.5, 0, .35, 1)' }
-  send.animate(packet, { ...flight, delay: 260 })
-  receive.animate(packet, { ...flight, delay: 920 })
-  $('.hub').animate({ transform: ['scale(1)', 'scale(1.09)', 'scale(1)'] }, { delay: 740, duration: 500 })
-  $('.filename').animate({ opacity: [0.4, 1], scale: [0.92, 1] }, { delay: 800, duration: 300, easing })
-  for (const [selector, delay] of [
-    ['.from', 0],
-    ['.to', 1450],
-  ]) {
-    $(selector).animate(
-      { transform: ['translateY(3px)', 'translateY(-3px)', 'translateY(0)'] },
-      { duration: 450, delay, easing },
-    )
-    $(selector + ' img').animate(
-      { rotate: ['0deg', selector === '.from' ? '65deg' : '-12deg', '0deg'] },
-      { duration: 550, delay, easing },
-    )
-    $(selector + ' small').animate(
-      { opacity: [0, 1], transform: ['translateY(3px)', 'translateY(0)'] },
-      { duration: 240, delay: delay + 90, fill: 'backwards', easing },
-    )
-  }
-}
-function showExample(button, manual = false) {
-  const [file, input, sent, output, received] = examples[button.dataset.example]
-  for (const option of buttons) option.setAttribute('aria-pressed', String(option === button))
-  $('.hub code').textContent = file
-  $('.from p').innerHTML = input
-  $('.from small span').textContent = sent
-  $('.to p').innerHTML = output
-  $('.to small span').textContent = received
-  if (manual) $('#exampleSummary').textContent = flow.innerText
-}
-
-function updatePlayback() {
-  const running = inView && !document.hidden && !paused && !reduced.matches
-  hero.classList.toggle('running', running)
-  hero.classList.toggle('paused', paused)
-  playback.title = paused ? 'Play animation' : 'Pause animation'
-  playback.setAttribute('aria-label', playback.title)
-  if (running) replay()
-  else stop()
-}
-
-for (const [index, button] of buttons.entries()) {
-  // Use the progress line as the clock so the two cannot drift apart.
-  button.addEventListener('animationend', (event) => {
-    if (event.animationName !== 'progress' || !hero.classList.contains('running')) return
-    showExample(buttons[(index + 1) % buttons.length])
-    replay()
+const feedButtons = $$('[data-feed]')
+for (const button of feedButtons) {
+  button.addEventListener('click', (event) => {
+    if (button.getAttribute('aria-pressed') === 'true') return
+    press(feedButtons, button)
+    const still = reduced.matches
+    faces.forEach((face, index) => {
+      const shown = $$('.run', face)
+      face.insertAdjacentHTML('beforeend', feeds[button.dataset.feed][index])
+      // Keyboard users get the result at once.
+      if (!event.detail) return shown.forEach((text) => text.remove())
+      const old = shown.at(-1)
+      const next = face.lastElementChild
+      const away = index === 1 ? 110 : -110
+      const timing = still
+        ? { duration: 160, easing: 'ease', fill: 'both' }
+        : { duration: 620, delay: index * 90, easing: easeInOut, fill: 'both' }
+      next.animate(still ? { opacity: [0, 1] } : { transform: [`translateX(${-away}%)`, 'none'] }, timing)
+      // There is no first keyframe, so after quick clicks the old text leaves from wherever it is.
+      old.setAttribute('aria-hidden', 'true')
+      old.animate(still ? { opacity: 0 } : { transform: `translateX(${away}%)` }, timing).onfinish = () =>
+        old.remove()
+    })
   })
-  button.onclick = (event) => {
-    paused = true
-    updatePlayback()
-    showExample(button, true)
-    if (event.detail) replay()
-  }
 }
-playback.onclick = () => {
-  paused = !paused
-  updatePlayback()
-}
-reduced.addEventListener('change', updatePlayback)
-document.addEventListener('visibilitychange', updatePlayback)
-const observer = new IntersectionObserver(([entry]) => {
-  inView = entry.isIntersecting
-  updatePlayback()
-})
-observer.observe(flow)
 
-const reveal = new IntersectionObserver((entries) => {
-  for (const entry of entries) {
-    if (!entry.isIntersecting) continue
-    entry.target.classList.add('entered')
-    reveal.unobserve(entry.target)
+/* The note slides out of Claude Code's card when the relay comes into view. */
+const relay = $('#relay')
+if (!reduced.matches && relay.getBoundingClientRect().top > innerHeight) {
+  relay.classList.add('waiting')
+  const observer = new IntersectionObserver(
+    ([entry]) => {
+      if (!entry.isIntersecting) return
+      observer.disconnect()
+      relay.classList.remove('waiting')
+    },
+    { rootMargin: '0px 0px -35% 0px' },
+  )
+  observer.observe(relay)
+}
+
+/* Gateway rules you can try */
+const verdict = $('#verdict')
+const agents = ['Claude Code', 'Codex']
+for (const row of $$('.rules tbody tr')) {
+  const tool = $('th', row).lastChild.textContent.trim()
+  $$('[data-rule]', row).forEach((cell, index) => {
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.setAttribute('role', 'switch')
+    button.setAttribute('aria-label', `${agents[index]} can use ${tool}`)
+    const state = document.createElement('span')
+    state.setAttribute('aria-hidden', 'true')
+    button.append(state)
+    const show = (on) => {
+      button.setAttribute('aria-checked', String(on))
+      state.textContent = on ? 'Allowed' : 'Blocked'
+    }
+    show(cell.dataset.rule === 'on')
+    button.addEventListener('click', () => {
+      const on = button.getAttribute('aria-checked') !== 'true'
+      show(on)
+      verdict.textContent = `${agents[index]} calls ${tool}. The gateway ${on ? 'lets it through' : 'blocks it'}.`
+    })
+    cell.replaceChildren(button)
+  })
+}
+
+/* Point at a note to see what it links to. */
+const graph = $('#graph svg')
+const links = $$('line', graph)
+const notes = $$('g', graph)
+const touches = (line, note) =>
+  ['1', '2'].some(
+    (end) =>
+      line.getAttribute('x' + end) === note.dataset.x && line.getAttribute('y' + end) === note.dataset.y,
+  )
+function trace(note) {
+  const active = links.filter((line) => touches(line, note))
+  for (const line of links) line.classList.toggle('on', active.includes(line))
+  for (const other of notes) {
+    other.classList.toggle(
+      'on',
+      active.some((line) => touches(line, other)),
+    )
+    other.classList.toggle('picked', other === note)
   }
-})
-for (const node of document.querySelectorAll(
-  '.block h2, .grid article, .setup, .steps article, .faq details',
-))
-  reveal.observe(node)
+}
+for (const note of notes) {
+  const name = $('text', note)
+  note.dataset.x = name.getAttribute('x')
+  note.dataset.y = name.getAttribute('y')
+  note.addEventListener('pointerenter', () => trace(note))
+}
+
+/* Setup prompt */
+const full = $('#full')
+const targets = $$('[data-target]')
+for (const button of targets) {
+  button.addEventListener('click', () => {
+    press(targets, button)
+    full.textContent = instructions(button.dataset.target)
+    full.scrollTop = 0
+  })
+}
+
+/* Copy buttons */
+const toast = $('#toast')
+let timer
+function notify(message) {
+  toast.textContent = message
+  toast.classList.add('visible')
+  clearTimeout(timer)
+  timer = setTimeout(() => toast.classList.remove('visible'), 3000)
+}
+for (const button of $$('[data-copy]')) {
+  button.addEventListener('click', async () => {
+    const source = $('#' + button.dataset.copy)
+    try {
+      await navigator.clipboard.writeText(source.textContent.trim())
+      notify(source === full ? 'Prompt copied. Paste it into Claude Code or Codex.' : 'Command copied.')
+    } catch {
+      getSelection().selectAllChildren(source)
+      notify('Text selected. Press Ctrl+C or ⌘C to copy it.')
+    }
+  })
+}
