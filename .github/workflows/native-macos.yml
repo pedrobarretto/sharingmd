@@ -33,18 +33,10 @@ jobs:
         working-directory: .
       - run: xcodebuild -version && swift --version
       - run: bash Tests/signing.sh
-      - name: Run tests and capture the fixture library
-        run: |
-          mkdir -p out/previews
-          SHARINGMD_SCREENSHOTS="$PWD/out/previews" swift test --build-system native
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
-        with:
-          name: macos-previews
-          path: macos/out/previews/*.png
-          retention-days: 7
-          if-no-files-found: error
-      - run: ./build.sh
+      # Temporary: the exact commands of the release signing job, before any signing.
+      - run: swift test && ./build.sh && ./check-app.sh
+        env:
+          BUILD_NUMBER: ${{ github.run_number }}
       - run: bash Tests/appcast.sh
       - name: Reject single-architecture binaries
         run: |
@@ -53,4 +45,3 @@ jobs:
             xcrun lipo -archs "$binary" | grep -Ex "[[:space:]]*${arch}[[:space:]]*"
             if ./check-universal.sh "$binary"; then exit 1; fi
           done
-      - run: ./check-app.sh
