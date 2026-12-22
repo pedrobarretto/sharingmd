@@ -30,7 +30,11 @@ function sandbox(name) {
   }
   const file = (path) => join(user, path)
   const read = (path) => readFileSync(file(path), 'utf8')
-  const pending = () => JSON.parse(run('status')).agents.flatMap((agent) => agent.error ?? agent.changes)
+  const pending = (key) => {
+    const { error, changes } = JSON.parse(run('status')).agents.find((agent) => agent.id === key)
+    assert.equal(error, undefined)
+    return changes
+  }
   return { home, spawn, run, file, read, pending }
 }
 
@@ -43,9 +47,10 @@ test('the app CLI connects agents through the launcher, as the app does', () => 
   const codex = parse(read('.codex/config.toml')).mcp_servers.sharingmd
   assert.deepEqual({ ...codex }, { command: launcher, args: ['gateway', 'codex', '--home', home] })
   const digest = createHash('sha256').update(readFileSync(launcher)).digest('hex')
-  for (const key of ['claude', 'codex'])
+  for (const key of ['claude', 'codex']) {
     assert.equal(JSON.parse(read('.sharingmd/' + key + '.json')).gatewayCLIDigest, digest)
-  assert.deepEqual(pending(), [])
+    assert.deepEqual(pending(key), [])
+  }
 })
 
 test('the app CLI uses the native helper for direct connections', () => {
@@ -54,7 +59,7 @@ test('the app CLI uses the native helper for direct connections', () => {
   const { sharingmd } = JSON.parse(read('.claude.json')).mcpServers
   assert.deepEqual(sharingmd, { type: 'stdio', command: helper, args: ['--agent', 'claude', '--home', home] })
   assert.equal(JSON.parse(run('apply', 'claude', '--dry-run')).claude.changes.length, 0)
-  assert.equal(pending().some((path) => path.includes('claude')), false)
+  assert.deepEqual(pending('claude'), [])
 })
 
 test('a connection written by the app has nothing to apply until something changes', () => {
@@ -69,10 +74,9 @@ test('a connection written by the app has nothing to apply until something chang
   assert.notEqual(block, manifest.toml)
   writeFileSync(file('.codex/config.toml'), read('.codex/config.toml').replace(manifest.toml, block))
   writeFileSync(file('.sharingmd/codex.json'), JSON.stringify({ ...manifest, toml: block, preserved: ['other'] }))
-  const codex = () => pending().filter((path) => path.includes('codex'))
-  assert.deepEqual(codex(), [])
+  assert.deepEqual(pending('codex'), [])
   run('access', 'codex', 'direct')
-  assert.notDeepEqual(codex(), [])
+  assert.notDeepEqual(pending('codex'), [])
   run('apply', 'codex')
   assert.equal(parse(read('.codex/config.toml')).mcp_servers.sharingmd.command, helper)
 })
