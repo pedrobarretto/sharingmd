@@ -6,8 +6,17 @@
     <title>SharingMD</title>
     <script src="/theme.js"></script>
     <link rel="preload" href="/inter.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/mono.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="modulepreload" href="/language.js" />
+    <link rel="modulepreload" href="/artwork.js" />
+    <link rel="modulepreload" href="/local.js" />
+    <link rel="modulepreload" href="/servers-ui.js" />
+    <link rel="modulepreload" href="/sync-ui.js" />
+    <link rel="modulepreload" href="/usage-ui.js" />
+    <link rel="modulepreload" href="/charts.js" />
     <link rel="icon" href="/icon.svg" />
     <link rel="stylesheet" href="/style.css" />
+    <link rel="stylesheet" href="/local.css" />
     <link rel="stylesheet" href="/memory-graph.css" />
     <script defer src="/icons.js"></script>
     <script type="module" src="/app.js"></script>
@@ -17,7 +26,10 @@
     <button id="shade" data-action="menu" aria-label="Fechar menu"></button>
     <div id="workspace">
       <header></header>
-      <main aria-live="polite"><p>Carregando biblioteca…</p></main>
+      <main>
+        <p class="hidden">Carregando biblioteca…</p>
+        <div class="skeleton" aria-hidden="true"><i></i><i></i><i></i></div>
+      </main>
     </div>
     <dialog id="modal"></dialog>
     <div id="toast" role="status"></div>

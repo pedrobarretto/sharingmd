@@ -16,13 +16,47 @@ function parse(value) {
   }
 }
 
+// How much text a tool put in the context. Only the length is kept, never the text.
+function textSize(content) {
+  if (typeof content === 'string') return content.length
+  if (!Array.isArray(content)) return 0
+  return content.reduce((sum, block) => sum + (typeof block?.text === 'string' ? block.text.length : 0), 0)
+}
+
+// Tokens as each agent recorded them. Claude Code repeats a message's usage on every row of that
+// message. Codex repeats its last request whenever limits change, and the session total stays put.
+function spend(tokens, agent, row, at, session) {
+  let id, input, cached, output
+  if (agent === 'claude') {
+    const used = row.type === 'assistant' && row.message?.usage
+    if (!used) return
+    id = row.message.id + ':' + row.requestId
+    input = (used.input_tokens ?? 0) + (used.cache_creation_input_tokens ?? 0)
+    cached = used.cache_read_input_tokens ?? 0
+    output = used.output_tokens ?? 0
+  } else {
+    const info = row.type === 'event_msg' && row.payload?.type === 'token_count' && row.payload.info
+    const used = info?.last_token_usage
+    const total = info?.total_token_usage?.total_tokens
+    if (!used || total === session.total) return
+    session.total = total
+    id = at + ':' + total
+    cached = used.cached_input_tokens ?? 0
+    input = (used.input_tokens ?? 0) - cached
+    output = used.output_tokens ?? 0
+  }
+  if (![input, cached, output].every((count) => Number.isSafeInteger(count) && count >= 0)) return
+  tokens.set(agent + ':' + id, { at, agent, input, cached, output })
+}
+
 // Only project tool metadata. Do not retain prompts, inputs, paths, results or session IDs.
-function collect(events, agent, row, start, now) {
+function collect({ events, tokens, start, now }, agent, row, session) {
   if (typeof row.timestamp !== 'string') return
   const at = Date.parse(row.timestamp)
   if (!Number.isFinite(at) || at < start || at > now) return
+  spend(tokens, agent, row, at, session)
   const key = (id) => typeof id === 'string' && id.length > 0 && id.length <= 256 && agent + ':' + id
-  function add(id, kind, name, tool, status = null) {
+  function add(id, kind, name, tool, status = null, size = 0) {
     const k = key(id)
     if (!k || typeof name !== 'string' || !identifier.test(name)) return
     if (kind === 'mcp' && (typeof tool !== 'string' || !identifier.test(tool))) return
@@ -33,7 +67,7 @@ function collect(events, agent, row, start, now) {
     }
     const old = events.get(k)
     if (old && status === null) return
-    events.set(k, { at: old?.at ?? at, agent, kind, name, tool, status })
+    events.set(k, { at: old?.at ?? at, agent, kind, name, tool, status, size })
   }
   function call(id, name, input) {
     if (typeof name !== 'string' || name.length > 263) return
@@ -49,7 +83,10 @@ function collect(events, agent, row, start, now) {
       if (row.type === 'assistant' && block?.type === 'tool_use') call(block.id, block.name, block.input)
       if (row.type === 'user' && block?.type === 'tool_result') {
         const event = events.get(key(block.tool_use_id))
-        if (event) event.status = block.is_error === true ? 'error' : 'ok'
+        if (event) {
+          event.status = block.is_error === true ? 'error' : 'ok'
+          event.size = textSize(block.content)
+        }
       }
     }
     return
@@ -60,7 +97,7 @@ function collect(events, agent, row, start, now) {
     const result = p.result
     const status =
       result?.Err != null || result?.Ok?.isError || result?.Ok?.is_error ? 'error' : result?.Ok ? 'ok' : null
-    add(p.call_id, 'mcp', p.invocation?.server, p.invocation?.tool, status)
+    add(p.call_id, 'mcp', p.invocation?.server, p.invocation?.tool, status, textSize(result?.Ok?.content))
   }
   if (row.type === 'event_msg' && p?.type === 'item_completed' && p.item?.type === 'McpToolCall') {
     const item = p.item
@@ -70,7 +107,7 @@ function collect(events, agent, row, start, now) {
         : item.status === 'completed'
           ? 'ok'
           : null
-    add(item.id, 'mcp', item.server, item.tool, status)
+    add(item.id, 'mcp', item.server, item.tool, status, textSize(item.result?.content))
   }
   if (row.type !== 'response_item') return
   if (p?.type === 'function_call') {
@@ -129,8 +166,10 @@ async function files(dir, start, report, depth = 0) {
   return list
 }
 
-async function scan(agent, root, events, start, now, report) {
-  const list = await files(root, start, report)
+const relevant = /tool_use|tool_result|mcp__|mcp_tool_call_end|McpToolCall|SKILL\.md|"usage"|"token_count"/
+
+async function scan(agent, root, found, report) {
+  const list = await files(root, found.start, report)
   let remaining = budget
   for (const { path, size } of list.sort((a, b) => b.mtime - a.mtime)) {
     // Prefer the end of the newest sessions. Never parse a truncated first line.
@@ -140,6 +179,7 @@ async function scan(agent, root, events, start, now, report) {
     remaining -= size - offset
     let skip = offset > 0
     let pending = ''
+    const session = {}
     try {
       const stream = createReadStream(path, {
         start: offset,
@@ -156,9 +196,9 @@ async function scan(agent, root, events, start, now, report) {
             pending = ''
           }
           if (i === parts.length - 1) break
-          if (pending && /tool_use|tool_result|mcp__|mcp_tool_call_end|McpToolCall|SKILL\.md/.test(pending)) {
+          if (pending && relevant.test(pending)) {
             const row = parse(pending)
-            if (row) collect(events, agent, row, start, now)
+            if (row) collect(found, agent, row, session)
             else report.partial = true
           }
           skip = false
@@ -167,7 +207,7 @@ async function scan(agent, root, events, start, now, report) {
       }
       if (pending) {
         const row = parse(pending)
-        if (row) collect(events, agent, row, start, now)
+        if (row) collect(found, agent, row, session)
         else report.partial = true
       }
       report.files++
@@ -197,14 +237,15 @@ export async function usage({ days = 7, agent = 'all', server = '' } = {}) {
   const start = date.getTime()
   const daily = new Map()
   for (let i = 0; i < days; i++, date.setDate(date.getDate() + 1))
-    daily.set(day(date), { at: date.getTime(), skills: 0, mcps: 0 })
+    daily.set(day(date), { at: date.getTime(), skills: 0, mcps: 0, input: 0, cached: 0, output: 0 })
 
   const events = new Map()
+  const found = { events, tokens: new Map(), start, now }
   const report = { files: 0, partial: false }
   for (const [key, config] of Object.entries(agents)) {
     if (agent !== 'all' && agent !== key) continue
     const root = join(dirname(config.instructions), key === 'codex' ? 'sessions' : 'projects')
-    await scan(key, root, events, start, now, report)
+    await scan(key, root, found, report)
   }
 
   const skills = new Map(),
@@ -213,8 +254,9 @@ export async function usage({ days = 7, agent = 'all', server = '' } = {}) {
     byAgent = new Map()
   const totals = { skills: 0, reads: 0, mcps: 0, known: 0, errors: 0 }
   function count(group, name, event) {
-    const row = group.get(name) ?? { name, count: 0, reads: 0, errors: 0, last: 0 }
+    const row = group.get(name) ?? { name, count: 0, reads: 0, errors: 0, last: 0, size: 0 }
     row.count++
+    row.size += event.size
     if (event.kind === 'read') row.reads++
     if (event.status === 'error') row.errors++
     row.last = Math.max(row.last, event.at)
@@ -240,13 +282,25 @@ export async function usage({ days = 7, agent = 'all', server = '' } = {}) {
       count(skills, e.name, e)
     }
     count(byAgent, e.agent, e)
-    recent.push(e)
+    const { size, ...shown } = e
+    recent.push(shown)
+  }
+  // Agents record tokens per request, not per server.
+  const tokens = server ? null : {}
+  for (const { at, agent: name, ...used } of server ? [] : found.tokens.values()) {
+    const row = (tokens[name] ??= { requests: 0, input: 0, cached: 0, output: 0 })
+    row.requests++
+    for (const [kind, count] of Object.entries(used)) {
+      row[kind] += count
+      daily.get(day(at))[kind] += count
+    }
   }
   const rank = (map) => [...map.values()].sort((a, b) => b.count - a.count || b.last - a.last)
   return {
     ...report,
     timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     totals,
+    tokens,
     servers: [...servers].sort(),
     daily: [...daily.values()],
     skills: rank(skills),

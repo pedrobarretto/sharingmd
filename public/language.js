@@ -117,6 +117,7 @@ const errors = {
   "O item já existe ou mudou em outra sessão. Reabra antes de editar.": "This item already exists or changed in another session. Reopen it before editing.",
   "A biblioteca online comporta até 500 itens e 5 MB. Exporte e remova itens para liberar espaço.": "Your online library holds up to 500 items and 5 MB. Export and remove items to free up space.",
   "Já existe uma chave com esse nome.": "A key with that name already exists.",
+  "Este item não está mais na lixeira.": "This item is no longer in the trash.",
   "Revogue uma chave antes de criar outra. O limite é de 100 chaves.": "Revoke a key before creating another one. The limit is 100 keys.",
   "Selecione até seis conectores autorizados com permissão de edição.": "Select up to six authorized connectors with write access.",
   "A seleção mudou. Atualize a lista e confira os itens.": "The selection changed. Refresh the list and review your items.",
@@ -171,7 +172,41 @@ const errors = {
   "Filtro de atividade inválido.": "Invalid activity filter.",
   "Pasta inválida.": "Invalid folder.",
   "A seleção mudou ou já foi importada. Atualize a prévia.": "The selection changed or was already imported. Refresh the preview.",
-  "Não foi possível concluir. Memórias já copiadas: ": "Couldn’t finish. Memories already copied: "
+  "Não foi possível concluir. Memórias já copiadas: ": "Couldn’t finish. Memories already copied: ",
+  "Memória não encontrada.": "Memory not found.",
+  "Informe o MCP.": "Choose an MCP server.",
+  "MCP não encontrado em ": "MCP server not found in ",
+  "Não foi possível ler ": "Couldn’t read ",
+  "Este MCP é gerenciado pelo SharingMD. Desative-o em Agentes → Acesso ou desconecte o agente.": "SharingMD manages this MCP server. Turn it off in the agent’s settings or disconnect the agent.",
+  "Este MCP é gerenciado pelo SharingMD em ": "SharingMD manages this MCP server on ",
+  "A configuração mudou. Atualize a lista antes de remover.": "Settings changed. Refresh the list before removing.",
+  "Não foi possível remover com segurança. Execute codex mcp remove ": "Couldn’t remove it safely. Run codex mcp remove ",
+  "Arquivo mudou durante a remoção: ": "File changed during removal: ",
+  "Pedido inválido.": "Invalid request.",
+  "Já existe um pedido de remoção pendente para ": "A removal request is already pending for ",
+  "Mais de um dispositivo com este nome. Use o ID.": "More than one device has this name. Use its ID.",
+  "Dispositivo não encontrado. Sincronize os dois dispositivos.": "Device not found. Sync both devices.",
+  "Outra sincronização está em andamento. Aguarde e tente de novo.": "Another sync is running. Wait for it to finish, then try again.",
+  "OAuth indisponível.": "Sign-in unavailable for this server.",
+  "Aprove um MCP HTTP sem tokenEnv no gateway antes do login.": "Before signing in, approve this server in the gateway. It needs to use HTTP and have no token variable.",
+  "Credenciais OAuth inválidas. Faça logout e entre novamente.": "The saved login is invalid. Sign out, then sign in again.",
+  "Login compartilhado indisponível. Sincronize e confira a chave e o servidor.": "Shared login unavailable. Sync, then check the key and the server.",
+  "Escolha uma chave de pareamento privada (permissão 600).": "Choose a private pairing key (permission 600).",
+  "Arquivo da chave inválido. Copie a chave de novo do dispositivo em que você entrou.": "Invalid key file. Copy the key again from the device where you signed in.",
+  "Não foi possível renovar o login compartilhado.": "Couldn’t renew the shared login.",
+  "Informe o caminho do arquivo da chave. Para trocar um login existente, saia dele primeiro.": "Enter the path to the key file. To replace an existing login, sign out first.",
+  "Revise o endereço do servidor.": "Review the server address.",
+  "Renovação em andamento.": "Renewal in progress."
+}
+// What can follow the name or path in the middle of a message.
+const endings = {
+  " e description preenchida.": ".",
+  ". Atualize a prévia.": ". Refresh the preview.",
+  ". Versão local preservada. Escolha qual manter na página Sincronização do painel ou use sharingmd sync --keep local (ou --keep remote).": ". Your version is safe. Choose which one to keep on the dashboard’s Sync page, or use sharingmd sync --keep local (or --keep remote).",
+  ". Atualize a lista.": ". Refresh the list.",
+  ". Sincronize e tente de novo.": ". Sync and try again.",
+  ". Ajuste o acesso naquele dispositivo.": ". Adjust access on that device.",
+  " no Terminal.": " in your terminal."
 }
 
 export function errorMessage(message, language = locale) {
@@ -179,11 +214,10 @@ export function errorMessage(message, language = locale) {
   if (Object.hasOwn(errors, message)) return errors[message]
   for (const [prefix, text] of Object.entries(errors)) {
     if (!prefix.endsWith(' ') || !message.startsWith(prefix)) continue
-    return text + message.slice(prefix.length)
-      .replace(/ e description preenchida\.$/, '.')
-      .replace(/\. Atualize a prévia\.$/, '. Refresh the preview.')
-      .replace('. Versão local preservada. Resolva com git merge --allow-unrelated-histories FETCH_HEAD em ',
-        '. Local version preserved. Resolve with git merge --allow-unrelated-histories FETCH_HEAD in ')
+    let rest = message.slice(prefix.length)
+    for (const [ending, translation] of Object.entries(endings))
+      if (rest.endsWith(ending)) rest = rest.slice(0, -ending.length) + translation
+    return text + rest
   }
   return message
 }

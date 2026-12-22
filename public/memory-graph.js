@@ -72,6 +72,7 @@ const title = (node) => node.item?.title || node.id
 const degree = (node) => node.incoming.size + node.outgoing.size
 const kind = (node) => (!node.item ? 'missing' : degree(node) ? 'linked' : 'alone')
 const labels = { linked: tr('Conectada', 'Connected'), alone: tr('Isolada', 'Isolated'), missing: tr('Ausente', 'Missing') }
+const groups = { linked: tr('Conectadas', 'Connected'), alone: tr('Isoladas', 'Isolated'), missing: tr('Ausentes', 'Missing') }
 const normalize = (s) =>
   s
     .normalize('NFD')
@@ -217,10 +218,10 @@ export function mountGraph(container, { memories, open, refresh }) {
     <input type="search" aria-label="${tr("Buscar no grafo", "Search graph")}" placeholder="${tr("Buscar no grafo…", "Search graph…")}" title="${tr("Título, identificador ou texto", "Title, identifier, or text")}" autocomplete="off">
     <select aria-label="${tr("Filtrar por conexão", "Filter by connection")}">
       <option value="all">${tr("Todas (", "All (")}${all.length})</option>
-      ${Object.entries(labels)
+      ${Object.entries(groups)
         .map(
           ([key, name]) =>
-            `<option value="${key}">${name}s (${all.filter((node) => kind(node) === key).length})</option>`,
+            `<option value="${key}">${name} (${all.filter((node) => kind(node) === key).length})</option>`,
         )
         .join('')}
     </select>

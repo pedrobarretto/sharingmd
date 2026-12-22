@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { resolve } from 'node:path'
 import { execFile } from 'node:child_process'
 import { readFileSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs'
+import { setTimeout as delay } from 'node:timers/promises'
 
 process.umask(0o077)
 const {
@@ -18,6 +19,7 @@ const {
     project: { type: 'string' },
     device: { type: 'string' },
     watch: { type: 'boolean' },
+    keep: { type: 'string' },
     help: { type: 'boolean', short: 'h' },
   },
 })
@@ -37,6 +39,7 @@ async function execute() {
   sharingmd activity [7|30] [all|claude|codex] [MCP]  Ver chamadas do gateway
   sharingmd access claude|codex [direct|gateway]  Ver ou escolher o modo de conexão
   sharingmd gateway claude|codex      Servir MCPs aprovados por stdio
+  sharingmd oauth list                Ver o estado e a validade de cada login
   sharingmd oauth login|logout|status ID [ORIGEM]  Autorizar um MCP HTTP
   sharingmd oauth share|unshare ID    Iniciar ou parar o compartilhamento criptografado
   sharingmd oauth pair ID ARQUIVO     Parear com uma chave privada após sincronizar
@@ -58,6 +61,7 @@ async function execute() {
   sharingmd apply claude|codex|all    Instalar ou atualizar integrações
   sharingmd disconnect claude|codex|all
   sharingmd sync [REMOTO] [--watch]   Sincronizar com Git (--watch repete a cada minuto)
+  sharingmd sync --keep local|remote  Resolver um conflito com a versão daqui ou a do repositório
   sharingmd mcp [claude|codex]        Servir memórias e skills aplicadas ao agente por stdio
 
 Use --dry-run em apply e disconnect. Use --home PASTA para isolar os dados.
@@ -95,7 +99,10 @@ Biblioteca: ${library}`
   }
   if (command === 'sync' && values.watch) {
     // Keep a server in step with the other devices, including their removal requests.
-    for (;;) {
+    // When a service manager asks it to stop, finish the current sync first.
+    const stop = new AbortController()
+    for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => stop.abort())
+    while (!stop.signal.aborted) {
       try {
         const result = await sync(arg)
         for (const r of result.removals ?? [])
@@ -103,16 +110,27 @@ Biblioteca: ${library}`
       } catch (error) {
         console.error(new Date().toISOString(), error.message)
       }
-      await new Promise((done) => setTimeout(done, 60000))
+      await delay(60000, null, { signal: stop.signal }).catch(() => {})
     }
+    return
   }
-  if (command === 'sync') return sync(arg)
+  if (command === 'sync') {
+    if (values.keep !== undefined && !['local', 'remote'].includes(values.keep))
+      throw Error('Use --keep local ou --keep remote.')
+    return sync(arg, { keep: values.keep })
+  }
   if (command === 'reconcile') return { logins: await (await import('./reconcile.js')).reconcileAll() }
   if (command === 'oauth' && ['verify', 'reconcile', 'confirm-codex', 'confirm-claude'].includes(arg))
     return (await import('./reconcile.js')).reconcile(id, file, arg)
   if (command === 'oauth' && arg === 'login-app')
     return (await import('./oauth.js')).appLogin(id, file, (event) => console.log(JSON.stringify(event)))
-  if (command === 'oauth') return (await import('./oauth.js')).oauthCommand(arg, id, file)
+  if (command === 'oauth') {
+    const { logins, oauthCommand } = await import('./oauth.js')
+    const result = await oauthCommand(arg, id, file)
+    if (arg === 'share' && logins().some((login) => login.id === id && !login.renews))
+      console.error('Este login não se renova. Os outros dispositivos perdem o acesso quando ele expirar.')
+    return result
+  }
   if (command === 'activity')
     return (await import('./activity.js')).activity({ days: Number(arg ?? 7), agent: id, server: file })
   if (command === 'usage') {

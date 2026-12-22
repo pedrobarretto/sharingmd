@@ -1,6 +1,6 @@
 import fs from 'node:fs'
-import { setTimeout as delay } from 'node:timers/promises'
 import { ContextIndex } from './context.js'
+import { exclusive } from './lock.js'
 import { join, resolve, dirname } from 'node:path'
 import { homedir } from 'node:os'
 import { createHash, randomUUID } from 'node:crypto'
@@ -41,26 +41,19 @@ export function initialize() {
   for (const kind of folders) directory(join(library, kind))
 }
 
-// CLI, web and each stdio session run as separate processes.
-export async function locked(action, { retries = 0 } = {}) {
+// Every read and write of the library goes through this lock. Holders keep it for moments,
+// never while waiting for the network, so others wait their turn instead of failing.
+export async function locked(action, { wait = 5000 } = {}) {
   directory(home)
   const lock = join(home, '.lock')
-  for (let attempt = 0; ; attempt++) {
-    try {
-      fs.writeFileSync(lock, String(process.pid), { flag: 'wx', mode: 0o600 })
-      break
-    } catch (e) {
-      if (e.code !== 'EEXIST') throw e
-      if (attempt >= retries) throw Error('Biblioteca ocupada. Tente novamente. Se o processo terminou, verifique ' + lock)
-      await delay(100)
-    }
-  }
-  try {
-    initialize()
-    return await action()
-  } finally {
-    fs.unlinkSync(lock)
-  }
+  return exclusive(
+    lock,
+    () => {
+      initialize()
+      return action()
+    },
+    { wait, busy: 'Biblioteca ocupada. Tente novamente. Se o processo terminou, verifique ' + lock },
+  )
 }
 
 export function location(kind, id) {
@@ -75,11 +68,9 @@ export function treeDigest(dir) {
   const digest = createHash('sha256')
   function visit(base) {
     for (const name of fs.readdirSync(join(dir, base)).sort()) {
-      if (
-        /^(\.git|\.gitattributes|\.gitmodules|\.env.*|node_modules|\.ssh|\.DS_Store|.*\.(pem|key))$/i.test(
-          name,
-        )
-      )
+      // Finder leaves this file in folders that someone opened. Sync never sends it.
+      if (name === '.DS_Store') continue
+      if (/^(\.git|\.gitattributes|\.gitmodules|\.env.*|node_modules|\.ssh|.*\.(pem|key))$/i.test(name))
         throw Error('Remova o arquivo ou pasta da skill antes de compartilhar: ' + name)
       const relative = join(base, name)
       const file = join(dir, relative)
@@ -166,11 +157,24 @@ export function save({ kind, id, data, version }) {
 
 export function remove({ kind, id, version }) {
   checkVersion(kind, id, z.string().min(1).parse(version))
-  if (kind === 'memories' && pinnedIds().has(id)) pinMemory({ id, version, pinned: false })
-  const target = location(kind, id)
-  const trash = join(home, 'trash', randomUUID())
-  directory(trash)
-  fs.renameSync(target, join(trash, target.split('/').pop()))
+  const pinned = kind === 'memories' && pinnedIds().has(id)
+  if (pinned) pinMemory({ id, version, pinned: false })
+  const trash = randomUUID()
+  directory(join(home, 'trash', trash))
+  fs.renameSync(location(kind, id), trashed(kind, id, trash))
+  return { trash, pinned }
+}
+const trashed = (kind, id, trash) => join(home, 'trash', trash, location(kind, id).split('/').pop())
+// Undo a removal, unless something else took its name in the meantime.
+export function restore({ kind, id, trash, pinned }) {
+  checkVersion(kind, id, null)
+  const source = trashed(kind, id, z.string().uuid().parse(trash))
+  if (!stat(source)) throw Error('Este item não está mais na lixeira.')
+  directory(join(library, kind))
+  fs.renameSync(source, location(kind, id))
+  const item = getItem(kind, id)
+  if (pinned && kind === 'memories') pinMemory({ id, version: item.version, pinned: true })
+  return item
 }
 
 const memories = new ContextIndex()

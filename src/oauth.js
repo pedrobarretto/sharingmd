@@ -11,9 +11,12 @@ import {
   registerClient,
   startAuthorization,
 } from '@modelcontextprotocol/sdk/client/auth.js'
+import { InvalidGrantError } from '@modelcontextprotocol/sdk/server/auth/errors.js'
 import { pairingFile, pairingKey, publish, receive, stopPublishing } from './login-sync.js'
 import { gatewayAccess } from './access.js'
+import { device } from './devices.js'
 import { validateId } from './items.js'
+import { exclusive } from './lock.js'
 import { directory, hash, home, json, locked, read, stat, write } from './store.js'
 
 const folder = join(home, 'oauth')
@@ -63,7 +66,10 @@ function load(id, resolvePair = true) {
   privatePath(info)
   try {
     const grant = JSON.parse(read(file(id)))
-    if (grant?.paired) return resolvePair ? receive(Buffer.from(grant.paired, 'base64url'), grant.binding) : grant
+    if (grant?.paired)
+      return resolvePair
+        ? { ...receive(Buffer.from(grant.paired, 'base64url'), grant.binding), refused: grant.refused }
+        : grant
     check(grant?.binding && grant?.access)
     return grant
   } catch {
@@ -94,11 +100,19 @@ function persist(id, config, grant, tokens) {
     access: tokens.access_token,
     refresh: tokens.refresh_token,
     expires: tokens.expires_in == null ? null : Date.now() + tokens.expires_in * 1000,
+    renewed: Date.now(),
+    refused: undefined,
+    ended: undefined,
   }
   // An interactive login could select a different account. Never inherit a pairing.
   if (!grant.binding) stopPublishing(id)
   write(file(id), json(next))
-  if (stat(pairingFile(id))) publish(pairingKey(pairingFile(id)), next)
+  if (stat(pairingFile(id))) offer(id, next)
+}
+
+// Other devices also learn who can renew this login and when that last happened.
+function offer(id, grant) {
+  publish(pairingKey(pairingFile(id)), { ...grant, from: device().name, renews: renewable(grant) })
 }
 
 function oauthFetch(id, config, origin) {
@@ -127,7 +141,7 @@ class LoginFailure extends Error {
 }
 
 // Only this interactive command can discover endpoints, register a client or request consent.
-async function login(id, config, trusted, onAuthorize) {
+async function login(id, config, trusted, onAuthorize, signal) {
   try {
     prepareStorage()
   } catch {
@@ -188,6 +202,9 @@ async function login(id, config, trusted, onAuthorize) {
       resource,
     })
     const authorizationCode = await new Promise((resolve, reject) => {
+      const cancel = () => reject(new LoginFailure('cancelled', 'Login cancelado.'))
+      if (signal?.aborted) return cancel()
+      signal?.addEventListener('abort', cancel, { once: true })
       timer = setTimeout(() => reject(new LoginFailure('timeout', 'Tempo esgotado. Tente novamente e autorize em até três minutos.')), 180000)
       listener.on('request', (req, res) => {
         res.setHeader('Cache-Control', 'no-store')
@@ -241,7 +258,7 @@ async function login(id, config, trusted, onAuthorize) {
       // Returning to the app can briefly lock the library during a refresh.
       // Retry only acquisition, never replay the authorization code exchange.
       await locked(() => persist(id, config, { issuer, tokenEndpoint, clientInformation, resource }, tokens), {
-        retries: 10,
+        wait: 3000,
       })
     } catch (error) {
       if (error instanceof LoginFailure) throw error
@@ -254,9 +271,9 @@ async function login(id, config, trusted, onAuthorize) {
   }
 }
 
-// Only the desktop app uses this line-delimited channel. Never echo SDK errors,
-// provider bodies or tokens. Bind the request to the URL the user reviewed.
-export async function appLogin(id, url, send) {
+// The desktop app reads these events line by line and the dashboard gets them as answers.
+// Never echo SDK errors, provider bodies or tokens. Bind the request to the URL the user reviewed.
+export async function appLogin(id, url, send, signal) {
   try {
     validateId('mcps', id)
     let config
@@ -271,7 +288,7 @@ export async function appLogin(id, url, send) {
       ['https://mcp.vercel.com/mcp', 'https://vercel.com'],
       ['https://api.wisprflow.ai/connect/mcp', 'https://mcp-auth.wisprflow.com'],
     ]).get(endpoint(url).href)
-    await login(id, config, origin, (authorize) => send({ authorize }))
+    await login(id, config, origin, (authorize) => send({ authorize }), signal)
     send(await oauthCommand('status', id))
   } catch (error) {
     send({ error: error instanceof LoginFailure ? error.code : 'oauth' })
@@ -279,12 +296,14 @@ export async function appLogin(id, url, send) {
 }
 
 export async function oauthCommand(action, id, origin) {
+  if (action === 'list' && id === undefined) return logins()
   validateId('mcps', id)
   if (action === 'renew-shared') {
     const config = approved(id)
     check(config.url === origin && stat(pairingFile(id)))
     const grant = current(id, config)
-    if (grant.refresh && grant.expires !== null && grant.expires <= Date.now() + 60000) {
+    // The other devices cannot renew. Leave them half of the lifetime in case this one goes offline.
+    if (due(grant, { share: 0.5, limit: grant.renewed ? Infinity : 600000 })) {
       try { await refresh(id, config, grant) }
       catch { throw Error('Não foi possível renovar o login compartilhado.') }
     }
@@ -304,11 +323,11 @@ export async function oauthCommand(action, id, origin) {
         const grant = current(id, config)
         check(!grant.paired && (grant.expires === null || grant.expires > Date.now()))
         if (!stat(path)) write(path, randomBytes(32).toString('base64url'))
-        publish(pairingKey(path), grant)
+        offer(id, grant)
         return { id, status: 'sharing', keyFile: path }
       }
       if (!origin || stat(file(id)) || stat(path))
-        throw Error('Informe o arquivo da chave. Um login existente deve ser mantido separado ou desconectado primeiro.')
+        throw Error('Informe o caminho do arquivo da chave. Para trocar um login existente, saia dele primeiro.')
       const key = pairingKey(origin)
       const digest = binding(id, config)
       receive(key, digest)
@@ -334,7 +353,7 @@ export async function oauthCommand(action, id, origin) {
       }
     })
   } else if (action !== 'status' || origin !== undefined) {
-    throw Error('Use oauth login ID [ORIGEM], oauth status ID ou oauth logout ID.')
+    throw Error('Use oauth list, oauth login ID [ORIGEM], oauth status ID ou oauth logout ID.')
   }
   let grant = load(id, false)
   if (grant?.paired) {
@@ -348,10 +367,49 @@ export async function oauthCommand(action, id, origin) {
   } catch {
     // A disconnected or deleted server can still be logged out locally.
   }
-  const expired = grant.expires !== null && grant.expires <= Date.now()
   if (!matches) return { id, status: 'inactive' }
-  if (grant.paired) return { id, status: expired ? 'waiting' : 'paired' }
-  return { id, status: expired ? 'expired' : stat(pairingFile(id)) ? 'sharing' : 'connected' }
+  const unusable = expired(grant) || refused(grant)
+  if (grant.paired) return { id, status: unusable ? 'waiting' : 'paired' }
+  return { id, status: unusable ? 'expired' : stat(pairingFile(id)) ? 'sharing' : 'connected' }
+}
+
+// What a person needs to know about each login, from local files only. A saved login that
+// renews itself is fine even after its access token expires.
+export function logins() {
+  const servers = new Map()
+  for (const agent of ['claude', 'codex']) {
+    try {
+      for (const { id, config } of gatewayAccess(agent).servers)
+        if (config.type === 'http' && !config.tokenEnv) servers.set(id, config)
+    } catch {
+      /* No gateway for this agent. */
+    }
+  }
+  return [...servers].map(([id, config]) => {
+    const entry = { id, url: config.url, state: 'none' }
+    let grant
+    try {
+      const saved = load(id, false)
+      if (!saved) return entry
+      if (saved.binding !== binding(id, config)) return { ...entry, state: 'inactive' }
+      if (saved.paired) entry.paired = true
+      grant = load(id)
+    } catch {
+      return { ...entry, state: 'unavailable' }
+    }
+    const unusable = expired(grant) || refused(grant)
+    const renews = grant.paired ? grant.renews : renewable(grant)
+    return {
+      ...entry,
+      state: !unusable ? 'ready' : grant.paired ? 'waiting' : renews ? 'renews' : 'signin',
+      expires: grant.expires,
+      renewed: grant.renewed ?? null,
+      renews: renews ?? null,
+      refused: refused(grant),
+      shared: !grant.paired && !!stat(pairingFile(id)),
+      from: grant.from ?? null,
+    }
+  })
 }
 
 function current(id, config) {
@@ -360,36 +418,96 @@ function current(id, config) {
   return grant
 }
 
+const expired = (grant) => grant.expires !== null && grant.expires <= Date.now()
+const refused = (grant) => grant.refused === hash(grant.access)
+const renewable = (grant) => !!grant.refresh && !grant.ended
+// The same login, whatever was noted about it since.
+const same = (a, b) => a.binding === b.binding && a.access === b.access && a.refresh === b.refresh
+
+// Renew a little early. A token that expires on its way to the server fails the call.
+// A server may also refuse a token before its time, or never say when it expires. Then
+// one renewal is worth trying, but not one per call if the server keeps refusing.
+function due(grant, { share = 0.1, limit = 60000 } = {}) {
+  if (!renewable(grant)) return false
+  const renewed = grant.renewed ?? 0
+  if (refused(grant) && Date.now() - renewed > 300000) return true
+  const early = Math.min(limit, (grant.expires - renewed) * share)
+  return grant.expires !== null && grant.expires - Date.now() <= early
+}
+
+// The provider replaces the refresh token as it answers. Stopping between the answer and
+// the write would lose the login, so finish first and stop right after.
+async function uninterrupted(action) {
+  const signals = ['SIGINT', 'SIGTERM', 'SIGHUP']
+  let received
+  const hold = (signal) => (received ??= signal)
+  for (const signal of signals) process.on(signal, hold)
+  try {
+    return await action()
+  } finally {
+    for (const signal of signals) process.off(signal, hold)
+    if (received) process.kill(process.pid, received)
+  }
+}
+
+// Change a saved login only if nobody logged out, signed in again or renewed it meanwhile.
+function amend(id, config, grant, action, options) {
+  return locked(() => {
+    check(same(grant, current(id, config)))
+    return action()
+  }, options)
+}
+
 async function refresh(id, config, grant) {
   check(grant.refresh)
   const origin = providerOrigin(config.url, grant.issuer, 'token', grant.tokenEndpoint)
   endpoint(grant.tokenEndpoint, origin)
   check(endpoint(grant.resource).href === endpoint(config.url).href)
-  // Two agent processes may share a rotating refresh token. Fail closed if
-  // another process already owns this refresh. A fresh login has a new key.
-  const lock = join(folder, hash(json(grant)) + '.refresh')
-  fs.writeFileSync(lock, '', { flag: 'wx', mode: 0o600 })
-  try {
-    if (!isDeepStrictEqual(grant, current(id, config))) return
-    const tokens = await refreshAuthorization(grant.issuer, {
-      metadata: { token_endpoint: grant.tokenEndpoint },
-      clientInformation: grant.clientInformation,
-      refreshToken: grant.refresh,
-      resource: grant.resource,
-      fetchFn: oauthFetch(id, config, origin),
-    })
-    await locked(() => {
-      // Do not undo a concurrent logout or overwrite a newer login.
-      check(isDeepStrictEqual(grant, current(id, config)))
-      persist(id, config, grant, tokens)
-    })
-  } finally {
-    fs.rmSync(lock, { force: true })
+  // Agent processes share a refresh token that many providers accept only once. The first
+  // process renews. The others wait and use its result. A fresh login has a new key.
+  const { refused, ended, ...login } = grant
+  const lock = join(folder, hash(json(login)) + '.refresh')
+  const renew = async (waited) => {
+    if (!same(grant, current(id, config))) return
+    // The first process failed. Its request may still have used up the token, so do not repeat it.
+    check(!waited)
+    let tokens
+    try {
+      tokens = await refreshAuthorization(grant.issuer, {
+        metadata: { token_endpoint: grant.tokenEndpoint },
+        clientInformation: grant.clientInformation,
+        refreshToken: grant.refresh,
+        resource: grant.resource,
+        fetchFn: oauthFetch(id, config, origin),
+      })
+    } catch (error) {
+      // Only this answer means that the person must sign in again. Others can be temporary.
+      if (error instanceof InvalidGrantError)
+        await amend(id, config, grant, () => {
+          const next = { ...grant, ended: Date.now() }
+          write(file(id), json(next))
+          if (stat(pairingFile(id))) offer(id, next)
+        })
+      throw error
+    }
+    // The old refresh token no longer works. Outlast a busy library instead of losing the new one.
+    await amend(id, config, grant, () => persist(id, config, grant, tokens), { wait: 120000 })
   }
+  await uninterrupted(() => exclusive(lock, renew, { wait: 20000, busy: 'Renovação em andamento.' }))
+}
+
+// Remember which token the server refused, so the next call can renew it and people can see
+// why calls fail. The hash stops matching as soon as a new token arrives.
+async function mark(id, config, grant, refusal) {
+  if (refused(grant) === refusal) return
+  await amend(id, config, grant, () =>
+    write(file(id), json({ ...load(id, false), refused: refusal ? hash(grant.access) : undefined })),
+  ).catch(() => {})
 }
 
 // No SDK authProvider on the transport: a challenge cannot trigger discovery,
 // registration, a browser flow, scope escalation or replay of a tool call.
+// It only marks the token, and a later call may renew it at the saved endpoint.
 export async function oauthOptions(id, config, onBearer = () => {}) {
   validateId('mcps', id)
   if (config.type !== 'http' || config.tokenEnv || !load(id)) return {}
@@ -401,22 +519,27 @@ export async function oauthOptions(id, config, onBearer = () => {}) {
         const target = endpoint(config.url)
         check(endpoint(url).href === target.href)
         let grant = current(id, config)
-        if (grant.expires !== null && grant.expires <= Date.now()) {
+        if (due(grant)) {
           refreshing ??= refresh(id, config, grant).finally(() => {
             refreshing = undefined
           })
-          await refreshing
+          // An early renewal can fail while the token still works. Use the time it has left.
+          await refreshing.catch(() => {})
           grant = current(id, config)
-          check(grant.expires === null || grant.expires > Date.now())
         }
+        check(!expired(grant))
         const headers = new Headers(init.headers)
         headers.set('Authorization', 'Bearer ' + grant.access)
         onBearer(grant.access)
         const response = await fetch(target, { ...init, headers, redirect: 'error' })
-        if (response.ok) return response
+        if (response.ok) {
+          mark(id, config, grant, false)
+          return response
+        }
         await response.body?.cancel()
         // The SDK expects 405 when the server does not provide an SSE stream.
         if (response.status === 405) return new Response(null, { status: 405 })
+        if (response.status === 401) await mark(id, config, grant, true)
         throw Error()
       } catch {
         throw Error('Falha no MCP com OAuth. Confira a conexão e o login.')

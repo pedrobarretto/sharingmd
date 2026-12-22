@@ -1,293 +1,294 @@
 import { tr, locale } from './language.js'
+import { columns, legend, table } from './charts.js'
 // Loaded only in the local app. Keep view preferences across agent reviews and reapplies.
 const filters = { days: 7, agent: 'all', server: '' }
 let paused = false
 const number = (value) => value.toLocaleString(locale)
 const ms = (value) => number(value) + ' ms'
+const percent = (value) => value.toLocaleString(locale, { style: 'percent', maximumFractionDigits: 1 })
+const total = (values) => values.reduce((sum, value) => sum + value, 0)
 const builtins = ['search_memories', 'search_skills', 'read_memory', 'save_memory']
-const quantity = (n, singular, plural = singular + 's') => number(n) + ' ' + (n === 1 ? singular : plural)
-const names = (text) =>
+const split = (text) =>
   text
     .trim()
     .split(/[\s,]+/)
     .filter(Boolean)
 
-export function mountGateway(root, ui) {
-  const {
-    data,
-    api,
-    change,
-    dialog,
-    modal,
-    failure,
-    esc,
-    icon,
-    logo,
-    badge,
-    button,
-    draw,
-    agentName,
-    review,
-  } = ui
-  const get = (selector) => root.querySelector(selector)
-  const count = (items, disabled) => items.filter((item) => !disabled.includes(item.id)).length
-  const profiles = data.agents
-    .map((agent) => {
-      const { id, name, changes, connected, error } = agent
-      const policy = data.access[id]
-      const pending = connected && changes?.length
-      const mode = policy.gateway ? tr('Gateway local', 'Local gateway') : tr('Modo direto', 'Direct mode')
-      const switching = pending && agent.review && agent.review.activeGateway !== policy.gateway
-      const skills = count(data.skills, policy.disabledSkills)
-      const servers = agent.review?.servers.length ?? count(data.mcps, policy.disabledServers)
-      const blocked = Object.values(policy.denied).flat().length
-      return `<section class="panel gw-profile">
-      <div>${logo(id)}<div><h2>${esc(name)}</h2><small>${switching ? tr('Aplicar ', 'Apply ') + mode.toLowerCase() : mode}</small></div>${badge(agent)}</div>
-      <div class="gw-route" aria-hidden="true">${icon('bot', 20)}<span></span>${policy.gateway ? icon('waypoints', 22) : icon('arrow-right', 18)}<span></span>${icon('server', 19)}</div>
-      <small>${quantity(skills, 'skill')} · ${quantity(servers, tr('MCP adicional', 'additional MCP server'), tr('MCPs adicionais', 'additional MCP servers'))}${policy.gateway ? ' · ' + quantity(blocked, tr('bloqueio', 'block')) : ''}</small>
-      <div><button class="${policy.gateway ? 'secondary' : 'primary'}" data-config="${id}" aria-label="${tr('Configurar', 'Configure')} ${esc(name)}">${icon('sliders-horizontal', 16)}${tr("Configurar", "Set up")}</button>
-      ${button('agent:' + id, error ? tr('Revisar', 'Review') : !connected ? tr('Conectar', 'Connect') : pending ? tr('Revisar mudanças', 'Review changes') : tr('Ver conexão', 'View connection'), 'chevron-right', 'open-link')}</div>
-    </section>`
+// Calls need a week of history before "nobody used this" means something.
+export function historyDays({ daily, partial }) {
+  const first = daily.find((day) => day.calls)
+  const days = first && !partial ? Math.floor((Date.now() - first.at) / 86400000) : 0
+  return days >= 7 ? days : 0
+}
+
+// What one agent may use: the way it connects, the items it receives and the tools it can call.
+export async function configureAgent(key, ui) {
+  const { api, change, dialog, modal, failure, esc, icon, button, tokens, plural, agentName, logo } = ui
+  const { data } = ui
+  const [listed, sizes, activity] = await Promise.all([
+    api('tools', { key }),
+    api('toolSizes', { key }),
+    api('activity', { days: 30, agent: key }),
+  ])
+  if (modal.open) return
+  const days = historyDays(activity)
+  const called = new Map(activity.tools.map(({ server, tool, calls }) => [server + '/' + tool, calls]))
+  const previous = data.access[key]
+  const { gateway, disabledSkills, disabledServers, denied, cacheSeconds } = previous
+  const mode = (value, title, caption) =>
+    `<label class="gw-choice"><input type="radio" name="mode" value="${value}" ${gateway === (value === 'gateway') ? 'checked' : ''}><span>${title}<small>${caption}</small></span></label>`
+  const check = (name, value, disabled, note = '') =>
+    `<label class="gw-choice"><input type="checkbox" name="${name}" value="${esc(value)}" ${disabled.includes(value) ? '' : 'checked'}><span>${esc(value)}</span>${note}</label>`
+  const group = (title, items, name, disabled, empty) =>
+    `<details class="gw-group"><summary>${icon('chevron-right', 15)}<strong>${title}</strong><span></span></summary>
+      ${items.map((item) => check(name, item.id, disabled)).join('') || '<small>' + empty + '</small>'}</details>`
+  const native = data.agents.find((a) => a.id === key).review?.external || []
+  const hint = (server, tool) => {
+    const size = sizes[server]?.[tool]
+    const calls = called.get(server + '/' + tool)
+    return `<span class="gw-hint">${days && size && !calls ? `<em>${tr(`Sem uso em ${days} dias`, `Unused in ${days} days`)}</em>` : ''}${size ? tokens(size) : ''}</span>`
+  }
+  const permissions = ['sharingmd', ...data.mcps.map((item) => item.id)]
+    .map((server) => {
+      const blocked = denied[server] || []
+      const known = server === 'sharingmd' ? builtins : [...(listed[server] ?? []), ...activity.tools.filter((t) => t.server === server).map((t) => t.tool)]
+      const names = [...new Set([...known, ...blocked])]
+      const notes = [
+        native.includes(server) && tr(`O ${agentName(key)} também tem uma conexão direta com este servidor, e ela segue outras permissões.`, `${agentName(key)} also has a direct connection to this server, and it follows its own permissions.`),
+        listed[server] === null && tr('Não respondeu na última vez que o agente conectou.', 'It didn’t answer the last time the agent connected.'),
+        !names.length && tr('As ferramentas aparecem aqui depois que o agente conectar uma vez.', 'Its tools show up here once the agent has connected.'),
+      ].filter(Boolean)
+      return `<details class="gw-group" data-server="${esc(server)}"><summary>${icon('chevron-right', 15)}<strong>${server === 'sharingmd' ? 'SharingMD' : esc(server)}</strong><span></span></summary>
+        ${notes.map((note) => `<small>${note}</small>`).join('')}
+        ${names.map((tool) => check('tool', tool, blocked, hint(server, tool))).join('')}
+        ${server === 'sharingmd' ? '' : `<label class="gw-extra">${tr('Bloquear outras pelo nome', 'Block others by name')}<input type="text" autocomplete="off" spellcheck="false" placeholder="${tr('Ex. delete_file, update_item', 'e.g. delete_file, update_item')}"></label>`}
+      </details>`
     })
     .join('')
-  const option = (value, label, active) =>
-    `<option value="${esc(value)}" ${value === active ? 'selected' : ''}>${esc(label)}</option>`
+  const idle = [...new Set(Object.entries(sizes).flatMap(([server, list]) => Object.keys(list ?? {}).map((tool) => server + '/' + tool)))].filter(
+    (name) => !called.has(name) && !denied[name.split('/')[0]]?.includes(name.split('/')[1]),
+  )
+  dialog(
+    tr('Configurar ', 'Configure ') + agentName(key),
+    `<form id="editForm" class="gw-form">
+    <div class="gw-modes" role="radiogroup" aria-label="${tr('Modo de conexão', 'Connection mode')}">
+      ${mode('direct', tr('Direto', 'Direct'), tr('O agente fala com cada servidor por conta própria.', 'The agent talks to each server by itself.'))}
+      ${mode('gateway', tr('Gateway local', 'Local gateway'), tr('Bloqueie ferramentas, veja as chamadas e use um login para todos os agentes.', 'Block tools, see calls and use one login for every agent.'))}
+    </div>
+    <small id="gw-revoke" class="aside warn" hidden>${icon('triangle-alert', 15)}${tr('Ao salvar o modo direto, o gateway para de atender este agente até você aplicar a nova conexão.', 'Saving direct mode stops the gateway for this agent until you apply the new connection.')}</small>
+    <section><h3>${tr('Itens da biblioteca', 'Library items')}</h3><small>${tr('Escolha quais itens da biblioteca este agente pode usar. O que foi configurado fora do SharingMD não muda.', 'Choose which library items this agent can use. Items set up outside SharingMD don’t change.')}</small>
+      ${group('Skills', data.skills, 'skill', disabledSkills, tr('Nenhuma skill na biblioteca.', 'No skills in your library.'))}
+      ${group(tr('Servidores MCP', 'MCP servers'), data.mcps, 'server', disabledServers, tr('Nenhum servidor na biblioteca.', 'No servers in your library.'))}
+    </section>
+    <section id="gw-rules"><h3>${tr('Ferramentas', 'Tools')}</h3>
+      <small>${tr('Desmarque para bloquear. Nas próximas sessões, uma ferramenta bloqueada também sai do contexto do agente. Ferramentas novas ficam permitidas.', 'Uncheck to block. In new sessions, a blocked tool also leaves the agent’s context. New tools are allowed.')}</small>
+      ${days && idle.length ? `<div class="tip-box">${icon('lightbulb', 17)}<p><strong>${plural(idle.length, tr('ferramenta', 'tool'), tr('ferramentas', 'tools'))}</strong> ${tr(`sem uso em ${days} dias de chamadas pelo gateway.`, `unused in ${days} days of gateway calls.`)}</p><button type="button" class="secondary" id="gw-idle">${tr('Desmarcar', 'Uncheck them')}</button></div>` : ''}
+      ${permissions}
+      <label class="gw-cache">${tr('Reaproveitar respostas de leitura', 'Reuse read-only responses')}<select name="ttl">${[
+        [0, tr('Não', 'Off')],
+        [60, tr('Por 1 minuto', 'For 1 minute')],
+        [300, tr('Por 5 minutos', 'For 5 minutes')],
+      ]
+        .map(([value, label]) => `<option value="${value}" ${value === cacheSeconds ? 'selected' : ''}>${label}</option>`)
+        .join('')}</select></label>
+      <small>${tr('Vale para ferramentas marcadas como somente leitura, em servidores sem login. Os dados podem estar desatualizados até o fim do prazo.', 'Applies to tools marked as read-only, on servers without a login. Data may be out of date until the time runs out.')}</small>
+    </section>
+    <small>${tr('Bloquear ferramentas e desativar servidores vale assim que você salva. As outras mudanças pedem sua aprovação e o reinício do agente.', 'Blocking tools and turning off servers apply when you save. Other changes need your approval and an agent restart.')}</small>
+    <div class="form-actions"><span id="gw-size" role="status"></span>${button('close', tr('Cancelar', 'Cancel'))}<button class="primary">${tr('Salvar e revisar', 'Save and review')}</button></div>
+  </form>`,
+    { label: `${logo(key)}${tr('Configurar ', 'Configure ')}${agentName(key)}` },
+  )
+  const form = modal.querySelector('form')
+  const groups = [...form.querySelectorAll('.gw-group')]
+  const unchecked = (section) => [...section.querySelectorAll('[type=checkbox]:not(:checked)')].map((input) => input.value)
+  const chosen = (name) => [...form.querySelectorAll(`[name=${name}]:checked`)].map((input) => input.value)
+  const update = () => {
+    const direct = form.elements.mode.value !== 'gateway'
+    form.querySelector('#gw-rules').hidden = direct
+    form.querySelector('#gw-revoke').hidden = !gateway || !direct
+    const enabled = chosen('server')
+    let context = 0
+    for (const input of form.querySelectorAll('[type=text]')) input.disabled = direct
+    for (const section of groups) {
+      const { server } = section.dataset
+      const boxes = section.querySelectorAll('[type=checkbox]')
+      if (!server) {
+        section.querySelector('summary span').textContent = tr(`${boxes.length - unchecked(section).length} de ${boxes.length}`, `${boxes.length - unchecked(section).length} of ${boxes.length}`)
+        continue
+      }
+      section.hidden = server !== 'sharingmd' && !enabled.includes(server)
+      const off = new Set([...unchecked(section), ...split(section.querySelector('[type=text]')?.value ?? '')])
+      const size = total(Object.entries(sizes[server] ?? {}).filter(([tool]) => !off.has(tool)).map(([, value]) => value))
+      if (!section.hidden) context += size
+      section.querySelector('summary span').textContent = [off.size && plural(off.size, tr('bloqueada', 'blocked'), tr('bloqueadas', 'blocked')), size && tokens(size) + ' tokens'].filter(Boolean).join(' · ')
+    }
+    form.querySelector('#gw-size').textContent = !direct && context ? tr(`Ferramentas dos servidores: ${tokens(context)} tokens por sessão`, `Server tools: ${tokens(context)} tokens per session`) : ''
+  }
+  form.oninput = ({ target }) => {
+    if (target.type === 'text') target.setCustomValidity('')
+    update()
+  }
+  const uncheck = form.querySelector('#gw-idle')
+  if (uncheck)
+    uncheck.onclick = () => {
+      for (const section of groups)
+        for (const input of section.querySelectorAll('[name=tool]')) if (idle.includes(section.dataset.server + '/' + input.value)) input.checked = false
+      uncheck.closest('.tip-box').remove()
+      update()
+    }
+  update()
+  form.querySelector(':checked').focus()
+  form.onsubmit = async (event) => {
+    event.preventDefault()
+    const settings = structuredClone(previous)
+    settings.gateway = form.elements.mode.value === 'gateway'
+    if (settings.gateway) settings.cacheSeconds = Number(form.elements.ttl.value)
+    for (const section of groups) {
+      const { server } = section.dataset
+      if (!server) {
+        // Keep exclusions for library items temporarily missing on this device.
+        const skills = section.querySelector('[name=skill]')
+        if (!section.querySelector('input')) continue
+        const field = skills ? 'disabledSkills' : 'disabledServers'
+        const items = skills ? data.skills : data.mcps
+        settings[field] = [...previous[field].filter((id) => !items.some((item) => item.id === id)), ...unchecked(section)]
+      } else if (settings.gateway) {
+        const field = section.querySelector('[type=text]')
+        const extra = split(field?.value || '')
+        if (extra.some((name) => !/^[A-Za-z0-9_.-]{1,128}$/.test(name))) {
+          section.open = true
+          field.setCustomValidity(tr('Use até 128 letras sem acentos, números, pontos, hífens ou sublinhados por nome.', 'Use up to 128 unaccented letters, numbers, periods, hyphens, or underscores per name.'))
+          field.reportValidity()
+          return
+        }
+        const blocked = [...new Set([...unchecked(section), ...extra])]
+        if (blocked.length) settings.denied[server] = blocked
+        else delete settings.denied[server]
+      }
+    }
+    try {
+      if (!(await change('access', { key, settings, previous }))) return
+      const agent = ui.data.agents.find((entry) => entry.id === key)
+      if (agent.error || agent.changes?.length) ui.review(key)
+      else ui.toast(tr('Preferências salvas. Os bloqueios já valem.', 'Preferences saved. Blocks are already active.'))
+    } catch (error) {
+      failure(error)
+    }
+  }
+}
+
+export function mountGateway(root, ui) {
+  const { api, change, ask, patch, measure, failure, esc, icon, logo, badge, button, agentName, plural, emptyMark } = ui
+  const get = (selector) => root.querySelector(selector)
+  const option = (value, label, active) => `<option value="${esc(value)}" ${value === active ? 'selected' : ''}>${esc(label)}</option>`
   const serverOptions = (servers) =>
     option('', tr('Todos os servidores', 'All servers'), filters.server) +
     [...new Set([...servers, filters.server])]
       .filter(Boolean)
-      .map((s) => option(s, s, filters.server))
+      .map((name) => option(name, name, filters.server))
       .join('')
+
+  function profiles() {
+    const { data } = ui
+    return data.agents
+      .map((agent) => {
+        const { id, name, changes, connected, error } = agent
+        const policy = data.access[id]
+        const count = (items, disabled) => items.filter((item) => !disabled.includes(item.id)).length
+        const active = connected ? !!agent.review?.activeGateway : false
+        const switching = connected && !error && agent.review.activeGateway !== policy.gateway
+        const mode = policy.gateway ? tr('Gateway local', 'Local gateway') : tr('Modo direto', 'Direct mode')
+        const servers = agent.review?.servers.length ?? count(data.mcps, policy.disabledServers)
+        const blocked = Object.values(policy.denied).flat().length
+        const facts = [
+          plural(servers, tr('servidor', 'server'), tr('servidores', 'servers')),
+          plural(count(data.skills, policy.disabledSkills), 'skill', 'skills'),
+          policy.gateway && blocked && plural(blocked, tr('ferramenta bloqueada', 'blocked tool'), tr('ferramentas bloqueadas', 'blocked tools')),
+        ].filter(Boolean)
+        return `<section class="panel gw-profile" data-key="${id}">
+        <div class="agent-head">${logo(id)}<div><h2>${esc(name)}</h2><small>${switching ? tr(`${mode}, ainda não aplicado`, `${mode}, not applied yet`) : mode}</small></div>${badge(agent)}</div>
+        <div class="gw-route ${active ? 'live' : ''}" aria-hidden="true"><span class="stop">${icon('bot', 18)}</span><i></i><span class="stop ${policy.gateway ? 'gate' : 'gone'}">${icon(policy.gateway ? 'waypoints' : 'arrow-right', 18)}</span><i></i><span class="stop">${icon('server', 18)}</span></div>
+        <small>${facts.join(' · ')}</small>
+        <div class="actions">${button('configure:' + id, tr('Configurar', 'Configure'), 'sliders-horizontal')}
+        ${error || !connected || changes?.length ? button('agent:' + id, error ? tr('Ver detalhes', 'View details') : !connected ? tr('Conectar', 'Connect') : tr('Revisar mudanças', 'Review changes'), null, 'primary') : ''}</div>
+      </section>`
+      })
+      .join('')
+  }
   root.className = 'gateway'
   root.setAttribute('aria-live', 'off')
-  root.innerHTML = `<div class="pair">${profiles}</div>
-    <div class="gw-help">${icon('info', 16)}<p>${tr("Em Configurar, escolha", "Under Set up, choose")} <strong>${tr("Gateway local", "Local gateway")}</strong> ${tr("e salve. Revise e aplique as mudanças antes de reiniciar o agente. MCPs nativos continuam fora do Gateway.", "and save. Review and apply changes before restarting the agent. Native MCP servers stay outside the gateway.")}</p></div>
+  root.innerHTML = `<div class="pair" id="gw-profiles">${profiles()}</div>
     <section class="panel">
-      <div class="panel-head"><h2>${icon('activity')} ${tr("Atividade MCP", "MCP activity")}</h2>
-      <button id="gw-live" class="open-link"></button></div>
+      <div class="panel-head"><h2>${tr('Atividade MCP', 'MCP activity')}</h2>
+      <button type="button" id="gw-live" class="open-link"></button></div>
       <div class="gw-filters">
-        <select aria-label="${tr("Período", "Period")}" id="gw-days">${[7, 30].map((d) => option(d, tr('Últimos ', 'Last ') + d + tr(' dias', ' days'), filters.days)).join('')}</select>
-        <select aria-label="${tr("Agente", "Agent")}" id="gw-agent">${option('all', tr('Todos os agentes', 'All agents'), filters.agent)}${data.agents.map((a) => option(a.id, a.name, filters.agent)).join('')}</select>
-        <select aria-label="${tr("Servidor MCP", "MCP server")}" id="gw-server">${serverOptions([])}</select>
+        <select aria-label="${tr('Período', 'Period')}" id="gw-days">${[7, 30].map((d) => option(d, tr(`Últimos ${d} dias`, `Last ${d} days`), filters.days)).join('')}</select>
+        <select aria-label="${tr('Agente', 'Agent')}" id="gw-agent">${option('all', tr('Todos os agentes', 'All agents'), filters.agent)}${ui.data.agents.map((a) => option(a.id, a.name, filters.agent)).join('')}</select>
+        <select aria-label="${tr('Servidor MCP', 'MCP server')}" id="gw-server">${serverOptions([])}</select>
       </div>
-      <p role="status" id="gw-status">${tr("Carregando atividade…", "Loading activity…")}</p>
+      <p role="status" id="gw-status" class="loading">${tr('Carregando atividade…', 'Loading activity…')}</p>
       <div id="gw-chart"></div>
     </section>
     <section class="panel" id="gw-log" hidden>
-      <div class="panel-head"><h2>${tr("Últimas chamadas", "Latest calls")}</h2><small>${tr("Até 50 registros", "Up to 50 records")}</small></div>
+      <div class="panel-head"><h2>${tr('Últimas chamadas', 'Latest calls')}</h2></div>
       <div class="gw-filters">
-        <input type="search" aria-label="${tr("Buscar ferramenta", "Search tools")}" placeholder="${tr("Buscar ferramenta…", "Search tools…")}" id="gw-search">
-        <select aria-label="${tr("Resultado", "Outcome")}" id="gw-result"><option value="">${tr("Todos os resultados", "All outcomes")}</option><option value="errors">${tr("Erros", "Errors")}</option><option value="cache">Cache</option><option value="ok">${tr("Sucesso", "Success")}</option></select>
-        <select aria-label="${tr("Ordenar chamadas", "Sort calls")}" id="gw-order"><option value="time">${tr("Mais recentes", "Most recent")}</option><option value="latency">${tr("Maior latência", "Highest latency")}</option></select>
-      </div><div id="gw-recent"></div>
+        <input type="search" aria-label="${tr('Buscar ferramenta', 'Search tools')}" placeholder="${tr('Buscar ferramenta…', 'Search tools…')}" id="gw-search">
+        <select aria-label="${tr('Resultado', 'Outcome')}" id="gw-result"><option value="">${tr('Todos os resultados', 'All outcomes')}</option><option value="errors">${tr('Com erro', 'Failed')}</option><option value="cache">${tr('Do cache', 'From cache')}</option></select>
+        <select aria-label="${tr('Ordenar chamadas', 'Sort calls')}" id="gw-order"><option value="time">${tr('Mais recentes', 'Most recent')}</option><option value="latency">${tr('Mais lentas', 'Slowest')}</option></select>
+      </div><div id="gw-recent"></div><div id="gw-more"></div>
     </section>
-    <div class="gw-foot"><small>${tr("O histórico local guarda metadados das chamadas, sem argumentos nem respostas. Para analisar sessões e skills, abra", "Local history stores call metadata without arguments or responses. To analyze sessions and skills, open")} <a href="#usage" class="inline">${tr("Uso", "Usage")}</a>.</small>
-      <button class="open-link" id="gw-clear">${icon('trash-2', 15)}${tr("Limpar histórico", "Clear history")}</button></div>`
+    <div class="gw-foot"><small>${tr('O histórico fica neste dispositivo e guarda só os metadados das chamadas, sem argumentos nem respostas.', 'History stays on this device and keeps call metadata only, without arguments or responses.')}</small>
+      <button type="button" class="open-link" id="gw-clear">${icon('trash-2', 15)}${tr('Limpar histórico', 'Clear history')}</button></div>`
   let report,
     timer,
+    limit = 8,
     request = 0
 
-  async function configure(key) {
-    const discovered = await api('tools', { key })
-    if (!root.isConnected || modal.open) return
-    const previous = data.access[key]
-    const { gateway, disabledSkills, disabledServers, denied, cacheSeconds } = previous
-    const mode = (value, title, caption) =>
-      `<label class="gw-choice"><input type="radio" name="mode" value="${value}" ${gateway === (value === 'gateway') ? 'checked' : ''}><span>${title}<small>${caption}</small></span></label>`
-    const check = (name, value, disabled) =>
-      `<label class="gw-choice"><input type="checkbox" name="${name}" value="${esc(value)}" ${disabled.includes(value) ? '' : 'checked'}>${esc(value)}</label>`
-    const group = (title, items, name, disabled, empty) =>
-      `<details class="gw-group"><summary>${title} <span></span></summary>
-        ${items.map((item) => check(name, item.id, disabled)).join('') || '<small>' + empty + '</small>'}</details>`
-    const native = data.agents.find((a) => a.id === key).review?.external || []
-    const permissions = ['sharingmd', ...data.mcps.map((item) => item.id)]
-      .map((server) => {
-        const deniedTools = denied[server] || []
-        const config = data.mcps.find((item) => item.id === server)?.config
-        const hasLogin = config?.type === 'http' && !config.tokenEnv
-        const known =
-          server === 'sharingmd'
-            ? builtins
-            : [
-                ...(discovered[server] ?? []),
-                ...(report?.tools || []).filter((t) => t.server === server).map((t) => t.tool),
-              ]
-        return `<details class="gw-group" data-server="${esc(server)}"><summary>${esc(server)} <span></span></summary>
-        ${native.includes(server) ? tr('<small>A conexão direta tem permissões próprias. A sincronização mescla conexões HTTP sem login após verificar o gateway e criar um backup.</small>', '<small>Direct connections have separate permissions. Sync merges HTTP connections without sign-in after checking the gateway and creating a backup.</small>') : ''}
-        ${discovered[server] === null ? tr('<small>Falha na última descoberta. Confira as credenciais e reinicie o agente.</small>', '<small>Last discovery failed. Check credentials and restart the agent.</small>') : ''}
-        ${hasLogin ? tr('<small>Se o servidor usa OAuth, aplique a conexão e execute <code>sharingmd oauth login ', '<small>If this server uses OAuth, apply the connection and run <code>sharingmd oauth login ') + esc(server) + tr('</code> no terminal.</small>', '</code> in your terminal.</small>') : ''}
-        ${[...new Set([...known, ...deniedTools])].map((tool) => check('tool', tool, deniedTools)).join('')}
-        ${server === 'sharingmd' ? '' : `<label>${tr("Bloquear por nome", "Block by name")}<input type="text" autocomplete="off" spellcheck="false" placeholder="${tr("Ex. delete_file, update_item", "e.g. delete_file, update_item")}"></label>`}
-      </details>`
-      })
-      .join('')
-    dialog(
-      tr('Configurar ', 'Set up ') + agentName(key),
-      `<form id="editForm" class="gw-form">
-      <div class="gw-modes" role="radiogroup" aria-label="${tr("Modo de conexão", "Connection mode")}">
-        ${mode('direct', tr('Direto', 'Direct'), tr('O agente chama os MCPs sem registro no Gateway.', 'The agent calls MCP servers without gateway logging.'))}
-        ${mode('gateway', tr('Gateway local', 'Local gateway'), tr('Registre chamadas, bloqueie ferramentas e use cache.', 'Log calls, block tools, and cache responses.'))}
-      </div>
-      <div><h3>${tr("Biblioteca compartilhada", "Shared library")}</h3><small>${tr("Marque o que instalar neste agente. O agente mantém as skills e os MCPs que já eram dele.", "Select what to install for this agent. Existing skills and MCP servers are preserved.")}</small>
-        ${group('Skills', data.skills, 'skill', disabledSkills, tr('Nenhuma skill na biblioteca.', 'No skills in your library.'))}
-        ${group(tr('Servidores MCP', 'MCP servers'), data.mcps, 'server', disabledServers, tr('Apenas o SharingMD integrado.', 'Built-in SharingMD only.'))}
-      </div>
-      <div id="gw-rules"><h3>${tr("Permissões de ferramentas", "Tool permissions")}</h3>
-        <small>${tr("Desmarque para bloquear. A lista inclui a última descoberta do agente, o uso filtrado e os bloqueios salvos. Para outras, digite os nomes originais separados por vírgula. As demais ficam permitidas.", "Uncheck to block. The list includes the latest discovery, filtered usage, and saved blocks. Enter other original names separated by commas. All other tools are allowed.")}</small>
-        ${permissions}
-        <label class="gw-cache">${tr("Cache de leituras", "Read cache")}<select name="ttl">${[
-          [0, tr('Desativado', 'Off')],
-          [60, tr('1 minuto', '1 minute')],
-          [300, tr('5 minutos', '5 minutes')],
-        ]
-          .map(([value, label]) => option(value, label, cacheSeconds))
-          .join('')}</select></label>
-        <small>${tr("Reutiliza em memória respostas de MCPs adicionais que indicam somente leitura. Os dados podem ficar desatualizados até o fim do prazo.", "Temporarily reuse responses from additional MCP servers marked as read-only. Data may be stale until the cache expires.")}</small>
-      </div>
-      <small id="gw-revoke" hidden>${tr("Ao salvar o modo direto, o Gateway deixa de atender este agente até que você aplique a nova conexão.", "Saving direct mode stops gateway access for this agent until you apply the new connection.")}</small>
-      <small>${tr("Bloqueios valem ao salvar no Gateway. Para trocar de modo ou instalar itens, revise a conexão, aplique e reinicie o agente.", "Blocks take effect when saved to the gateway. To change modes or install items, review the connection, apply it, and restart the agent.")}</small>
-      <div class="form-actions">${button('close', tr('Cancelar', 'Cancel'))}<button class="primary">${tr("Salvar e revisar", "Save and review")}</button></div>
-    </form>`,
-    )
-    const form = modal.querySelector('form')
-    const groups = [...form.querySelectorAll('.gw-group')]
-    const update = () => {
-      const direct = form.elements.mode.value !== 'gateway'
-      form.querySelector('#gw-rules').hidden = direct
-      form.querySelector('#gw-revoke').hidden = !gateway || !direct
-      for (const input of form.querySelectorAll('[type=text]')) input.disabled = direct
-      for (const group of groups) {
-        const tools = group.dataset.server
-        const total = group.querySelectorAll('[type=checkbox]').length
-        const enabled = group.querySelectorAll(':checked').length
-        const extra = names(group.querySelector('[type=text]')?.value || '')
-        group.querySelector('summary span').textContent = tools
-          ? tr('Bloqueios · ', 'Blocked · ') + new Set([...unchecked(group), ...extra]).size
-          : enabled + tr(' de ', ' of ') + total
-      }
-    }
-    const unchecked = (section) =>
-      [...section.querySelectorAll('[type=checkbox]:not(:checked)')].map((i) => i.value)
-    form.oninput = ({ target }) => {
-      if (target.type === 'text') target.setCustomValidity('')
-      update()
-    }
-    update()
-    form.querySelector(':checked').focus()
-    form.onsubmit = async (event) => {
-      event.preventDefault()
-      const settings = structuredClone(previous)
-      settings.gateway = form.elements.mode.value === 'gateway'
-      if (settings.gateway) settings.cacheSeconds = Number(form.elements.ttl.value)
-      for (const group of groups) {
-        const server = group.dataset.server
-        if (!server) {
-          // Keep exclusions for library items temporarily missing on this device.
-          const skills = group.querySelector('[name=skill]')
-          if (!group.querySelector('input')) continue
-          const field = skills ? 'disabledSkills' : 'disabledServers'
-          const items = skills ? data.skills : data.mcps
-          settings[field] = [
-            ...previous[field].filter((id) => !items.some((item) => item.id === id)),
-            ...unchecked(group),
-          ]
-        } else if (settings.gateway) {
-          const field = group.querySelector('[type=text]')
-          const extra = names(field?.value || '')
-          if (extra.some((name) => !/^[A-Za-z0-9_.-]{1,128}$/.test(name))) {
-            group.open = true
-            field.setCustomValidity(
-              tr('Use até 128 letras sem acentos, números, pontos, hífens ou sublinhados por nome.', 'Use up to 128 unaccented letters, numbers, periods, hyphens, or underscores per name.'),
-            )
-            field.reportValidity()
-            return
-          }
-          const blocked = [...new Set([...unchecked(group), ...extra])]
-          if (blocked.length) settings.denied[server] = blocked
-          else delete settings.denied[server]
-        }
-      }
-      if (form.querySelector('.primary').disabled) return
-      form.querySelector('.primary').disabled = true
-      try {
-        await change('access', { key, settings, previous }, tr('Preferências salvas.', 'Preferences saved.'))
-        review(key)
-      } catch (error) {
-        form.querySelector('.primary').disabled = false
-        failure(error)
-      }
-    }
-  }
-  for (const trigger of root.querySelectorAll('[data-config]'))
-    trigger.onclick = () => configure(trigger.dataset.config).catch(failure)
-  get('#gw-clear').onclick = () => {
-    dialog(
-      tr('Limpar histórico do Gateway?', 'Clear gateway history?'),
-      `<p>${tr("Isso apaga todas as chamadas registradas neste dispositivo, inclusive as que estão fora dos filtros. As sessões dos agentes serão preservadas.", "This deletes all calls logged on this device, including those outside the filters. Agent sessions will be preserved.")}</p>
-      <div class="form-actions">${button('close', tr('Cancelar', 'Cancel'))}<button class="danger" id="gw-confirm">${tr("Apagar tudo", "Delete all")}</button></div>`,
-    )
-    modal.querySelector('#gw-confirm').onclick = () =>
-      change('clearActivity', {}, tr('Histórico do Gateway apagado.', 'Gateway history cleared.')).catch(failure)
+  get('#gw-clear').onclick = async () => {
+    const confirmed = await ask({
+      title: tr('Limpar o histórico do gateway?', 'Clear the gateway history?'),
+      text: tr('Todas as chamadas registradas neste dispositivo são apagadas, inclusive as que estão fora dos filtros. As sessões dos agentes não mudam.', 'This deletes every call logged on this device, including those outside the filters. Agent sessions don’t change.'),
+      confirm: tr('Limpar histórico', 'Clear history'),
+    })
+    if (!confirmed) return
+    await change('clearActivity', {}, tr('Histórico do gateway apagado.', 'Gateway history cleared.')).catch(failure)
+    load()
   }
 
-  function chart({ totals, daily, tools, timeZone, agents }) {
+  function chart({ totals, daily, tools, timeZone }) {
     const { calls, errors, averageMs, p95Ms, cached } = totals
     if (!calls)
-      return `<div class="gw-empty">${icon('activity', 26)}<h3>${tr("Nenhuma chamada no período", "No calls in this period")}</h3>
-      <small>${
+      return `<div class="empty">${emptyMark('activity')}<div><h2>${tr('Nenhuma chamada no período', 'No calls in this period')}</h2>
+      <p>${
         filters.agent !== 'all' || filters.server
-          ? tr('Experimente outro agente, servidor ou período.', 'Try another agent, server, or period.')
-          : tr('Com o Gateway conectado, peça ao agente para buscar uma memória no SharingMD.', 'With the gateway connected, ask your agent to find a memory in SharingMD.')
-      }</small></div>`
-    const peak = Math.max(1, ...daily.map((d) => d.calls))
-    const date = new Intl.DateTimeFormat(locale, { day: '2-digit', month: '2-digit', timeZone })
-    const bars = daily
-      .map(({ at, calls, errors }, i) => {
-        const day = date.format(at)
-        const description = `${day} · ${quantity(calls, tr('chamada', 'call'))} · ${quantity(errors, tr('erro', 'error'))}`
-        const height = calls ? Math.max(2, (calls / peak) * 106) : 0
-        const failed = errors ? Math.min(height, Math.max(2, (errors / peak) * 106)) : 0
-        return `<div class="gw-day" tabindex="${i === daily.length - 1 ? 0 : -1}" role="img" aria-label="${description}">
-        <svg aria-hidden="true" width="100%" height="110" viewBox="0 0 24 110" preserveAspectRatio="none">
-          <rect y="${110 - height}" width="24" height="${height}" rx="2" fill="var(--green)"/>
-          <rect y="${110 - height}" width="24" height="${failed}" rx="2" fill="var(--red)"/>
-        </svg><small>${daily.length === 7 || i % 6 === 2 ? day : ''}</small>
-        <span aria-hidden="true">${description}</span></div>`
-      })
-      .join('')
-    const stat = (title, value, note) =>
-      `<div><small>${title}</small><b>${value}</b><small>${note}</small></div>`
+          ? tr('Experimente outro agente, servidor ou período.', 'Try another agent, server or period.')
+          : tr('Com o gateway conectado, peça a um agente para buscar uma memória no SharingMD.', 'With the gateway connected, ask an agent to find a memory in SharingMD.')
+      }</p></div></div>`
+    const days = daily.map((day) => ({ ...day, ok: day.calls - day.errors }))
+    const series = [
+      { key: 'ok', name: tr('Com sucesso', 'Succeeded'), tone: 'ink' },
+      { key: 'errors', name: tr('Com erro', 'Failed'), tone: 'bad' },
+    ]
+    const stat = (title, value, note) => `<div><small>${title}</small><b>${value}</b><small>${note}</small></div>`
+    const largest = tools[0]?.calls ?? 1
     return `<div class="gw-stats">
-      ${stat(tr('Chamadas', 'Calls'), number(calls), agents.length === 1 ? agentName(agents[0].agent) : agents.length + tr(' agentes', ' agents'))}
-      ${stat(tr('Erros', 'Errors'), number(errors), (errors / calls).toLocaleString(locale, { style: 'percent', maximumFractionDigits: 1 }) + tr(' do total', ' of total'))}
-      ${stat(tr('Latência média', 'Average latency'), ms(averageMs), 'P95 · ' + ms(p95Ms))}
-      ${stat(tr('Via cache', 'Cached'), number(cached), (cached / calls).toLocaleString(locale, { style: 'percent', maximumFractionDigits: 1 }) + tr(' do total', ' of total'))}
+      ${stat(tr('Chamadas', 'Calls'), number(calls), plural(tools.length, tr('ferramenta', 'tool'), tr('ferramentas', 'tools')))}
+      ${stat(tr('Com erro', 'Failed'), percent(errors / calls), plural(errors, tr('chamada', 'call'), tr('chamadas', 'calls')))}
+      ${stat(tr('Tempo médio', 'Average time'), ms(averageMs), tr(`95% em até ${ms(p95Ms)}`, `95% within ${ms(p95Ms)}`))}
+      ${stat(tr('Do cache', 'From cache'), percent(cached / calls), plural(cached, tr('chamada', 'call'), tr('chamadas', 'calls')))}
     </div>
     <div class="gw-breakdown">
-      <div><div class="gw-scale"><h3>${tr("Chamadas por dia", "Calls per day")}</h3><small>${tr("Sucesso", "Success")}</small><small>${tr("Erro", "Error")}</small></div>
-      <div class="gw-bars" role="group" aria-label="${tr("Use as setas para navegar pelos dias", "Use arrow keys to navigate days")}">${bars}</div><small>${tr("Pico diário de", "Daily peak of")} ${quantity(peak, tr('chamada', 'call'))} · ${esc(timeZone)}</small></div>
-      <div><h3>${tr("Mais chamadas", "Most calls")}</h3>
+      <div><div class="gw-scale"><h3>${tr('Chamadas por dia', 'Calls by day')}</h3>${legend(series)}</div>
+      ${columns({ days, series, format: number, timeZone, label: tr('Chamadas por dia', 'Calls by day') })}${table({ days, series, format: number, timeZone })}</div>
+      <div><h3>${tr('Mais chamadas', 'Most called')}</h3><ul class="weights">
       ${tools
-        .slice(0, 3)
+        .slice(0, 5)
         .map(
           (t) =>
-            `<div class="gw-tool"><div><strong>${esc(t.tool)}</strong><small>${esc(t.server)} · ${ms(t.averageMs)} · ${quantity(t.errors, tr('erro', 'error'))}</small></div><b>${number(t.calls)}</b></div>`,
+            `<li><span><strong>${esc(t.tool)}</strong><small>${esc(t.server)} · ${ms(t.averageMs)}${t.errors ? ' · ' + plural(t.errors, tr('erro', 'error'), tr('erros', 'errors')) : ''}</small></span><i class="meter ink" data-size="${t.calls / largest}"></i><b>${number(t.calls)}</b></li>`,
         )
-        .join('')}</div>
+        .join('')}</ul></div>
     </div>`
-  }
-
-  const chartArea = get('#gw-chart')
-  chartArea.onkeydown = (event) => {
-    const day = event.target.closest('.gw-day')
-    if (!day || !['ArrowLeft', 'ArrowRight'].includes(event.key)) return
-    event.preventDefault()
-    const next = event.key === 'ArrowLeft' ? day.previousElementSibling : day.nextElementSibling
-    if (next) {
-      day.tabIndex = -1
-      next.tabIndex = 0
-      next.focus()
-    }
   }
 
   function showRecent() {
@@ -295,39 +296,42 @@ export function mountGateway(root, ui) {
     const search = get('#gw-search').value.trim().toLowerCase()
     const result = get('#gw-result').value
     const recent = report.recent.filter(
-      (e) =>
-        e.tool.toLowerCase().includes(search) &&
-        (!result || (result === 'errors' ? !e.ok : result === 'cache' ? e.cached : e.ok)),
+      (e) => (e.tool + ' ' + e.server).toLowerCase().includes(search) && (!result || (result === 'errors' ? !e.ok : e.cached)),
     )
     if (get('#gw-order').value === 'latency') recent.sort((a, b) => b.durationMs - a.durationMs)
-    const time = new Intl.DateTimeFormat(locale, {
-      day: '2-digit',
-      month: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-      timeZone: report.timeZone,
-    })
-    get('#gw-recent').innerHTML =
+    const time = new Intl.DateTimeFormat(locale, { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: report.timeZone })
+    patch(
+      get('#gw-recent'),
       recent
+        .slice(0, limit)
         .map(
-          (e) => `<div class="row">
-      ${logo(e.agent)}<div class="details"><strong>${esc(e.tool)}</strong><small>${agentName(e.agent)} · ${esc(e.server)} · ${time.format(e.at)}</small></div>
-      <span class="gw-time">${ms(e.durationMs)}</span>
-      <span class="badge ${e.ok ? 'good' : 'gw-error'}">${!e.ok ? tr('Erro', 'Error') : e.cached ? 'Cache' : tr('Sucesso', 'Success')}</span>
+          (e) => `<div class="row" data-key="${e.at}/${esc(e.server)}/${esc(e.tool)}">
+      ${logo(e.agent)}<div class="details"><strong>${esc(e.tool)}</strong><small>${esc(e.server)} · ${agentName(e.agent)} · ${time.format(e.at)}</small></div>
+      ${e.ok && !e.cached ? '' : `<span class="badge ${e.ok ? '' : 'bad'}">${e.ok ? tr('Do cache', 'From cache') : tr('Erro', 'Error')}</span>`}<span class="gw-time">${ms(e.durationMs)}</span>
     </div>`,
         )
-        .join('') || tr('<p class="gw-empty">Nenhuma chamada recente com esses filtros.</p>', '<p class="gw-empty">No recent calls match these filters.</p>')
+        .join('') || `<p class="nothing">${tr('Nenhuma chamada recente com esses filtros.', 'No recent calls match these filters.')}</p>`,
+    )
+    patch(get('#gw-more'), recent.length > limit ? `<button type="button" class="open-link more-button">${tr(`Mostrar mais ${Math.min(recent.length - limit, 20)}`, `Show ${Math.min(recent.length - limit, 20)} more`)}</button>` : '')
+  }
+  get('#gw-more').onclick = (event) => {
+    if (!event.target.closest('button')) return
+    limit += 20
+    showRecent()
   }
   for (const field of root.querySelectorAll('#gw-log :is(input, select)')) field.oninput = showRecent
 
   const live = get('#gw-live')
   const status = get('#gw-status')
   function showLive() {
-    live.innerHTML = paused ? icon('play', 15) + tr(' Retomar', ' Resume') : icon('pause', 15) + tr(' Ao vivo', ' Live')
+    live.innerHTML = paused ? icon('play', 14) + tr('Retomar', 'Resume') : `<i class="pulse"></i>${tr('Ao vivo', 'Live')}`
     live.setAttribute('aria-label', paused ? tr('Retomar atualização ao vivo', 'Resume live updates') : tr('Pausar atualização ao vivo', 'Pause live updates'))
+    live.title = live.getAttribute('aria-label')
     live.classList.toggle('gw-on', !paused)
-    draw()
+  }
+  const say = (text, loading = false) => {
+    status.textContent = text
+    status.classList.toggle('loading', loading)
   }
   function stop() {
     request++
@@ -341,25 +345,19 @@ export function mountGateway(root, ui) {
     try {
       const next = await api('activity', { ...filters })
       if (id !== request || !root.isConnected) return
-      status.textContent = next.partial ? tr('Relatório parcial. Alguns registros não puderam ser lidos.', 'Partial report. Some records couldn’t be read.') : ''
+      say(next.partial ? tr('Relatório parcial. Alguns registros não puderam ser lidos.', 'Partial report. Some records couldn’t be read.') : '')
       if (JSON.stringify(next) === JSON.stringify(report)) return
-      if (JSON.stringify(next.servers) !== JSON.stringify(report?.servers))
-        get('#gw-server').innerHTML = serverOptions(next.servers)
+      if (JSON.stringify(next.servers) !== JSON.stringify(report?.servers)) get('#gw-server').innerHTML = serverOptions(next.servers)
       report = next
-      const index = [...chartArea.querySelectorAll('.gw-day')].indexOf(document.activeElement)
-      chartArea.innerHTML = chart(next)
-      const days = chartArea.querySelectorAll('.gw-day')
-      if (days[index]) {
-        days[days.length - 1].tabIndex = -1
-        days[index].tabIndex = 0
-        days[index].focus({ preventScroll: true })
-      }
+      const area = get('#gw-chart')
+      patch(area, chart(next))
+      area.classList.remove('stale')
+      measure(area)
       get('#gw-log').hidden = !next.recent.length
       showRecent()
-      if (!next.totals.calls) draw()
     } catch (error) {
       if (id !== request) return
-      status.textContent = tr('Falha ao atualizar. ', 'Refresh failed. ') + error.message
+      say(tr('Não foi possível atualizar. ', 'Couldn’t refresh. ') + error.message)
     } finally {
       if (id === request && !paused && root.isConnected) timer = setTimeout(load, 5000)
     }
@@ -375,10 +373,7 @@ export function mountGateway(root, ui) {
       const key = field.id.slice(3)
       filters[key] = key === 'days' ? Number(field.value) : field.value
       if (key !== 'server') get('#gw-server').value = filters.server = ''
-      report = null
-      get('#gw-chart').replaceChildren()
-      get('#gw-log').hidden = true
-      status.textContent = tr('Carregando atividade…', 'Loading activity…')
+      get('#gw-chart').classList.add('stale')
       load()
     }
   }
@@ -389,8 +384,10 @@ export function mountGateway(root, ui) {
   document.addEventListener('visibilitychange', visibility)
   showLive()
   load()
-  return () => {
+  const dispose = () => {
     stop()
     document.removeEventListener('visibilitychange', visibility)
   }
+  dispose.update = () => patch(get('#gw-profiles'), profiles())
+  return dispose
 }

@@ -93,3 +93,54 @@ test('only an authenticated local request can read usage, even with a busy libra
   assert.equal(result.totals.mcps, 3)
   assert.doesNotMatch(JSON.stringify(result), /secret/)
 })
+
+test('tokens are counted once per request, and results by size, without keeping their text', () => {
+  const home = mkdtempSync(join(root, 'tokens-'))
+  const own = { ...env, CODEX_HOME: join(home, 'cx'), CLAUDE_CONFIG_DIR: join(home, 'cc') }
+  const report = (...args) =>
+    JSON.parse(execFileSync(process.execPath, [resolve('src/cli.js'), 'usage', ...args], { env: own, stdio: 'pipe' }))
+  const store = (path, rows) => {
+    mkdirSync(join(home, path, '..'), { recursive: true })
+    writeFileSync(join(home, path), rows.map((row) => JSON.stringify(row)).join('\n') + '\n')
+  }
+  const at = (minutes) => new Date(Date.now() - minutes * 60000).toISOString()
+  const usage = { input_tokens: 10, cache_creation_input_tokens: 200, cache_read_input_tokens: 5000, output_tokens: 40 }
+  // Claude Code writes one row per block, each with the usage of the whole message.
+  const message = (id, block) => ({ timestamp: at(5), type: 'assistant', requestId: 'r' + id, message: { id, usage, content: [block] } })
+  store('cc/projects/one/a.jsonl', [
+    message('m1', { type: 'text', text: 'hidden' }),
+    message('m1', { type: 'tool_use', id: 't1', name: 'mcp__docs__search', input: { q: 'hidden' } }),
+    { timestamp: at(4), type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 't1', content: [{ type: 'text', text: 'hidden'.repeat(100) }] }] } },
+    message('m2', { type: 'text', text: 'hidden' }),
+  ])
+  // Codex repeats the last request when only its limits change.
+  const count = (total, minutes) => ({
+    timestamp: at(minutes),
+    type: 'event_msg',
+    payload: { type: 'token_count', info: { total_token_usage: { total_tokens: total }, last_token_usage: { input_tokens: 900, cached_input_tokens: 600, output_tokens: 50, total_tokens: 950 } } },
+  })
+  const rows = [
+    count(950, 9),
+    count(950, 8),
+    { timestamp: at(7), type: 'event_msg', payload: { type: 'token_count', info: null } },
+    { timestamp: at(7), type: 'event_msg', payload: { type: 'mcp_tool_call_end', call_id: 'c1', invocation: { server: 'docs', tool: 'read' }, result: { Ok: { content: [{ type: 'text', text: 'hidden' }, { type: 'image', data: 'hidden' }] } } } },
+    count(1900, 6),
+  ]
+  store('cx/sessions/one.jsonl', rows)
+  // A session continued in another file starts with a copy of the first one.
+  store('cx/sessions/two.jsonl', [...rows, count(2850, 3)])
+
+  const { tokens, daily, mcps, tools, recent } = report()
+  assert.deepEqual(tokens, {
+    claude: { requests: 2, input: 420, cached: 10000, output: 80 },
+    codex: { requests: 3, input: 900, cached: 1800, output: 150 },
+  })
+  const sum = (kind) => daily.reduce((total, row) => total + row[kind], 0)
+  assert.deepEqual([sum('input'), sum('cached'), sum('output')], [1320, 11800, 230])
+  assert.equal(mcps.find(({ name }) => name === 'docs').size, 606)
+  assert.equal(tools.find(({ name }) => name === 'docs / search').size, 600)
+  assert.doesNotMatch(JSON.stringify([tokens, daily, mcps, tools, recent]), /hidden/)
+  // Agents record tokens per request, so a server filter has none to show.
+  assert.equal(report('7', 'all', 'docs').tokens, null)
+  assert.deepEqual(Object.keys(report('7', 'codex').tokens), ['codex'])
+})

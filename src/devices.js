@@ -70,8 +70,9 @@ function result(entry) {
   }
 }
 
-// Rewrite only on a real change, so periodic syncs do not create empty commits.
-export function publishInventory(results = []) {
+// Rewrite only on a real change, so periodic syncs do not create empty commits. The date is
+// the only sign of life that other devices see, so renew it once a day even without changes.
+export function publishInventory(results = [], active = false) {
   const self = device()
   const path = inventoryFile(self.id)
   const previous = readJSON(path, 1024 * 1024)
@@ -83,7 +84,8 @@ export function publishInventory(results = []) {
     results: [...results, ...(previous?.results ?? [])].map(result).filter(Boolean).slice(0, 20),
   }
   const { updated, ...unchanged } = previous ?? {}
-  if (previous && JSON.stringify(unchanged) === JSON.stringify(next)) return false
+  const recent = Date.now() - Date.parse(updated) < 86400000
+  if (previous && recent && !active && JSON.stringify(unchanged) === JSON.stringify(next)) return false
   write(path, json({ ...next, updated: new Date().toISOString() }))
   return true
 }
