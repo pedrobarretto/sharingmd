@@ -1,6 +1,8 @@
 import { version, sha } from './version.js'
 
-const url = location.origin + '/downloads/sharingmd-' + version + '.tgz'
+// The build also runs this file to print the default prompt and command into the page.
+const origin = globalThis.location?.origin ?? 'https://sharingmd.com'
+const url = origin + '/downloads/sharingmd-' + version + '.tgz'
 export const setup = {
   local:
     'Install SharingMD on this computer and set up Claude Code and Codex to share memories, skills, and MCP servers.',

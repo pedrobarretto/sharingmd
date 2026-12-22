@@ -1,13 +1,30 @@
 <!doctype html>
 <html lang="en">
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Page not found · SharingMD</title>
-  <script src="/theme.js"></script>
-  <link rel="stylesheet" href="/site.css" />
-  <main class="wrap block">
-    <img width="48" src="/icon.svg" alt="" />
-    <h1>Page not found</h1>
-    <a class="button" href="/">Back to SharingMD</a>
-  </main>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Page not found · SharingMD</title>
+    <meta name="theme-color" content="#f1f2f2" />
+    <script src="/head.js"></script>
+    <link rel="icon" href="/icon.svg" />
+    <link rel="stylesheet" href="/landing.css" />
+  </head>
+  <body class="lost">
+    <header class="wrap bar">
+      <a class="brand" href="/" aria-label="SharingMD home"
+        ><img src="/icon.svg" width="34" height="34" alt="" />SharingMD</a
+      >
+    </header>
+    <main>
+      <p class="torn" aria-hidden="true"><span>404</span></p>
+      <div class="wrap">
+        <h1>This page doesn’t exist.</h1>
+        <p class="lede">The link may be old, or the address may have a typo.</p>
+        <div class="actions">
+          <a class="button primary" href="/">Go to the home page</a>
+          <a class="button" href="/#downloads">See downloads</a>
+        </div>
+      </div>
+    </main>
+  </body>
 </html>

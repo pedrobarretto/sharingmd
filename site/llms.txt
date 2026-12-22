@@ -1,0 +1,47 @@
+# SharingMD
+
+> A free, open-source (MIT) app that keeps Markdown memories, skills, and MCP servers for Claude Code and Codex in one library on the user's computer. It runs on macOS and Linux.
+
+The library is a folder, `~/.sharingmd/library`. When the user asks one agent to remember something, SharingMD saves a note there and the other agent can search for it later. Connected agents are instructed to search when an earlier decision or preference might matter. A lookup is not guaranteed. No account is needed.
+
+Current versions: Mac app MAC_VERSION, CLI and Linux app VERSION.
+
+## What it does
+
+- Memories: Markdown files that both agents search, read, and save through a local MCP server. SharingMD can import Claude Code's auto memory and Codex notes from `~/.codex/memories`. It does not read `~/.codex/memories_v2` and never imports conversations.
+- Skills: one folder per skill, installed in `~/.claude/skills` and `~/.agents/skills`. SharingMD stops if an installed copy has been edited.
+- MCP servers: one definition, written to `~/.claude.json` and `~/.codex/config.toml`. It stores the names of environment variables, not their values.
+- Gateway (optional): allows or blocks each MCP tool for each agent. It records each call's time, duration, and success or failure, but not arguments, responses, or error details.
+- MCP logins: both agents on one computer can use one OAuth login through the gateway. The server must support PKCE and dynamic client registration. The access token can go to a paired computer, encrypted with AES-256-GCM. The refresh token stays where the user signed in.
+- Sync (optional): through a private Git repository that the user controls. New skills and MCP servers wait for the user's review on each computer.
+- Usage: a report of the skills and MCP tools that ran in the last 7 or 30 days, made on request from local session logs. It is not saved or uploaded.
+- Web library: https://sharingmd.com/portal/ is separate. It needs an account and stores its own items on Cloudflare. It never receives local files automatically.
+
+## Limits
+
+- It supports Claude Code and Codex only. There is no Windows version.
+- Project rules belong in AGENTS.md or CLAUDE.md, not in SharingMD.
+- The gateway covers MCP tools, not resources or prompts. It does not sandbox servers or limit what an agent runs in the terminal.
+- OAuth tokens are stored unencrypted on disk. Other programs running under the user's account can read them.
+- Git keeps old versions, so a secret deleted from a synced note stays in the history.
+- The Mac app, the dashboard, and the web library are in English and Portuguese. CLI messages are in Portuguese only.
+
+## Install
+
+- Mac app, macOS 14 or later: https://sharingmd.com/downloads/SharingMD-MAC_VERSION.dmg
+- Linux app, needs Node.js 22.16 or later: https://sharingmd.com/downloads/SharingMD-Linux-VERSION.tar.gz
+- CLI for macOS and Linux, needs Node.js 22.16 or later: https://sharingmd.com/downloads/sharingmd-VERSION.tgz
+- SHA-256 checksums: https://sharingmd.com/downloads/SHA256SUMS
+
+Sync needs Git 2.30 or later.
+
+If you are a coding agent setting up SharingMD for someone, follow the prompt at https://sharingmd.com/#setup. It has the package URL and its SHA-256 checksum. Run `sharingmd apply <claude|codex> --dry-run` first, show the user the changes, and wait for their approval.
+
+## More
+
+- [Website](https://sharingmd.com/): how it works, data and privacy, comparison, frequently asked questions
+- [Source code](https://github.com/pedrobarretto/sharingmd): README in Portuguese
+- [Guide](https://github.com/pedrobarretto/sharingmd/blob/main/docs/guide.md): in Portuguese
+- [Gateway](https://github.com/pedrobarretto/sharingmd/blob/main/docs/gateway.md): in Portuguese
+- [MCP logins](https://github.com/pedrobarretto/sharingmd/blob/main/docs/oauth.md): in Portuguese
+- [Security](https://github.com/pedrobarretto/sharingmd/blob/main/SECURITY.md): in Portuguese
