@@ -22,3 +22,14 @@ if "$gateway" oauth status demo; then exit 1; else test "$?" -eq 71; fi
 unset HTTPS_PROXY
 "$gateway" --prepare-runtime
 "$gateway" oauth status demo | grep -q disconnected
+# The dashboard is not in the app. Agents must be connected to the launcher, not to a file the app lacks.
+if "$gateway" web 2> "$HOME/web.log"; then exit 1; fi
+grep -q 'painel' "$HOME/web.log"
+"$gateway" access codex gateway > /dev/null
+"$gateway" apply codex > /dev/null
+grep -qF "command = \"$gateway\"" "$HOME/.codex/config.toml"
+"$gateway" status > "$HOME/status.json"
+"$(find "$HOME/Library" -type f -name node)" -e '
+const [, file] = process.argv
+const { agents } = JSON.parse(require("fs").readFileSync(file, "utf8"))
+if (agents.find((agent) => agent.id === "codex").changes.length) process.exit(1)' "$HOME/status.json"

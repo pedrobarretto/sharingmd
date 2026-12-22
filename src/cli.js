@@ -28,14 +28,16 @@ const { catalog, getItem, library, locked, save, search } = await import('./stor
 const { agents, apply, discoverSkills, discoverServers, previewServer, importSkill, status } =
   await import('./agents.js')
 const { sync, syncInfo } = await import('./sync.js')
+const { bundled } = await import('./bundled.js')
 
 async function execute() {
+  const dashboard = `  sharingmd app                       Iniciar e abrir no navegador
+  sharingmd web [--port 4317]        Abrir o painel local (padrão)
+`
   if (values.help || command === 'help')
     return `SharingMD · Claude Code + Codex
 
-  sharingmd app                       Iniciar e abrir no navegador
-  sharingmd web [--port 4317]        Abrir o painel local (padrão)
-  sharingmd usage [7|30] [all|claude|codex] [MCP]  Analisar sessões locais
+${bundled ? '' : dashboard}  sharingmd usage [7|30] [all|claude|codex] [MCP]  Analisar sessões locais
   sharingmd activity [7|30] [all|claude|codex] [MCP]  Ver chamadas do gateway
   sharingmd access claude|codex [direct|gateway]  Ver ou escolher o modo de conexão
   sharingmd gateway claude|codex      Servir MCPs aprovados por stdio
@@ -67,6 +69,8 @@ async function execute() {
 Use --dry-run em apply e disconnect. Use --home PASTA para isolar os dados.
 Biblioteca: ${library}`
   if (command === 'web' || command === 'app') {
+    if (bundled)
+      throw Error('A CLI do app para Mac não inclui o painel no navegador. Abra o SharingMD em Aplicativos ou veja sharingmd --help.')
     const { start } = await import('./web.js')
     const desktop = command === 'app'
     const server = await start(Number(values.port ?? (desktop ? 0 : 4317)), desktop)
