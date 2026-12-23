@@ -2,7 +2,7 @@
 import PackageDescription
 
 var dependencies: [Package.Dependency] = [
-    .package(url: "https://github.com/jpsim/Yams.git", exact: "6.3.0"),
+    .package(url: "https://github.com/jpsim/Yams.git", exact: "6.4.1"),
     .package(url: "https://github.com/dduan/TOMLDecoder.git", exact: "0.4.5"),
 ]
 var core: [Target.Dependency] = ["Yams", "TOMLDecoder"]
