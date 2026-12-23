@@ -9,7 +9,7 @@ var core: [Target.Dependency] = ["Yams", "TOMLDecoder"]
 #if os(Linux)
 // CI on the Linux server exercises the same files, agent integration and MCP as macOS.
 dependencies += [
-    .package(url: "https://github.com/apple/swift-crypto.git", exact: "5.0.3"),
+    .package(url: "https://github.com/apple/swift-crypto.git", exact: "5.4.0"),
 ]
 core.append(.product(name: "Crypto", package: "swift-crypto"))
 #endif
