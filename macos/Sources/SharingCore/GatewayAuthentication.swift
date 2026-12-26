@@ -1,8 +1,11 @@
 import Foundation
 
-public struct LoginRoutes {
+public struct LoginRoutes: Sendable {
+    /// The live launcher and the agent's last applied configuration still match.
+    public fileprivate(set) var configured: Set<Agent> = []
     public var shared: [String: [Agent]] = [:]
     public var direct: [Agent: [Item]] = [:]
+    public var manual: [String: GatewayAuthentication] = [:]
     public var clients: [String: GatewayAuthentication] = [:]
     public init() {}
 }
@@ -38,19 +41,48 @@ extension Library {
                 let live = try liveServers(agent)
                 let route = live["sharingmd"] as? Object
                 let args = route?["args"] as? [String] ?? []
-                let active = Array(args.suffix(4)) == ["gateway", agent.id, "--home", home.path]
-                    && route?["command"] as? String == paths[agent] && route?["enabled"] as? Bool != false
-                for item in items where item.oauthEndpoint != nil && !policy.disabledServers.contains(item.name) {
-                    if (live[item.name] as? Object)?["url"] as? String == item.oauthEndpoint {
+                let approved: Object?
+                if agent == .claude {
+                    approved = (state["servers"] as? Object)?["sharingmd"] as? Object
+                } else {
+                    approved = try codexServers(state["toml"] as? String ?? "")["sharingmd"] as? Object
+                }
+                let gateway = servers != nil
+                let command = route?["command"] as? String
+                let matches = Array(args.suffix(4)) == [gateway ? "gateway" : "--agent", agent.id, "--home", home.path]
+                    && route?["enabled"] as? Bool != false && route?["disabled"] as? Bool != true
+                    && (route as NSDictionary?)?.isEqual(to: approved ?? [:]) == true && policy.gateway == gateway
+                let active = matches && gateway && command != nil && command == paths[agent]
+                if matches, let command, command.hasPrefix("/") {
+                    if active, let expected = state["gatewayCLIDigest"] as? String,
+                       (try? gatewayDigest(command)) == expected {
+                        routes.configured.insert(agent)
+                    } else if !gateway, fm.isExecutableFile(atPath: command) {
+                        routes.configured.insert(agent)
+                    }
+                }
+                for item in items where item.kind == .mcps && !policy.disabledServers.contains(item.name) {
+                    if let url = item.oauthEndpoint, let direct = live[item.name] as? Object, direct["enabled"] as? Bool != false,
+                       direct["disabled"] as? Bool != true, direct["url"] as? String == url {
                         routes.direct[agent, default: []].append(item)
                     }
-                    guard active, policy.gateway, let snapshot = servers?[item.name],
+                    guard active, let snapshot = servers?[item.name],
                           (snapshot as NSDictionary).isEqual(to: try serverConfig(item.body)) else { continue }
                     routes.shared[item.name, default: []].append(agent)
-                    if routes.clients[item.name] == nil, let path = paths[agent],
+                    if routes.clients[item.name] == nil, routes.manual[item.name] == nil, let path = paths[agent],
                        let checksum = state["gatewayCLIDigest"] as? String {
-                        routes.clients[item.name] = GatewayAuthentication(library: self, path: path, checksum: checksum)
+                        let credential = home.appendingPathComponent("oauth/" + item.name + ".json")
+                        let changed = try? fm.attributesOfItem(atPath: credential.path)[.modificationDate] as? Date
+                        let launcher = try? fm.attributesOfItem(atPath: path)[.modificationDate] as? Date
+                        let client = GatewayAuthentication(library: self, agent: agent, path: path, checksum: checksum,
+                                                           credentialDate: changed, launcherDate: launcher)
+                        if item.oauthEndpoint == nil { routes.manual[item.name] = client }
+                        else { routes.clients[item.name] = client }
                     }
+                    // Only changes affecting this server invalidate a recent check.
+                    let blocked = Set(policy.denied[item.name] ?? [])
+                    routes.clients[item.name]?.blocked[agent] = blocked
+                    routes.manual[item.name]?.blocked[agent] = blocked
                 }
             }
             return routes
@@ -82,12 +114,14 @@ extension Library {
     }
 }
 
-public enum GatewayLoginStatus: String {
+public enum GatewayLoginStatus: String, Sendable {
     case disconnected, connected, expired, inactive, verified, unverified, merged
+    case empty
     case sharing, paired, waiting, unavailable, stopped = "private"
 
     public var label: String {
         switch self {
+        case .empty: tr("O servidor respondeu sem ferramentas liberadas.", "The server responded with no allowed tools.")
         case .sharing: tr("Login salvo · compartilhamento criptografado ativo", "Signed in · encrypted sharing on")
         case .paired: tr("Login pareado · renovação no dispositivo de origem", "Paired · renew on the original device")
         case .waiting: tr("Login expirado · sincronize o dispositivo de origem e depois este Mac", "Sign-in expired · sync the original device, then this Mac")
@@ -104,10 +138,40 @@ public enum GatewayLoginStatus: String {
     }
 }
 
-public struct GatewayAuthentication {
+public struct GatewayReport: Sendable {
+    public let local: GatewayLoginStatus
+    public let status: GatewayLoginStatus
+    public let toolCount: Int?
+    public let allowed: [Agent: Int]
+}
+
+public struct GatewayAuthentication: Sendable, Equatable {
     let library: Library
+    public let agent: Agent
     let path: String
     let checksum: String
+    var credentialDate: Date? = nil
+    var launcherDate: Date? = nil
+    var blocked: [Agent: Set<String>] = [:]
+
+    /// Requires an explicit user action. This can start an approved stdio command.
+    public func probe(_ item: Item) throws -> GatewayReport {
+        let result = try response(item, action: "probe", argument: nil)
+        return GatewayReport(local: .disconnected, status: result.status, toolCount: result.count,
+                             allowed: result.count.map { [agent: $0] } ?? [:])
+    }
+
+    public func check(_ item: Item) throws -> GatewayReport {
+        let result = try response(item, action: "verify", argument: item.oauthEndpoint)
+        let local: GatewayLoginStatus
+        if let saved = result.saved {
+            local = saved
+        } else if result.status == .verified || result.status == .unverified {
+            // External CLIs prior to the combined report only return the verification result.
+            local = try status(item)
+        } else { local = result.status }
+        return GatewayReport(local: local, status: result.status, toolCount: result.count, allowed: result.allowed)
+    }
 
     public func status(_ item: Item) throws -> GatewayLoginStatus {
         try run(item, action: "status")
@@ -145,14 +209,20 @@ public struct GatewayAuthentication {
     }
 
     private func run(_ item: Item, action: String, argument: String? = nil, open: ((URL) -> Bool)? = nil) throws -> GatewayLoginStatus {
-        guard item.oauthEndpoint != nil, (try? library.gatewayDigest(path)) == checksum else {
+        try response(item, action: action, argument: argument, open: open).status
+    }
+
+    private func response(_ item: Item, action: String, argument: String?, open: ((URL) -> Bool)? = nil) throws
+        -> (status: GatewayLoginStatus, saved: GatewayLoginStatus?, count: Int?, allowed: [Agent: Int]) {
+        let probing = action == "probe"
+        guard item.kind == .mcps, probing || item.oauthEndpoint != nil, (try? library.gatewayDigest(path)) == checksum else {
             throw Failure(tr("A CLI mudou ou está ausente. Revise e aplique o acesso em Agentes.", "The CLI is missing or has changed. Review and apply access under Agents."))
         }
         let task = Process(), pipe = Pipe()
         task.executableURL = URL(fileURLWithPath: path)
         task.currentDirectoryURL = library.user
         let args = [action, item.name] + (argument.map { [$0] } ?? [])
-        task.arguments = ["oauth"] + args + ["--home", library.home.path]
+        task.arguments = (probing ? ["probe", agent.id, item.name, item.version] : ["oauth"] + args) + ["--home", library.home.path]
         var env = ProcessInfo.processInfo.environment
         let bin = URL(fileURLWithPath: path).deletingLastPathComponent().path
         env["PATH"] = [bin, library.user.path + "/.local/bin", "/Applications/Codex.app/Contents/Resources", "/opt/homebrew/bin", "/usr/local/bin", env["PATH"] ?? "/usr/bin:/bin"].joined(separator: ":")
@@ -162,7 +232,7 @@ public struct GatewayAuthentication {
         task.standardOutput = pipe
         try task.run()
         let stop = DispatchWorkItem { if task.isRunning { task.terminate() } }
-        DispatchQueue.global().asyncAfter(deadline: .now() + (open == nil ? 45 : 270), execute: stop)
+        DispatchQueue.global().asyncAfter(deadline: .now() + (open != nil ? 270 : probing ? 15 : 45), execute: stop)
         defer { stop.cancel(); if task.isRunning { task.terminate() } }
         let managed = path == ManagedGateway.bundled?.path
         let invalid = Failure(managed
@@ -192,6 +262,8 @@ public struct GatewayAuthentication {
         guard let result = try? JSONDecoder().decode([String: String].self, from: data) else { throw invalid }
         if let code = result["error"] {
             switch code {
+            case "environment": throw Failure(tr("Falta uma variável de ambiente. Confira as variáveis deste servidor no processo do app.", "A required environment variable is missing. Check this server’s variables in the app environment."))
+            case "discovery": throw Failure(tr("Sem resposta à consulta de ferramentas. Confira a instalação ou o endereço e tente novamente.", "Couldn’t retrieve the tool list. Check the installation or address and try again."))
             case "approval": throw Failure(tr("O acesso mudou. Revise e aplique o servidor em Agentes.", "Access changed. Review and apply the server under Agents."))
             case "issuer": throw Failure(tr("Emissor diferente. Confira a origem e use sharingmd oauth login ID ORIGEM no Terminal.", "Issuer mismatch. Check the origin and run sharingmd oauth login ID ORIGIN in Terminal."))
             case "timeout": throw Failure(tr("Tempo esgotado. Tente novamente e autorize em até três minutos.", "Timed out. Try again and authorize within three minutes."))
@@ -204,6 +276,9 @@ public struct GatewayAuthentication {
         }
         guard task.terminationStatus == 0, result["id"] == item.name else { throw invalid }
         guard let status = GatewayLoginStatus(rawValue: result["status"] ?? ""), open == nil || opened else { throw invalid }
-        return status
+        let allowed = blocked.keys.reduce(into: [Agent: Int]()) { counts, agent in
+            counts[agent] = result[agent.id].flatMap(Int.init)
+        }
+        return (status, result["saved"].flatMap(GatewayLoginStatus.init(rawValue:)), result["tools"].flatMap(Int.init), allowed)
     }
 }

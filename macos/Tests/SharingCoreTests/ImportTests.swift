@@ -28,6 +28,9 @@ final class ImportTests: XCTestCase {
         try writeFile(Data("bad".utf8), to: root.appendingPathComponent("other/SKILL.md"))
         let choices = try RepositoryImport.discover(in: root, kind: .skills)
         XCTAssertEqual(choices.map(\.name), ["build"])
+        XCTAssertEqual(try RepositoryImport.discover(in: root, kind: .skills,
+                        allowed: ["skills/.curated/different/SKILL.md"]).map(\.name), ["build"])
+        XCTAssertTrue(try RepositoryImport.discover(in: root, kind: .skills, allowed: ["other/SKILL.md"]).isEmpty)
         XCTAssertThrowsError(try library.install(choices + choices))
         XCTAssertTrue(try library.items().isEmpty)
         try library.install(choices)
@@ -36,6 +39,21 @@ final class ImportTests: XCTestCase {
         XCTAssertEqual(item.source, skill)
         XCTAssertEqual(try SkillDocument(item.source).markdown, "# Usage\n")
         XCTAssertEqual(try readFile(library.root.appendingPathComponent("skills/build/run.sh")), Data("run".utf8))
+    }
+
+    func testLocalFolderSelectionIncludesReferencesAndRejectsTheEntireConflictingBatch() throws {
+        func folder(_ name: String) throws -> URL {
+            let path = base.appendingPathComponent("downloads/" + name)
+            let source = "---\nname: \(name)\ndescription: Sample\n---\n\nRead notes.md"
+            try writeFile(Data(source.utf8), to: path.appendingPathComponent("SKILL.md"))
+            try writeFile(Data(name.utf8), to: path.appendingPathComponent("notes.md"))
+            return path
+        }
+        let folders = try ["first", "second", "third"].map(folder)
+        XCTAssertEqual(try library.importSkills([folders[0], folders[2]]), ["first", "third"])
+        XCTAssertThrowsError(try library.importSkills([folders[1], folders[2]]))
+        XCTAssertEqual(try library.items().map(\.name).sorted(), ["first", "third"])
+        XCTAssertEqual(try readFile(library.root.appendingPathComponent("skills/third/notes.md")), Data("third".utf8))
     }
 
     func testCommand() throws {

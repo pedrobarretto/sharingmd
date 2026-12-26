@@ -67,6 +67,8 @@ write(
 )
 copy('public/theme.js', 'dist/theme.js')
 copy('public/artwork.js', 'dist/artwork.js')
+copy('public/providers.js', 'dist/providers.js')
+copy('assets/providers', 'dist/providers')
 copy(
   'node_modules/@fontsource-variable/newsreader/files/newsreader-latin-standard-italic.woff2',
   'dist/newsreader.woff2',

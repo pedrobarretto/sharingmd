@@ -95,6 +95,8 @@ export function createSync(ui) {
   let running = false
   let step = null
   let last = null
+  let verified = null
+  let checking = false
   let versions = null
   let choices = {}
 
@@ -123,6 +125,7 @@ export function createSync(ui) {
   async function run(options = {}) {
     if (running) return
     if (!options.remote && !ui.data.sync.remote) return void (location.hash = 'sync')
+    verified = null
     running = true
     step = null
     ui.render()
@@ -152,6 +155,42 @@ export function createSync(ui) {
     toast(title + '.', { error: true, about: 'sync', label: tr('Ver', 'View'), action: async () => (location.hash = 'sync') })
   }
 
+  async function check() {
+    if (checking || running) return
+    checking = true
+    const { remote, lastSync } = ui.data.sync
+    const start = performance.now()
+    ui.render()
+    try {
+      const result = await api('checkRemote')
+      if (result.remote === remote) verified = { remote, lastSync, status: result.status, ms: Math.round(performance.now() - start), at: Date.now() }
+    } catch (error) {
+      verified = { remote, lastSync, status: 'failed', message: explain(error.message).text, at: Date.now() }
+    } finally {
+      checking = false
+      if (ui.data) ui.render()
+    }
+  }
+  function verification() {
+    const { remote, lastSync } = ui.data.sync
+    if (running || !remote) return ''
+    const seen = verified?.remote === remote && verified?.lastSync === lastSync ? verified : null
+    const failed = seen?.status === 'failed'
+    const caption = {
+      empty: tr('Repositório acessível e vazio', 'Remote reachable and empty'),
+      same: tr('Remoto na última revisão sincronizada', 'Remote matches the last sync'),
+      different: tr('A revisão remota mudou', 'Remote revision changed'),
+      failed: tr('Sem resposta do remoto', 'Couldn’t reach remote'),
+    }
+    const label = checking ? tr('Consultando o repositório…', 'Contacting repository…')
+      : seen ? caption[seen.status] : tr('Acesso ao repositório', 'Repository access')
+    const hint = !seen || checking ? tr('Consulta o Git sem enviar nem baixar mudanças.', 'Checks Git without sending or downloading changes.')
+      : (failed ? esc(seen.message) : seen.ms + ' ms') + ' · ' + ago(seen.at)
+    return `<div class="line remote-check">${icon(!seen || checking ? 'git-branch' : failed ? 'cloud-off' : 'cloud-check', 18)}
+      <div class="details" role="status"><strong>${label}</strong><small>${hint}</small></div>
+      <button type="button" class="secondary" data-action="checkRemote" ${checking ? 'disabled aria-busy="true"' : ''}>${icon('radio', 16)}<span>${tr('Testar remoto', 'Test remote')}</span></button></div>`
+  }
+
   function problem() {
     const failed = ui.data.sync.failure
     if (!failed) return null
@@ -172,7 +211,7 @@ export function createSync(ui) {
     if (issue) return { tone: 'warn', ...issue }
     if (!remote) return { glyph: 'git-branch', title: tr('Somente neste dispositivo', 'On this device only'), text: tr('Conecte um repositório Git privado para levar a biblioteca a outros dispositivos.', 'Connect a private Git repository to take your library to other devices.') }
     if (pending) return { glyph: 'cloud-upload', title: tr('Mudanças locais para enviar', 'Local changes to send'), text: `${tr('Última sincronização', 'Last sync')} ${ago(lastSync)}` }
-    return { tone: 'good', glyph: 'cloud-check', title: tr('Em dia', 'Up to date'), text: `${tr('Última sincronização', 'Last sync')} ${ago(lastSync)}` }
+    return { tone: 'good', glyph: 'cloud-check', title: tr('Sem mudanças locais', 'No local changes'), text: `${tr('Última sincronização', 'Last sync')} ${ago(lastSync)}` }
   }
   const trigger = (label = tr('Sincronizar', 'Sync now'), cls = 'secondary') =>
     `<button type="button" class="${cls} sync-button" data-action="sync" ${running ? 'data-running aria-disabled="true"' : ''}>${icon('refresh-cw', 16)}<span>${running ? tr('Sincronizando…', 'Syncing…') : label}</span></button>`
@@ -184,7 +223,7 @@ export function createSync(ui) {
     return `<section class="panel sync-status ${tone}" id="syncStatus" data-key="status"><div class="sync-line"><span class="sync-icon ${tone}">${icon(glyph, 22)}</span><div role="status"><h2>${title}</h2><p>${text}</p></div>${ui.data.sync.failure?.conflicts && !running ? '' : trigger(problem() ? tr('Tentar de novo', 'Try again') : undefined, 'primary')}</div>
       ${running ? `<ol class="stages">${stages.map(([, label], i) => `<li class="${i < at ? 'done' : i === at ? 'now' : ''}" ${i === at ? 'aria-current="step"' : ''}><i></i>${label}</li>`).join('')}</ol>` : ''}
       ${raw && !running ? `<details class="raw"><summary>${tr('Mensagem do Git', 'Message from Git')}</summary><pre>${esc(raw)}</pre></details>` : ''}
-      ${notes}</section>`
+      ${verification()}${notes}</section>`
   }
   function results(result) {
     const rows = [`<li>${icon('circle-check', 16)}<span>${outcome(result)}</span></li>`]
@@ -346,5 +385,5 @@ export function createSync(ui) {
     ui.render()
     for (const input of document.querySelectorAll('#conflictForm input')) input.checked = input.value === side
   }
-  return { page, mounted, run, keepAll, problem, status, trigger, seen, get running() { return running }, get step() { return running ? step : null } }
+  return { page, mounted, run, check, keepAll, problem, status, trigger, seen, get running() { return running }, get step() { return running ? step : null } }
 }

@@ -4,6 +4,12 @@ import SwiftUI
 // Preserve Foundation's inline attributes and group runs by their enclosing block.
 struct MarkdownReader: View {
     let source: String
+    var titles: [String: String] = [:]
+    var visit: ((String) -> Void)?
+    private struct Input: Equatable {
+        let source: String
+        let titles: [String: String]
+    }
     @State private var blocks: [Block]?
 
     struct Block: Identifiable {
@@ -48,7 +54,7 @@ struct MarkdownReader: View {
     var body: some View {
         LazyVStack(alignment: .leading, spacing: 12) {
             if blocks == nil {
-                ProgressView().controlSize(.small).accessibilityLabel(tr("Formatando Markdown", "Formatting Markdown"))
+                BusyMark().accessibilityLabel(tr("Formatando Markdown", "Formatting Markdown"))
             } else if blocks?.isEmpty == true {
                 Text(verbatim: source)
             }
@@ -80,11 +86,16 @@ struct MarkdownReader: View {
             }
         }
         .environment(\.openURL, OpenURLAction { url in
-            ["https", "http"].contains(url.scheme?.lowercased() ?? "") ? .systemAction : .discarded
+            if url.scheme == "sharingmd", url.host == "memory", let visit,
+               titles[url.lastPathComponent] != nil {
+                visit(url.lastPathComponent)
+                return .handled
+            }
+            return ["https", "http"].contains(url.scheme?.lowercased() ?? "") ? .systemAction : .discarded
         })
-        .task(id: source) {
-            let text = source
-            let parsed = await Task.detached { Self.parse(text) }.value
+        .task(id: Input(source: source, titles: titles)) {
+            let text = source, links = titles
+            let parsed = await Task.detached { Self.parse(linkedMarkdown(text, titles: links)) }.value
             if !Task.isCancelled { blocks = parsed }
         }
     }

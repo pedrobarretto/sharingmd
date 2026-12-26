@@ -1,241 +1,188 @@
-import SwiftUI
 import SharingCore
-
-private struct Listing: Identifiable {
-    let id: String
-    let title: String
-    let description: String
-    let source: String
-    let symbol: String
-    var tokenEnv: String = ""
-
-    init(_ id: String, _ title: String, _ description: String, _ source: String, _ symbol: String) {
-        self.id = id
-        self.title = title
-        self.description = description
-        self.source = source
-        self.symbol = symbol
-    }
-
-    static var skills: [Listing] { [
-        Listing("frontend-design", "Frontend Design", tr("Crie interfaces web com direção visual própria.", "Create web interfaces with a distinctive visual style."), "anthropics/skills", "rectangle.3.group"),
-        Listing("figma", "Figma", tr("Leve componentes e estilos do Figma para o código.", "Turn Figma components and styles into code."), "openai/skills", "paintpalette"),
-        Listing("vercel-react-best-practices", tr("React e Next.js", "React and Next.js"), tr("Revise a performance de componentes e páginas.", "Review component and page performance."), "vercel-labs/agent-skills", "bolt"),
-        Listing("pdf", "PDF", tr("Extraia texto e tabelas, combine arquivos e preencha formulários.", "Extract text and tables, merge files, and fill out forms."), "anthropics/skills", "doc.richtext"),
-        Listing("gh-fix-ci", "GitHub Actions", tr("Investigue falhas nos testes de um pull request.", "Investigate failing tests on a pull request."), "openai/skills", "checkmark.circle"),
-        Listing("web-design-guidelines", "Web Design Guidelines", tr("Revise a acessibilidade e a usabilidade da interface.", "Review interface accessibility and usability."), "vercel-labs/agent-skills", "accessibility"),
-        Listing("docx", "Word", tr("Crie e edite documentos do Word.", "Create and edit Word documents."), "anthropics/skills", "doc.text")
-    ] }
-
-    private struct Connector: Decodable {
-        let id, title, pt, en, url: String
-        let tokenEnv: String?
-    }
-
-    private static let connectors: [Connector] = {
-        #if SHARINGMD_APP
-        guard let file = Bundle.main.resourceURL?.appendingPathComponent("Gateway/official-connectors.json") else { return [] }
-        #else
-        let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-            .appendingPathComponent("../../../src/official-connectors.json").standardizedFileURL
-        #endif
-        guard let data = try? Data(contentsOf: file) else { return [] }
-        return (try? JSONDecoder().decode([Connector].self, from: data)) ?? []
-    }()
-
-    static var servers: [Listing] {
-        connectors.map { entry in
-            var listing = Listing(entry.id, entry.title, tr(entry.pt, entry.en), entry.url, "powerplug")
-            listing.tokenEnv = entry.tokenEnv ?? ""
-            return listing
-        } + [Listing("playwright", "Playwright", tr("Automatize o navegador com Node.js.", "Automate the browser with Node.js."), "npx -y @playwright/mcp@latest", "globe")]
-    }
-}
+import SwiftUI
 
 struct Marketplace: View {
+    enum Tab { case catalog, github, command }
     let library: Library
     let kind: Kind
     let installed: Set<String>
-    let added: (String) -> Void
+    let added: (String, Int) -> Void
+    let openExisting: ((String) -> Void)?
     @Environment(\.dismiss) private var dismiss
-    enum Tab { case catalog, github, command, url }
-    @State var tab: Tab = .catalog
-    @State private var filter = ""
-    @State var input = ""
-    @State var command = ""
+    @State private var tab: Tab
+    @State private var input: String
+    @State private var command: String
     @State private var identifier = ""
     @State private var variables = ""
-    @State var result: RepositoryImport? = nil
-    @State var selected: Set<Int> = []
+    @State private var result: RepositoryImport?
+    @State private var options: ImportOptions?
+    @State private var remote: RemoteSkill?
+    @State private var selected: Set<Int>
+    @State private var catalogSelection = Set<String>()
     @State private var problem: String?
     @State private var download: Task<Void, Never>?
     @State private var saving = false
+    @FocusState private var field: Field?
+    private enum Field { case address, command, name, environment }
+
+    init(library: Library, kind: Kind, installed: Set<String>, openExisting: ((String) -> Void)? = nil,
+         added: @escaping (String, Int) -> Void, tab: Tab = .catalog, input: String = "", command: String = "",
+         result: RepositoryImport? = nil, selected: Set<Int> = []) {
+        self.library = library
+        self.kind = kind
+        self.installed = installed
+        self.added = added
+        self.openExisting = openExisting
+        _tab = State(initialValue: tab)
+        _input = State(initialValue: input)
+        _command = State(initialValue: command)
+        _result = State(initialValue: result)
+        _options = State(initialValue: result.map { ImportOptions($0.choices, installed: installed) })
+        _selected = State(initialValue: selected)
+    }
 
     private var skills: Bool { kind == .skills }
-    private var entries: [Listing] {
-        (skills ? Listing.skills : Listing.servers).filter {
-            filter.isEmpty || [$0.title, $0.id, $0.description, $0.source].joined(separator: " ").localizedCaseInsensitiveContains(filter)
+    private var listings: [Listing] { skills ? Listing.skills : Listing.servers }
+    private var allInstalled: Bool {
+        guard tab == .github, let result else { return false }
+        return result.choices.allSatisfy { installed.contains($0.name) }
+    }
+    private var count: Int {
+        switch tab {
+        case .catalog: catalogSelection.count
+        case .github:
+            if let remote { installed.contains(remote.id) ? 0 : 1 }
+            else { selected.count }
+        case .command: command.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? 0 : 1
         }
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            SheetHeading(title: skills ? tr("Adicionar skills", "Add skills") : tr("Adicionar servidor MCP", "Add MCP server"), symbol: kind.symbol)
-            Picker(tr("Origem", "Source"), selection: $tab) {
-                Text(tr("Catálogo", "Catalog")).tag(Tab.catalog)
-                Text("GitHub").tag(Tab.github)
-                if skills { Text("URL").tag(Tab.url) }
-                if !skills { Text(tr("Comando ou URL", "Command or URL")).tag(Tab.command) }
-            }
-            .labelsHidden().pickerStyle(.segmented).controlSize(.large).disabled(download != nil)
-            .onChange(of: tab) { problem = nil; filter = "" }
-            switch tab {
-            case .catalog: catalog
-            case .github: github
-            case .command: serverForm
-            case .url: RemoteSkill(library: library, installed: installed, added: added, saving: $saving)
-            }
-            if let problem { Notice(text: problem).fixedSize(horizontal: false, vertical: true) }
-            HStack(spacing: 12) {
-                if download != nil || saving {
-                    ProgressView().controlSize(.small)
-                    Text(saving ? tr("Processando…", "Working…") : tr("Buscando no GitHub…", "Searching GitHub…"))
-                } else {
-                    Text(skills ? tr("Importe apenas de fontes confiáveis.", "Only import from trusted sources.") : tr("Revise e ative em Agentes após adicionar.", "Review and enable under Agents after adding."))
-                        .font(.callout).foregroundStyle(Color.muted)
-                }
+        VStack(spacing: 0) {
+            HStack(spacing: 14) {
+                SheetHeading(title: kind.addTitle, symbol: kind.symbol)
                 Spacer()
-                Button(tr("Fechar", "Close")) { dismiss() }.buttonStyle(ActionStyle()).keyboardShortcut(.cancelAction)
-                    .disabled(saving)
-                if tab == .github, let result {
-                    Button(selected.isEmpty ? tr("Adicionar", "Add") : tr("Adicionar (\(selected.count))", "Add (\(selected.count))")) {
-                        save(selected.sorted().map { result.choices[$0] })
+                ChoiceBar(values: skills ? [.catalog, .github] : [.catalog, .github, .command], selection: $tab) { origin in
+                    switch origin {
+                    case .catalog: Text(tr("Catálogo", "Catalog"))
+                    case .github:
+                        HStack(spacing: 6) {
+                            ProviderIcon(.github, size: 18)
+                            Text(skills ? tr("GitHub ou URL", "GitHub or URL") : "GitHub")
+                        }
+                    case .command: Text(tr("Comando ou URL", "Command or URL"))
                     }
-                    .buttonStyle(ActionStyle(prominent: true)).disabled(selected.isEmpty)
-                } else if tab == .command {
-                    Button(tr("Adicionar", "Add")) {
-                        do { save([.server(try definition())]) } catch { problem = error.localizedDescription }
+                }.disabled(download != nil)
+            }
+            .padding(.horizontal, 24).padding(.vertical, 20)
+            .onChange(of: tab) { problem = nil }
+            Group {
+                switch tab {
+                case .catalog:
+                    if download == nil {
+                        Catalog(entries: listings, installed: installed, selection: $catalogSelection, browse: browse, open: open)
+                    } else {
+                        LoadingRows(label: tr("Baixando as pastas selecionadas…", "Downloading selected folders…"), count: 6)
                     }
-                    .buttonStyle(ActionStyle(prominent: true)).disabled(command.isEmpty)
+                case .github: github
+                case .command: serverForm
                 }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .padding(.horizontal, 24)
+            if let problem {
+                Notice(text: problem, close: { self.problem = nil }).padding(.horizontal, 24).padding(.vertical, 8)
+            }
+            Divider()
+            footer.padding(.horizontal, 24).padding(.vertical, 15)
         }
-        .padding(24).frame(width: 650, height: 540)
-        .background(Color.paper).foregroundStyle(Color.ink)
+        .frame(width: 780, height: 558)
+        .background(Color.surface).foregroundStyle(Color.ink)
         .disabled(saving).interactiveDismissDisabled(saving)
         .onDisappear { download?.cancel() }
     }
 
-    private var search: some View {
-        HStack {
-            Image(systemName: "magnifyingglass").foregroundStyle(Color.muted)
-            TextField(skills ? tr("Buscar skills", "Search skills") : tr("Buscar servidores", "Search servers"), text: $filter).textFieldStyle(.plain)
-            if !filter.isEmpty {
-                Button(tr("Limpar", "Clear"), systemImage: "xmark.circle.fill") { filter = "" }
-                    .labelStyle(.iconOnly).buttonStyle(.plain)
+    private var footer: some View {
+        HStack(spacing: 10) {
+            if saving || download != nil {
+                BusyMark()
+                Text(saving ? tr("Salvando na biblioteca…", "Saving to library…") :
+                        tr("Conferindo arquivos…", "Checking files…")).foregroundStyle(Color.muted)
+            } else if allInstalled {
+                Label(tr("Clique em um item para abri-lo na biblioteca.", "Click an item to open it in your library."), systemImage: "checkmark.circle")
+                    .font(.callout).foregroundStyle(Color.connected)
+            } else {
+                Image(systemName: "shield.lefthalf.filled").foregroundStyle(Color.muted)
+                Text(skills ? tr("Confira a origem e os scripts antes de usar.", "Check the source and scripts before use.") :
+                        tr("Revise o acesso em Agentes após adicionar.", "Review access under Agents after adding."))
+                    .font(.callout).foregroundStyle(Color.muted)
+            }
+            Spacer(minLength: 0)
+            Button(download == nil ? tr("Fechar", "Close") : tr("Cancelar", "Cancel")) {
+                if let download { download.cancel() } else { dismiss() }
+            }.buttonStyle(ActionStyle()).keyboardShortcut(.cancelAction)
+            if !allInstalled && download == nil && (tab != .github || result != nil || remote != nil) {
+                if let remote, tab == .github, installed.contains(remote.id) {
+                    Button(tr("Abrir na biblioteca", "Open in library")) { open(remote.id) }.primaryActionStyle()
+                } else {
+                    Button(action: install) {
+                        Label(count == 0 ? tr("Adicionar", "Add") : tr("Adicionar \(count)", "Add \(count)"), systemImage: "plus")
+                    }.primaryActionStyle().disabled(count == 0)
+                }
             }
         }
-        .padding(10).raisedSurface(radius: 9)
     }
 
-    @ViewBuilder private var catalog: some View {
-        search
-        ScrollView {
-            LazyVStack(spacing: 9) {
-                ForEach(entries) { listing in
-                    HStack(spacing: 14) {
-                        if !skills, Provider.server(listing.source) != nil {
-                            ProviderIcon(endpoint: listing.source)
-                        } else {
-                            Image(systemName: listing.symbol).font(.title2).foregroundStyle(Color.actionInk)
-                                .frame(width: 40, height: 40)
-                                .background(Color.vermilion.opacity(0.09), in: RoundedRectangle(cornerRadius: 10))
-                        }
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(listing.title).font(.headline)
-                            Text(listing.description).foregroundStyle(Color.muted)
-                            if skills {
-                                Button(listing.source) { tab = .github; input = listing.source; fetch(listing.source) }
-                                    .buttonStyle(.link).foregroundStyle(Color.actionInk).font(.callout).help(tr("Ver todas as skills deste repositório", "View all skills in this repository"))
-                            } else {
-                                if !listing.tokenEnv.isEmpty { Text(listing.tokenEnv).font(.caption.monospaced()) }
-                                Text(listing.source).font(.system(.caption, design: .monospaced)).foregroundStyle(Color.muted)
-                            }
-                        }
-                        Spacer()
-                        if installed.contains(listing.id) {
-                            Label(tr("Na biblioteca", "In library"), systemImage: "checkmark.circle").foregroundStyle(Color.connected)
-                        } else {
-                            Button(tr("Adicionar", "Add")) {
-                                if skills { fetch(listing.source, wanted: listing.id) }
-                                else {
-                                    do { save([.server(try ServerDefinition(input: listing.source, identifier: listing.id, variables: listing.tokenEnv))]) }
-                                    catch { problem = error.localizedDescription }
+    private var github: some View {
+        VStack(alignment: .leading, spacing: 13) {
+            HStack(spacing: 10) {
+                HStack(spacing: 8) {
+                    ProviderIcon(.github, size: 23)
+                    TextField(skills ? tr("autor/repositório, link de SKILL.md ou npx skills add…",
+                                          "owner/repository, SKILL.md link or npx skills add…")
+                              : tr("autor/repositório ou URL do GitHub", "owner/repository or GitHub URL"),
+                              text: Binding(get: { input }, set: { input = $0; resetSource() }))
+                        .textFieldStyle(.plain).font(.system(size: 14)).autocorrectionDisabled()
+                        .focused($field, equals: .address).onSubmit { fetch() }
+                    if !input.isEmpty {
+                        Button { input = ""; resetSource(); field = .address } label: {
+                            Image(systemName: "xmark.circle.fill").foregroundStyle(Color.muted)
+                        }.buttonStyle(.plain).accessibilityLabel(tr("Limpar", "Clear"))
+                    }
+                }.fieldSurface(focused: field == .address)
+                Button(action: fetch) {
+                    Label(tr("Buscar", "Search"), systemImage: "magnifyingglass")
+                }.buttonStyle(ActionStyle(result == nil && remote == nil ? .primary : .secondary))
+                    .disabled(input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }.disabled(download != nil)
+            if download != nil {
+                LoadingRows(label: tr("Procurando arquivos compatíveis…", "Looking for compatible files…"), count: 5)
+            } else if let result, let options {
+                ImportList(repository: result, options: options, selection: $selected, open: open)
+            } else if let remote {
+                SkillPreviewContents(preview: remote, installed: installed.contains(remote.id))
+            } else {
+                VStack(spacing: 18) {
+                    EmptyState(symbol: "folder", title: skills ? tr("Importar skills", "Import skills") : tr("Importar servidores", "Import servers"),
+                               detail: skills ?
+                               tr("Cole um repositório ou pasta pública para escolher skills e seus arquivos de apoio. Um link HTTPS direto importa só o arquivo.",
+                                  "Paste a public repository or folder to choose skills and their supporting files. A direct HTTPS link imports just one file.") :
+                               tr("Buscamos configurações em .mcp.json, mcp.json e server.json de repositórios públicos.",
+                                  "Search public repositories for .mcp.json, mcp.json and server.json configurations."))
+                    HStack {
+                        ForEach(skills ? ["anthropics/skills", "openai/skills", "vercel-labs/agent-skills"] : ["modelcontextprotocol/servers"], id: \.self) { repo in
+                            Button { browse(repo) } label: {
+                                HStack(spacing: 6) {
+                                    ProviderIcon(.github, size: 18)
+                                    Text(repo)
                                 }
-                            }
-                            .buttonStyle(ActionStyle()).accessibilityLabel(tr("Adicionar ", "Add ") + listing.title)
+                            }.buttonStyle(ActionStyle(.secondary, compact: true))
                         }
                     }
-                    .padding(14).raisedSurface()
-                }
-                if entries.isEmpty { Text(tr("Nenhum resultado", "No results")).foregroundStyle(Color.muted).padding() }
+                }.frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .disabled(download != nil)
-    }
-
-    @ViewBuilder private var github: some View {
-        HStack {
-            TextField(skills ? tr("autor/repositório, link ou npx skills add…", "owner/repository, link, or npx skills add…") : tr("autor/repositório ou link do GitHub", "owner/repository or GitHub link"), text: $input)
-                .textFieldStyle(.roundedBorder).controlSize(.large).autocorrectionDisabled()
-                .onSubmit { fetch(input) }
-                .onChange(of: input) { result = nil; selected = []; problem = nil; filter = "" }
-            Button(tr("Buscar", "Search")) { fetch(input) }.buttonStyle(ActionStyle(prominent: result == nil)).disabled(input.isEmpty)
-        }
-        .disabled(download != nil)
-        if let result {
-            search
-            ScrollView {
-                LazyVStack(spacing: 0) {
-                    ForEach(result.choices.indices, id: \.self) { index in
-                        let choice = result.choices[index]
-                        let exists = installed.contains(choice.name)
-                        if filter.isEmpty || (choice.name + " " + choice.detail).localizedCaseInsensitiveContains(filter) {
-                            Toggle(isOn: Binding(get: { selected.contains(index) }, set: { enabled in
-                                selected = selected.filter { result.choices[$0].name != choice.name }
-                                if enabled { selected.insert(index) }
-                            })) {
-                                VStack(alignment: .leading, spacing: 4) {
-                                    HStack {
-                                        Text(choice.name).font(.headline)
-                                        if exists { Text(tr("Na biblioteca", "In library")).font(.caption).foregroundStyle(Color.connected) }
-                                    }
-                                    Text(choice.detail).foregroundStyle(Color.muted).lineLimit(skills ? 2 : nil).help(choice.detail)
-                                    if case .server(let server) = choice {
-                                        DisclosureGroup(tr("Ver configuração", "View configuration")) {
-                                            Text(verbatim: server.json).font(.system(.caption, design: .monospaced))
-                                        }
-                                    }
-                                }.frame(maxWidth: .infinity, alignment: .leading)
-                            }
-                            .toggleStyle(.checkbox).disabled(exists).padding(12)
-                            Divider()
-                        }
-                    }
-                }
-            }.raisedSurface()
-        } else {
-            VStack(spacing: 14) {
-                Image(systemName: "folder.badge.magnifyingglass").font(.system(size: 36)).foregroundStyle(Color.actionInk)
-                Text(skills ? tr("Encontre as skills do repositório", "Find skills in this repository") : tr("Encontre os servidores do repositório", "Find servers in this repository")).font(.title3.bold())
-                Text(skills ? tr("Buscamos arquivos SKILL.md na branch padrão de repositórios públicos. Escolha quais pastas importar com seus arquivos de apoio.", "We look for SKILL.md files on the default branch of public repositories. Choose folders to import with their supporting files.") :
-                         tr("Buscamos configurações compatíveis em .mcp.json, mcp.json e server.json de repositórios públicos.", "We look for compatible configurations in .mcp.json, mcp.json, and server.json in public repositories."))
-                    .multilineTextAlignment(.center).lineSpacing(3).foregroundStyle(Color.muted).frame(maxWidth: 420)
-                let example = skills ? "anthropics/skills" : "modelcontextprotocol/servers"
-                Button(tr("Explorar ", "Explore ") + example) { input = example; fetch(example) }.buttonStyle(.link)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity).disabled(download != nil)
-        }
+        .onAppear { if result == nil && remote == nil { field = .address } }
     }
 
     private func definition() throws -> ServerDefinition {
@@ -244,75 +191,141 @@ struct Marketplace: View {
 
     private var serverForm: some View {
         let server = try? definition()
-        return VStack(alignment: .leading, spacing: 12) {
+        return VStack(alignment: .leading, spacing: 14) {
             TextField(tr("npx -y @playwright/mcp@latest ou https://…", "npx -y @playwright/mcp@latest or https://…"), text: $command)
+                .font(.system(size: 14)).focused($field, equals: .command).fieldSurface(focused: field == .command)
                 .onChange(of: command) { problem = nil }
                 .onChange(of: variables) { problem = nil }
                 .onChange(of: identifier) { problem = nil }
-            HStack {
-                VStack(alignment: .leading) {
-                    Text(tr("Identificador", "Identifier")).font(.headline)
-                    TextField(server?.name ?? tr("Automático", "Automatic"), text: $identifier).accessibilityLabel(tr("Identificador", "Identifier"))
+            HStack(spacing: 14) {
+                VStack(alignment: .leading, spacing: 7) {
+                    Text(tr("Identificador", "Identifier")).fontWeight(.medium)
+                    TextField(server?.name ?? tr("Automático", "Automatic"), text: $identifier)
+                        .focused($field, equals: .name).fieldSurface(focused: field == .name)
                 }
-                VStack(alignment: .leading) {
-                    Text(tr("Variáveis de ambiente", "Environment variables")).font(.headline)
+                VStack(alignment: .leading, spacing: 7) {
+                    Text(tr("Variáveis de ambiente", "Environment variables")).fontWeight(.medium)
                     TextField(tr("Opcional, só os nomes", "Optional, names only"), text: $variables)
+                        .focused($field, equals: .environment).fieldSurface(focused: field == .environment)
                 }
             }
-            Text(tr("Não cole senhas ou tokens. O comando só será executado pelo agente após a ativação.", "Never paste passwords or tokens. The agent runs the command only after activation."))
+            Text(tr("Use nomes de variáveis. Nunca cole senhas ou tokens. O comando só roda após a ativação.",
+                    "Use variable names. Never paste passwords or tokens. Commands only run after activation."))
                 .font(.callout).foregroundStyle(Color.muted)
-            ScrollView {
-                Text(verbatim: server?.json ?? tr("A configuração aparecerá aqui.", "Your configuration will appear here."))
-                    .font(.system(.body, design: .monospaced)).textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading).padding(14)
-            }.raisedSurface()
-        }
-        .controlSize(.large).textFieldStyle(.roundedBorder).autocorrectionDisabled()
+            if let server {
+                HStack {
+                    ProviderIcon(endpoint: server.summary, size: 30, name: server.name)
+                    Text(verbatim: server.name).font(.headline)
+                    if installed.contains(server.name) { Badge(tr("Nome em uso", "Name in use"), .warning) }
+                    Spacer()
+                    Badge("JSON")
+                }
+                ScrollView {
+                    Text(verbatim: server.json).font(.body.monospaced()).lineSpacing(3).textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(13)
+                }.background(Color.well, in: RoundedRectangle(cornerRadius: 12))
+            } else {
+                EmptyState(symbol: "curlybraces", title: tr("Prévia da configuração", "Configuration preview"),
+                           detail: tr("Cole um comando ou endereço para conferir o JSON.", "Paste a command or address to review the JSON."))
+                    .frame(maxHeight: .infinity)
+            }
+        }.autocorrectionDisabled().onAppear { field = .command }
     }
 
-    private func fetch(_ text: String, wanted: String? = nil) {
-        guard download == nil else { return }
+    private func open(_ name: String) {
+        let id = kind.rawValue + "/" + name
+        if let openExisting { openExisting(id) } else { added(id, 0) }
+        dismiss()
+    }
+
+    private func resetSource() {
         result = nil
-        problem = nil
+        options = nil
         selected = []
-        filter = ""
+        problem = nil
+        remote = nil
+    }
+
+    private func browse(_ address: String) {
+        input = address
+        tab = .github
+        fetch()
+    }
+
+    private func fetch() {
+        let address = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard download == nil, !saving, !address.isEmpty else { return }
+        resetSource()
         download = Task {
             defer { download = nil }
             do {
-                let source = try GitHubSource(text)
-                let repo = try await RepositoryImport(source, kind: kind)
-                try Task.checkCancellation()
-                if let wanted {
-                    let matches = repo.choices.filter { $0.name == wanted }
-                    guard matches.count == 1 else { throw Failure(tr("Skill indisponível. Explore o repositório pelo GitHub.", "Skill unavailable. Browse the repository on GitHub.")) }
-                    save(matches, retaining: repo)
-                } else {
-                    result = repo
-                    let requested = source.requested
-                    selected = Set(repo.choices.indices.filter {
-                        let name = repo.choices[$0].name
-                        return !installed.contains(name) && (requested.isEmpty ? repo.choices.count == 1 : requested.contains(name))
-                    })
-                    if !requested.isSubset(of: Set(repo.choices.map(\.name))) {
-                        problem = tr("Algumas skills do comando não foram encontradas. Confira a seleção.", "Some skills from the command weren’t found. Check your selection.")
+                let source: GitHubSource
+                if let root = try? GitHubSource(address) { source = root }
+                else if skills && address.lowercased().hasPrefix("https://") {
+                    switch try await SkillPreview.fetch(address, home: library.home) {
+                    case .file(let file): remote = file; return
+                    case .folder(let folder): source = folder
                     }
+                } else {
+                    throw Failure(tr("Use autor/repositório ou um link público válido.", "Use owner/repository or a valid public link."))
+                }
+                let repo = try await RepositoryImport(source, kind: kind)
+                let options = ImportOptions(repo.choices, installed: installed)
+                try Task.checkCancellation()
+                result = repo
+                self.options = options
+                selected = options.initial(source.requested)
+                if !source.requested.isSubset(of: Set(repo.choices.map(\.name))) {
+                    problem = tr("Algumas skills do comando não foram encontradas. Confira a seleção.", "Some skills in the command weren’t found. Check your selection.")
                 }
             } catch { if !Task.isCancelled { problem = error.localizedDescription } }
         }
     }
 
-    private func save(_ choices: [ImportChoice], retaining repo: RepositoryImport? = nil) {
-        guard let first = choices.first, !saving else { return }
-        saving = true
+    private func install() {
+        guard !saving, download == nil, count > 0 else { return }
         problem = nil
-        let store = library
-        Task {
-            defer { saving = false }
+        if tab == .catalog {
+            let entries = listings.filter { catalogSelection.contains($0.id) }
+            download = Task {
+                defer { download = nil }
+                do {
+                    let batch = try await Listing.resolve(entries)
+                    try Task.checkCancellation()
+                    await save(batch.choices, retaining: batch.sources)
+                } catch { if !Task.isCancelled { problem = error.localizedDescription } }
+            }
+        } else if tab == .github, let result {
+            let choices = selected.sorted().compactMap { result.choices.indices.contains($0) ? result.choices[$0] : nil }
+            saving = true
+            Task { await save(choices, retaining: [result]) }
+        } else if tab == .github, let remote {
+            saving = true
+            Task {
+                defer { saving = false }
+                do {
+                    try await remote.install(input.trimmingCharacters(in: .whitespacesAndNewlines), home: library.home)
+                    added("skills/" + remote.id, 1)
+                    dismiss()
+                } catch { problem = error.localizedDescription }
+            }
+        } else if tab == .command {
             do {
-                try await Task.detached { try withExtendedLifetime(repo) { try store.install(choices) } }.value
-                added(first.id)
-                dismiss()
+                let server = try definition()
+                saving = true
+                Task { await save([.server(server)]) }
             } catch { problem = error.localizedDescription }
         }
+    }
+
+    private func save(_ choices: [ImportChoice], retaining repos: [RepositoryImport] = []) async {
+        saving = true
+        defer { saving = false }
+        guard let first = choices.first else { return }
+        do {
+            try await library.perform { store in try withExtendedLifetime(repos) { try store.install(choices) } }
+            added(first.id, choices.count)
+            dismiss()
+        } catch { problem = error.localizedDescription }
     }
 }

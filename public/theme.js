@@ -17,7 +17,7 @@
     const theme = dark ? 'dark' : 'light'
     const changing = root.dataset.theme && root.dataset.theme !== theme
     root.dataset.theme = theme
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#191a18' : '#faf9f6')
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#161719' : '#fbfbfc')
     for (const button of document.querySelectorAll('[data-appearance-choice]')) {
       button.setAttribute('aria-pressed', String(preference === button.dataset.appearanceChoice))
     }

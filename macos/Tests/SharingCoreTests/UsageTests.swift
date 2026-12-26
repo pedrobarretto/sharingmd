@@ -99,3 +99,28 @@ extension UsageTests {
         XCTAssertEqual(report.events.filter { $0.kind == .mcp }.count, 5)
     }
 }
+
+extension UsageTests {
+    func testPartialScanDistinguishesMalformedAndLargeRecordsAndResumesAfterThem() async throws {
+        let home = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? fm.removeItem(at: home) }
+        let library = Library(home: home, user: home)
+        let root = home.appendingPathComponent(".codex/sessions")
+        try directory(root)
+        let now = Date()
+        let stamp = now.addingTimeInterval(-5).ISO8601Format(.init(includingFractionalSeconds: true))
+        let valid = #"{"timestamp":"\#(stamp)","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"total_tokens":100},"last_token_usage":{"input_tokens":90,"cached_input_tokens":60,"output_tokens":10}}}}"#
+        let bad = valid.replacingOccurrences(of: "total_tokens\":100", with: "total_tokens\":110")
+            .replacingOccurrences(of: "cached_input_tokens\":60", with: "cached_input_tokens\":999")
+        let large = String(repeating: "x", count: 3 * 1024 * 1024)
+        try [large, #"{"type":"token_count""#, bad, valid].joined(separator: "\n")
+            .write(to: root.appendingPathComponent("test.jsonl"), atomically: false, encoding: .utf8)
+        let report = try await library.scanUsage(now: now)
+        XCTAssertTrue(report.all.partial)
+        XCTAssertEqual(report.all.issues.oversized, 1)
+        XCTAssertEqual(report.all.issues.malformed, 1)
+        XCTAssertEqual(report.all.issues.invalidCounts, 1)
+        XCTAssertEqual(report.all.tokens[.codex]?.values.first?.total, 100)
+        XCTAssertEqual(report.agents[.claude]?.partial, false)
+    }
+}

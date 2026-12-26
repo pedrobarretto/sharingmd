@@ -1,3 +1,4 @@
+import { serverMark, skillMark } from './providers.js'
 import { tr, locale } from './language.js'
 import { columns, legend, table } from './charts.js'
 // Loaded only in the local app. Keep view preferences across agent reviews and reapplies.
@@ -37,11 +38,12 @@ export async function configureAgent(key, ui) {
   const { gateway, disabledSkills, disabledServers, denied, cacheSeconds } = previous
   const mode = (value, title, caption) =>
     `<label class="gw-choice"><input type="radio" name="mode" value="${value}" ${gateway === (value === 'gateway') ? 'checked' : ''}><span>${title}<small>${caption}</small></span></label>`
-  const check = (name, value, disabled, note = '') =>
-    `<label class="gw-choice"><input type="checkbox" name="${name}" value="${esc(value)}" ${disabled.includes(value) ? '' : 'checked'}><span>${esc(value)}</span>${note}</label>`
+  const check = (name, value, disabled, note = '', mark = '') =>
+    `<label class="gw-choice"><input type="checkbox" name="${name}" value="${esc(value)}" ${disabled.includes(value) ? '' : 'checked'}>${mark}<span>${esc(value)}</span>${note}</label>`
   const group = (title, items, name, disabled, empty) =>
     `<details class="gw-group"><summary>${icon('chevron-right', 15)}<strong>${title}</strong><span></span></summary>
-      ${items.map((item) => check(name, item.id, disabled)).join('') || '<small>' + empty + '</small>'}</details>`
+      ${items.length ? `<div class="gw-bulk"><input type="search" aria-label="${tr('Filtrar', 'Filter')} ${title}" placeholder="${tr('Filtrar', 'Filter')} ${title.toLowerCase()}"><button type="button"></button></div>` : ''}
+      ${items.map((item) => check(name, item.id, disabled, '', name === 'skill' ? skillMark(item.id) : serverMark(item))).join('') || '<small>' + empty + '</small>'}</details>`
   const native = data.agents.find((a) => a.id === key).review?.external || []
   const hint = (server, tool) => {
     const size = sizes[server]?.[tool]
@@ -102,6 +104,23 @@ export async function configureAgent(key, ui) {
   const groups = [...form.querySelectorAll('.gw-group')]
   const unchecked = (section) => [...section.querySelectorAll('[type=checkbox]:not(:checked)')].map((input) => input.value)
   const chosen = (name) => [...form.querySelectorAll(`[name=${name}]:checked`)].map((input) => input.value)
+  const visible = (section) => [...section.querySelectorAll('.gw-choice:not([hidden]) [type=checkbox]')]
+  for (const section of groups.filter((group) => group.querySelector('.gw-bulk'))) {
+    const search = section.querySelector('[type=search]')
+    search.oninput = () => {
+      const terms = ui.normalize(search.value).split(/\s+/)
+      for (const row of section.querySelectorAll('.gw-choice')) {
+        const id = row.querySelector('input').value
+        row.hidden = !terms.every((term) => ui.normalize(id).includes(term))
+      }
+    }
+    section.querySelector('button').onclick = () => {
+      const boxes = visible(section)
+      const on = boxes.some((box) => !box.checked)
+      for (const box of boxes) box.checked = on
+      update()
+    }
+  }
   const update = () => {
     const direct = form.elements.mode.value !== 'gateway'
     form.querySelector('#gw-rules').hidden = direct
@@ -113,6 +132,13 @@ export async function configureAgent(key, ui) {
       const { server } = section.dataset
       const boxes = section.querySelectorAll('[type=checkbox]')
       if (!server) {
+        const action = section.querySelector('.gw-bulk button')
+        if (action) {
+          const shown = visible(section)
+          action.disabled = !shown.length
+          action.textContent = (shown.some((box) => !box.checked)
+            ? tr('Selecionar', 'Select') : tr('Desmarcar', 'Deselect')) + ' (' + shown.length + ')'
+        }
         section.querySelector('summary span').textContent = tr(`${boxes.length - unchecked(section).length} de ${boxes.length}`, `${boxes.length - unchecked(section).length} of ${boxes.length}`)
         continue
       }

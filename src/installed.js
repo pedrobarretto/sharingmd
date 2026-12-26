@@ -236,7 +236,7 @@ export function parseCodexStatus(stdout, name) {
 async function cli(agent, args, cwd) {
   const { stdout } = await run(agent, ['mcp', ...args], {
     cwd,
-    timeout: 20000,
+    timeout: 10000,
     env: { ...process.env, NO_COLOR: '1' },
   })
   return stdout
@@ -246,20 +246,31 @@ export async function installedStatus() {
   const { servers } = installedServers()
   const statuses = {}
   const remote = servers.filter((s) => s.remote && !s.managed)
-  let codex
-  for (const server of remote) {
-    const id = server.agent + '/' + (server.project ?? '') + '/' + server.name
-    try {
-      if (server.agent === 'codex') {
-        codex ??= cli('codex', ['list', '--json'], homedir())
-        statuses[id] = parseCodexStatus(await codex, server.name)
-      } else {
+  // Codex returns its whole inventory in one call. Bound simultaneous Claude
+  // processes so one slow login cannot hold up every other server.
+  const pending = remote.filter((s) => s.agent === 'claude').values()
+  const id = (server) => server.agent + '/' + (server.project ?? '') + '/' + server.name
+  const failure = (error) => error.code === 'ENOENT' ? 'unavailable' : 'failed'
+  async function claude() {
+    for (const server of pending) {
+      try {
         const cwd = server.project && stat(server.project)?.isDirectory() ? server.project : homedir()
-        statuses[id] = parseClaudeStatus(await cli('claude', ['get', server.name], cwd))
+        statuses[id(server)] = parseClaudeStatus(await cli('claude', ['get', server.name], cwd))
+      } catch (error) {
+        statuses[id(server)] = failure(error)
       }
-    } catch (error) {
-      statuses[id] = error.code === 'ENOENT' ? 'unavailable' : 'failed'
     }
   }
+  async function codex() {
+    const servers = remote.filter((s) => s.agent === 'codex')
+    if (!servers.length) return
+    try {
+      const output = await cli('codex', ['list', '--json'], homedir())
+      for (const server of servers) statuses[id(server)] = parseCodexStatus(output, server.name)
+    } catch (error) {
+      for (const server of servers) statuses[id(server)] = failure(error)
+    }
+  }
+  await Promise.all([codex(), claude(), claude(), claude()])
   return statuses
 }

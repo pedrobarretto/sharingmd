@@ -90,7 +90,19 @@ test('only an authenticated local request can read usage, even with a busy libra
   writeFileSync(join(codex, 'bad.jsonl'), '{"type":"mcp_tool_call_end"\n' + 'x'.repeat(2200000) + '\n')
   const result = await (await request(server.sessionToken, { agent: 'codex' })).json()
   assert.equal(result.partial, true)
+  assert.deepEqual(result.issues, { unreadable: 0, invalid: 1, oversized: 1, limited: false })
   assert.equal(result.totals.mcps, 3)
+  const extra = join(codex, 'new.jsonl')
+  writeFileSync(extra, JSON.stringify({ timestamp: new Date().toISOString(), type: 'event_msg',
+    payload: { type: 'item_completed', item: { type: 'McpToolCall', server: 'added', tool: 'test', status: 'completed', id: 'added' } },
+  }))
+  const ask = async (filters) => (await request(server.sessionToken, filters)).json()
+  const cached = await ask({ server: 'added' })
+  assert.equal(cached.totals.mcps, 0)
+  const [fresh, combined] = await Promise.all([ask({ agent: 'codex', refresh: true }), ask({ server: 'added', refresh: true })])
+  assert.equal(fresh.totals.mcps, 4)
+  assert.equal(combined.totals.mcps, 1)
+  rmSync(extra)
   assert.doesNotMatch(JSON.stringify(result), /secret/)
 })
 
@@ -138,6 +150,7 @@ test('tokens are counted once per request, and results by size, without keeping 
     codex: { requests: 3, input: 900, cached: 1800, output: 150 },
   })
   const sum = (kind) => daily.reduce((total, row) => total + row[kind], 0)
+  assert.equal(sum('requests'), tokens.claude.requests + tokens.codex.requests)
   assert.deepEqual([sum('input'), sum('cached'), sum('output')], [1320, 11800, 230])
   assert.equal(mcps.find(({ name }) => name === 'docs').size, 606)
   assert.equal(tools.find(({ name }) => name === 'docs / search').size, 600)

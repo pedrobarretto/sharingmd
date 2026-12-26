@@ -1,0 +1,98 @@
+[
+  {
+    "id": "frontend-design",
+    "title": "Frontend Design",
+    "repository": "anthropics/skills",
+    "folder": "skills/frontend-design",
+    "pt": "Crie interfaces com uma linguagem visual própria.",
+    "en": "Design and build distinctive web interfaces."
+  },
+  {
+    "id": "figma",
+    "title": "Figma",
+    "repository": "openai/skills",
+    "folder": "skills/.curated/figma",
+    "pt": "Leve componentes e estilos do Figma para o código.",
+    "en": "Turn Figma components and styles into code."
+  },
+  {
+    "id": "vercel-react-best-practices",
+    "title": "React & Next.js",
+    "repository": "vercel-labs/agent-skills",
+    "folder": "skills/react-best-practices",
+    "pt": "Encontre gargalos de desempenho em páginas e componentes.",
+    "en": "Find performance issues in pages and components."
+  },
+  {
+    "id": "gh-fix-ci",
+    "title": "GitHub Actions",
+    "repository": "openai/skills",
+    "folder": "skills/.curated/gh-fix-ci",
+    "pt": "Investigue falhas nos testes de um pull request.",
+    "en": "Investigate failing checks on a pull request."
+  },
+  {
+    "id": "web-design-guidelines",
+    "title": "Web Design Guidelines",
+    "repository": "vercel-labs/agent-skills",
+    "folder": "skills/web-design-guidelines",
+    "pt": "Revise a acessibilidade e a usabilidade da interface.",
+    "en": "Review interface accessibility and usability."
+  },
+  {
+    "id": "webapp-testing",
+    "title": "Playwright",
+    "repository": "anthropics/skills",
+    "folder": "skills/webapp-testing",
+    "pt": "Teste fluxos de navegação em aplicativos locais.",
+    "en": "Test user journeys in local web apps."
+  },
+  {
+    "id": "linear",
+    "title": "Linear",
+    "repository": "openai/skills",
+    "folder": "skills/.curated/linear",
+    "pt": "Organize tarefas, ciclos e projetos no Linear.",
+    "en": "Manage issues, cycles and projects in Linear."
+  },
+  {
+    "id": "vercel-react-native-skills",
+    "title": "React Native",
+    "repository": "vercel-labs/agent-skills",
+    "folder": "skills/react-native-skills",
+    "pt": "Revise listas e animações em React Native e Expo.",
+    "en": "Improve lists and animations in React Native and Expo."
+  },
+  {
+    "id": "pdf",
+    "title": "PDF",
+    "repository": "anthropics/skills",
+    "folder": "skills/pdf",
+    "pt": "Extraia texto e tabelas ou combine arquivos PDF.",
+    "en": "Extract text and tables or combine PDF files."
+  },
+  {
+    "id": "docx",
+    "title": "Word",
+    "repository": "anthropics/skills",
+    "folder": "skills/docx",
+    "pt": "Crie e edite documentos do Word.",
+    "en": "Create and edit Word documents."
+  },
+  {
+    "id": "cloudflare-deploy",
+    "title": "Cloudflare",
+    "repository": "openai/skills",
+    "folder": "skills/.curated/cloudflare-deploy",
+    "pt": "Publique aplicativos no Workers e no Pages.",
+    "en": "Deploy apps to Workers and Pages."
+  },
+  {
+    "id": "sentry",
+    "title": "Sentry",
+    "repository": "openai/skills",
+    "folder": "skills/.curated/sentry",
+    "pt": "Investigue erros de produção no Sentry.",
+    "en": "Investigate production errors in Sentry."
+  }
+]

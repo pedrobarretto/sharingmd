@@ -103,11 +103,11 @@ async function discover(peer) {
 }
 
 // Exercise the real transport without invoking any tools or exposing SDK errors.
-export async function verifyLogin(id, config) {
+async function listAvailable(id, config, requireLogin) {
   let peer
   try {
     peer = await open(id, config)
-    if (!peer.oauth) return false
+    if (requireLogin && !peer.oauth) return false
     const tools = await Promise.race([discover(peer), delay(8000, null, { ref: false })])
     return tools?.map((tool) => tool.name)
   } catch {
@@ -115,6 +115,15 @@ export async function verifyLogin(id, config) {
   } finally {
     await peer?.close().catch(() => {})
   }
+}
+
+export function verifyLogin(id, config) {
+  return listAvailable(id, config, true)
+}
+
+// Caller supplies the already approved, version-checked definition, never a command from the UI.
+export function probeTools(id, config) {
+  return listAvailable(id, config, false)
 }
 
 export async function serveGateway(agent) {

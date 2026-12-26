@@ -21,6 +21,7 @@ const sources = {
     'src',
     'package.json',
     'package-lock.json',
+    'assets/providers',
     'assets/sharingmd-avatar.png',
     'assets/sharingmd-dark.png',
     'LICENSE',

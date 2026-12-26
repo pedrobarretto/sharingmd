@@ -72,42 +72,56 @@ private enum Panel: Identifiable {
     }
 }
 
-private enum Page: Equatable {
-    case library(Kind), graph, usage, installed, agents, sync
+private struct Query: Equatable {
+    let kind: Kind
+    let text: String
+    let revision: Int
+}
 
-    var title: String {
-        switch self {
-        case .library(let kind): kind.title
-        case .graph: tr("Grafo de memórias", "Memory graph")
-        case .usage: tr("Uso", "Usage")
-        case .installed: tr("MCPs instalados", "Installed MCPs")
-        case .agents: tr("Agentes", "Agents")
-        case .sync: tr("Sincronização", "Sync")
-        }
-    }
+private struct Target {
+    let page: Page
+    let id: String?
 }
 
 struct LibraryView: View {
-    @EnvironmentObject private var updates: AppUpdates
     @Binding var appearance: Appearance
-    @AppStorage(AppLanguage.key) private var language = AppLanguage.preferred
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduced
     private let library: Library
     @Environment(\.scenePhase) private var phase
     @State private var kind: Kind
     @State private var page: Page
-    @State private var pending: Page?
+    @State private var pending: Target?
+    @AppStorage("sidebarVisible") private var sidebarVisible = true
+    @AppStorage("browserWidth") private var browserWidth = 324.0
     @State private var hasChanges = false
     @State private var working = false
-    @State private var requestedAgent: Agent?
-    @FocusState private var searchFocused: Bool
-    @State private var items: [Item] = []
+    @State private var requestedAgent: AccessTarget?
+    @State private var requestedDevice = ""
+    @State private var checks = ConnectionChecks()
+    @State private var usageCache = UsageCache()
+    @State private var index = LibrarySearch([])
+    @State private var revision = 0
+    @State private var hits: [Item] = []
+    @State private var searching = false
+    @State private var selecting = false
+    @State private var marked: Set<String> = []
+    @State private var refreshPending = false
+    @State private var focusAfterRefresh: String?
+    @State private var loadError: String?
+    private var showsLoadErrorInline: Bool {
+        if page == .status { return true }
+        if case .library = page { return items.isEmpty }
+        return false
+    }
+    @State private var warning: String?
     @State private var selection: String?
     @State private var filter = ""
+    @State private var lastQuery = ""
     @State private var panel: Panel?
-    @State private var deletion: Item?
+    @State private var deletion: [Item] = []
     @State private var problem: String?
+    @State private var receipt: String?
     @State private var loading = false
     @State private var initialized = false
     @State private var importing = false
@@ -118,19 +132,17 @@ struct LibraryView: View {
     @State private var lastChecked: Date?
 
     init(appearance: Binding<Appearance>, library: Library = Library(), initialKind: Kind? = nil,
-         initialSelection: String? = nil) {
+         initialSelection: String? = nil, initialPage: Page? = nil) {
         _appearance = appearance
         self.library = library
         _kind = State(initialValue: initialKind ?? .memories)
         _selection = State(initialValue: initialSelection)
-        _page = State(initialValue: initialKind.map(Page.library) ?? .usage)
+        _page = State(initialValue: initialPage ?? initialKind.map(Page.library) ?? .usage)
     }
 
-    private var visible: [Item] {
-        items.filter {
-            $0.kind == kind && (filter.isEmpty || [$0.name, $0.title, $0.body].contains { $0.localizedCaseInsensitiveContains(filter) })
-        }
-    }
+    private var items: [Item] { index.items }
+    private var category: [Item] { index.grouped[kind] ?? [] }
+    private var visible: [Item] { filter.isEmpty ? category : hits }
     private var selected: Item? { visible.first { $0.id == selection } }
 
     var body: some View {
@@ -149,7 +161,7 @@ struct LibraryView: View {
         .task {
             while !Task.isCancelled {
                 if automaticSync && page != .sync && page != .agents && !working &&
-                    !loading && !importing && panel == nil && deletion == nil && Date() >= nextSync {
+                    !loading && !importing && panel == nil && deletion.isEmpty && !selecting && !searching && Date() >= nextSync {
                     await checkForChanges()
                 }
                 do { try await Task.sleep(for: .seconds(2)) } catch { return }
@@ -160,50 +172,45 @@ struct LibraryView: View {
             switch destination {
             case .editor(let draft):
                 Editor(library: library, draft: draft) { item in
-                    items.removeAll { $0.id == item.id }
-                    items.insert(item, at: 0)
-                    navigate(to: .library(item.kind))
-                    filter = ""
-                    selection = item.id
-                    scheduleSync()
+                    navigate(to: .library(item.kind), id: item.id)
+                    didSave(item.id)
                 }
             case .memoryImport:
-                MemoryImportView(library: library) { id in
-                    filter = ""
-                    selection = id
-                    scheduleSync()
-                }
+                MemoryImportView(library: library, imported: didSave)
             case .marketplace:
-                Marketplace(library: library, kind: kind, installed: Set(items.filter { $0.kind == kind }.map(\.name))) { id in
-                    filter = ""
-                    selection = id
-                    scheduleSync()
-                }
+                Marketplace(library: library, kind: kind, installed: Set(category.map(\.name)),
+                            openExisting: { navigate(to: .library(kind), id: $0) }, added: { id, count in
+                    didSave(id)
+                    receipt = count == 1 ? tr("Item adicionado à biblioteca", "Added to library")
+                        : tr("\(count) itens adicionados à biblioteca", "Added \(count) items to library")
+                })
             }
         }
-        .confirmationDialog(tr("Mover para a lixeira local?", "Move to local trash?"), isPresented: Binding(
-            get: { deletion != nil }, set: { if !$0 { deletion = nil } }
-        ), titleVisibility: .visible, presenting: deletion) { item in
-            Button(tr("Mover para a lixeira", "Move to trash"), role: .destructive) {
-                do { try library.remove(item); scheduleSync(); refresh() }
-                catch { problem = error.localizedDescription }
-            }
-        } message: { item in
-            Text(tr("A exclusão de “\(item.title)” será enviada na próxima sincronização Git.", "The next Git sync will propagate the deletion of “\(item.title)”."))
-        }
-        .alert(tr("Não foi possível concluir", "Couldn’t complete the operation"), isPresented: Binding(
-            get: { problem != nil }, set: { if !$0 { problem = nil } }
-        )) {
-            Button("OK") { problem = nil }
-        } message: { Text(problem ?? "") }
-        .onChange(of: kind) { _, value in
-            filter = ""
-            if !items.contains(where: { $0.id == selection && $0.kind == value }) {
-                selection = items.first { $0.kind == value }?.id
+        .sheet(isPresented: $searching) {
+            QuickSearch(index: index, navigate: { navigate(to: $0) }) { item in
+                navigate(to: .library(item.kind), id: item.id)
             }
         }
-        .onChange(of: filter) {
-            if selected == nil { selection = visible.first?.id }
+        .sheet(isPresented: Binding(get: { !deletion.isEmpty }, set: { if !$0 { deletion = [] } })) {
+            if let first = deletion.first {
+                let subject = deletion.count == 1 ? "“\(first.title)”" : tr("\(deletion.count) itens", "\(deletion.count) items")
+                ConfirmAction(title: tr("Excluir \(subject)?", "Delete \(subject)?"),
+                              message: tr("Os arquivos vão para a lixeira local do SharingMD. A próxima sincronização pelo Git também os removerá dos outros dispositivos.",
+                                          "Files move to the local SharingMD trash. The next Git sync will also remove them from other devices."),
+                              button: tr("Mover para a lixeira", "Move to trash"),
+                              items: deletion.count > 1 ? deletion : [],
+                              onCancel: { deletion = [] }, onConfirm: { remove(deletion) })
+            }
+        }
+        .task(id: Query(kind: kind, text: filter, revision: revision)) {
+            guard initialized else { return }
+            let matches = filter.isEmpty ? category : await index.search(filter, kind: kind)
+            guard !Task.isCancelled else { return }
+            hits = matches
+            if (!filter.isEmpty && filter != lastQuery) || !matches.contains(where: { $0.id == selection }) {
+                selection = matches.first?.id
+            }
+            lastQuery = filter
         }
         .onChange(of: scheme, initial: true) { _, value in Artwork.updateDock(value) }
         .onChange(of: phase) { _, newPhase in
@@ -216,74 +223,140 @@ struct LibraryView: View {
         panel = kind == .memories ? .editor(Draft(kind)) : .marketplace
     }
 
-    private func navigate(to destination: Page) {
-        guard destination != page, !working else { return }
+    private func navigate(to destination: Page, id: String? = nil) {
+        guard (destination != page || id != nil) && !working else { return }
         if hasChanges {
-            pending = destination
+            pending = Target(page: destination, id: id)
             return
         }
+        marked.removeAll()
+        warning = nil
+        selecting = false
+        if page == .installed { requestedDevice = "" }
         page = destination
-        if case .library(let category) = destination { kind = category }
+        if case .library(let category) = destination {
+            if category != kind || id != nil {
+                kind = category
+                filter = ""
+                selection = id ?? index.grouped[category]?.first?.id
+            }
+        }
+    }
+
+    private func remove(_ targets: [Item]) {
+        deletion = []
+        importing = true
+        Task {
+            do {
+                try await library.perform { try $0.remove(targets) }
+                marked.removeAll()
+                selecting = false
+                receipt = tr("Arquivos movidos para a lixeira local", "Moved to local trash")
+                scheduleSync()
+            } catch { problem = error.localizedDescription }
+            importing = false
+            refresh()
+        }
+    }
+
+    private func didSave(_ id: String) {
+        filter = ""
+        focusAfterRefresh = id
+        scheduleSync()
     }
 
     private var columns: some View {
-        NavigationSplitView {
-            sidebar
-                .navigationSplitViewColumnWidth(min: 216, ideal: 224, max: 276)
-        } detail: {
-            // Keep the detail host stable while AppKit removes the library split view.
+        HStack(spacing: 0) {
+            if sidebarVisible {
+                Sidebar(library: library, page: page, grouped: index.grouped, syncing: syncing, syncIssue: syncIssue,
+                        editing: hasChanges || importing || panel != nil, appearance: $appearance,
+                        navigate: { navigate(to: $0) }, search: { searching = true })
+                    .frame(width: 216)
+                    .background(Color.well)
+                    .disabled(working)
+                Divider()
+            }
             GeometryReader { available in
                 workspace(width: available.size.width)
                     .frame(width: available.size.width, height: available.size.height)
-                    // Fade the new page without keeping a departing HSplitView alive.
                     .keyframeAnimator(initialValue: 1.0, trigger: page) { content, opacity in
                         content.opacity(opacity)
                     } keyframes: { _ in
-                        MoveKeyframe(reduced ? 1.0 : 0.65)
+                        MoveKeyframe(reduced ? 1.0 : 0.75)
                         CubicKeyframe(1.0, duration: 0.16)
                     }
             }
-            .background(Color.paper)
-            .navigationTitle(page.title)
+            .background(Color.surface)
         }
-        .navigationSplitViewStyle(.balanced)
+        .navigationTitle(page.title)
+        .toolbar {
+            ToolbarItem(placement: .navigation) {
+                Button(tr("Barra lateral", "Sidebar"), systemImage: "sidebar.left") {
+                    sidebarVisible.toggle()
+                }.keyboardShortcut("s", modifiers: [.command, .control])
+                    .help(tr("Mostrar ou ocultar a barra lateral", "Show or hide sidebar"))
+            }
+        }
+        .background {
+            if !sidebarVisible {
+                Button(tr("Buscar", "Search")) { searching = true }.keyboardShortcut("k").hidden()
+            }
+        }
         .disabled(importing)
-        .overlay {
+        .overlay(alignment: .bottom) {
             if importing {
                 HStack(spacing: 12) {
-                    ProgressView().controlSize(.small)
-                    Text(tr("Importando…", "Importing…")).font(.headline)
+                    BusyMark()
+                    Text(tr("Atualizando a biblioteca…", "Updating library…")).fontWeight(.medium)
+                }.padding(16).raisedSurface().padding(.bottom, 18)
+            } else if let problem, problem != loadError || !showsLoadErrorInline {
+                Notice(text: problem, retry: problem == loadError ? { self.problem = nil; refresh() } : nil,
+                       close: { self.problem = nil })
+                    .background(Color.surface, in: RoundedRectangle(cornerRadius: 11))
+                    .shadow(color: .black.opacity(0.09), radius: 12, y: 4)
+                    .frame(maxWidth: 536, maxHeight: 120, alignment: .bottom).padding(18)
+            } else if let warning {
+                Notice(text: warning, tone: .warning, close: { self.warning = nil })
+                    .background(Color.surface, in: RoundedRectangle(cornerRadius: 11))
+                    .frame(maxWidth: 536, maxHeight: 110, alignment: .bottom).padding(18)
+            } else if let receipt, panel == nil {
+                HStack(spacing: 9) {
+                    Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.connected)
+                    Text(receipt).fontWeight(.medium)
+                    Button { self.receipt = nil } label: {
+                        Image(systemName: "xmark").font(.caption).frame(width: 22, height: 22)
+                    }.buttonStyle(.plain).accessibilityLabel(tr("Fechar", "Dismiss"))
                 }
-                .padding(18).raisedSurface()
+                .padding(.horizontal, 14).padding(.vertical, 10)
+                .foregroundStyle(Color.ink).raisedSurface(radius: 22)
+                .shadow(color: .black.opacity(0.1), radius: 10, y: 4).padding(.bottom, 18)
+                .task(id: receipt) {
+                    do { try await Task.sleep(for: .seconds(3)) } catch { return }
+                    self.receipt = nil
+                }
             }
         }
-        .confirmationDialog(tr("Descartar alterações de acesso?", "Discard access changes?"), isPresented: Binding(
-            get: { pending != nil }, set: { if !$0 { pending = nil } }
-        ), titleVisibility: .visible, presenting: pending) { destination in
-            Button(tr("Descartar e sair", "Discard and leave"), role: .destructive) {
+        .sheet(isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } })) {
+            ConfirmAction(title: tr("Descartar alterações de acesso?", "Discard access changes?"),
+                          message: tr("As alterações ainda não foram aplicadas ao agente.", "Changes haven’t been applied to the agent yet."),
+                          button: tr("Descartar e sair", "Discard and leave"), cancel: tr("Continuar editando", "Keep editing"),
+                          onCancel: { pending = nil }, onConfirm: {
+                guard let target = pending else { return }
+                pending = nil
                 hasChanges = false
-                navigate(to: destination)
-            }
-            Button(tr("Continuar editando", "Keep editing"), role: .cancel) {}
-        } message: { _ in
-            Text(tr("As alterações ainda não foram aplicadas ao agente.", "Changes haven’t been applied to the agent yet."))
+                navigate(to: target.page, id: target.id)
+            })
         }
     }
 
     @ViewBuilder private func workspace(width: CGFloat) -> some View {
         if case .library = page {
-            let minList: CGFloat = 262
-            let minPreview: CGFloat = 390
-            let panes = width - 1 // Split divider
-            let maxList = min(410, max(minList, panes - minPreview))
-            HSplitView {
-                list.frame(minWidth: minList, idealWidth: min(302, maxList), maxWidth: maxList)
+            let range: ClosedRange<CGFloat> = 272...max(272, min(410, width - 391))
+            HStack(spacing: 0) {
+                list.frame(width: min(range.upperBound, max(range.lowerBound, browserWidth)))
                     .disabled(working)
-                // The document's ideal width must not push its controls past the window.
-                GeometryReader { pane in
-                    detail.frame(width: pane.size.width, height: pane.size.height)
-                }
-                .frame(minWidth: minPreview, maxWidth: max(minPreview, panes - minList))
+                ColumnDivider(width: $browserWidth, range: range)
+                detail.frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         } else if page == .graph {
             MemoryGraphView(items: items, loading: loading, open: { id in
@@ -293,8 +366,8 @@ struct LibraryView: View {
             }, create: { panel = .editor(Draft(.memories)) }, refresh: { refresh() })
         } else {
             integration
-                .frame(maxWidth: 924, maxHeight: .infinity, alignment: .topLeading)
-                .padding(.horizontal, 32).padding(.vertical, 24)
+                .frame(maxWidth: 1040, maxHeight: .infinity, alignment: .topLeading)
+                .padding(.horizontal, width < 810 ? 20 : 30).padding(.vertical, 22)
                 .foregroundStyle(Color.ink)
         }
     }
@@ -302,16 +375,31 @@ struct LibraryView: View {
     @ViewBuilder private var integration: some View {
         switch page {
         case .library, .graph: EmptyView()
-        case .usage: UsageView(library: library, items: items, setup: { navigate(to: .agents) })
+        case .usage:
+            UsageView(library: library, items: items, cache: usageCache, setup: { navigate(to: .agents) },
+                      open: { navigate(to: .library($0.kind), id: $0.id) })
+        case .status:
+            StatusView(library: library, items: index.grouped[.mcps] ?? [], checks: checks,
+                       libraryIssue: loadError, syncIssue: syncIssue, revision: revision,
+                       refreshing: loading, refresh: { refresh() }, open: { target in
+                navigate(to: .library(.mcps), id: target.id)
+            }, configure: { agent in
+                requestedAgent = AccessTarget(agent: agent)
+                navigate(to: .agents)
+            }, devices: { id in
+                requestedDevice = id
+                navigate(to: .installed)
+            }, sync: { navigate(to: .sync) })
         case .installed:
-            InstalledView(library: library, working: $working) { agent in
-                requestedAgent = agent
+            InstalledView(library: library, working: $working, checks: checks, selected: $requestedDevice) { agent in
+                requestedAgent = AccessTarget(agent: agent)
                 navigate(to: .agents)
             }
         case .agents:
-            AgentView(library: library, busy: $working, hasChanges: $hasChanges, requestedAgent: $requestedAgent)
+            AgentView(library: library, catalog: index.grouped, connections: { navigate(to: .status) },
+                      busy: $working, hasChanges: $hasChanges, requestedAgent: $requestedAgent)
         case .sync:
-            SyncView(library: library, lastChecked: lastChecked, issue: syncIssue, busy: $working) {
+            SyncView(library: library, lastChecked: lastChecked, issue: syncIssue, checks: checks, busy: $working) {
                 syncIssue = nil
                 lastChecked = Date()
                 nextSync = Date().addingTimeInterval(60)
@@ -320,203 +408,15 @@ struct LibraryView: View {
         }
     }
 
-    private var sidebar: some View {
-        VStack(spacing: 0) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(spacing: 8) {
-                        BrandMark(size: 32)
-                        Text("SharingMD").font(.system(size: 16, weight: .semibold)).tracking(-0.4)
-                    }
-                    .padding(.horizontal, 6).padding(.vertical, 12)
-                    sidebarRow(.usage, symbol: "chart.xyaxis.line")
-                    sectionTitle(tr("Biblioteca", "Library"))
-                    ForEach(Kind.allCases) { value in
-                        sidebarRow(.library(value), symbol: value.symbol,
-                                   count: items.filter { $0.kind == value }.count)
-                        if value == .memories {
-                            sidebarRow(.graph, symbol: "point.3.connected.trianglepath.dotted")
-                        }
-                    }
-                    sectionTitle(tr("Integrações", "Integrations"))
-                    sidebarRow(.installed, symbol: "server.rack")
-                    sidebarRow(.agents, symbol: "person.2")
-                    sidebarRow(.sync, symbol: syncIssue == nil ? "arrow.triangle.2.circlepath" : "exclamationmark.triangle")
-                        .disabled(syncing)
-                }
-                .disabled(working)
-                .padding(.horizontal, 12)
-            }
-            sidebarFooter
-        }
-    }
-
-    private func sectionTitle(_ title: String) -> some View {
-        Text(title).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-            .padding(.leading, 10).padding(.top, 14).padding(.bottom, 4)
-    }
-
-    private func sidebarRow(_ destination: Page, symbol: String, count: Int? = nil) -> some View {
-        let active = page == destination
-        return Button { navigate(to: destination) } label: {
-            HStack(spacing: 9) {
-                Image(systemName: symbol).frame(width: 18)
-                    .foregroundStyle(active || (destination == .sync && syncIssue != nil) ? Color.actionInk : Color.secondary)
-                Text(destination.title).fontWeight(active ? .semibold : .regular).lineLimit(1)
-                Spacer(minLength: 0)
-                if let count, count > 0 {
-                    Text(count, format: .number).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                }
-                if destination == .sync && syncing { ProgressView().controlSize(.mini) }
-            }
-            .padding(.horizontal, 10).frame(height: 34)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(SidebarStyle(selected: active))
-        .accessibilityAddTraits(active ? .isSelected : [])
-        .help(destination == .sync ? syncIssue ?? destination.title : destination.title)
-    }
-
-    private var sidebarFooter: some View {
-        VStack(spacing: 12) {
-            if let version = updates.availableVersion {
-                Button { updates.check() } label: {
-                    Label(tr("Atualizar para \(version)", "Update to \(version)"), systemImage: "arrow.down.circle.fill")
-                        .font(.callout.weight(.semibold))
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
-                .disabled(!updates.canCheck || panel != nil || syncing || importing || working || hasChanges)
-                .help(tr("Revisar a atualização do SharingMD antes de instalar", "Review the SharingMD update before installing"))
-            }
-            Button { NSWorkspace.shared.open(library.root) } label: {
-                HStack {
-                    Image(systemName: "folder").foregroundStyle(Color.actionInk)
-                    Text(tr("Biblioteca local", "Local library"))
-                    Spacer()
-                    Image(systemName: "arrow.up.right").font(.caption).foregroundStyle(.secondary)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .help(tr("Mostrar no Finder — ", "Show in Finder — ") + library.root.path)
-            Divider()
-            Picker(tr("Idioma", "Language"), selection: $language) {
-                Text("English").tag(AppLanguage.english)
-                Text("Português").tag(AppLanguage.portuguese)
-            }
-            .disabled(working || syncing || importing || hasChanges)
-            HStack(spacing: 2) {
-                Text(tr("Aparência", "Appearance")).font(.callout).foregroundStyle(.secondary)
-                Spacer(minLength: 4)
-                ChoiceBar(values: Appearance.allCases, selection: $appearance) { mode in
-                    Image(systemName: mode.symbol).frame(width: 14)
-                        .accessibilityLabel(mode.title).help(mode.title)
-                }
-            }
-        }
-        .padding(16)
-    }
-
-    @ViewBuilder private var importButton: some View {
-        if kind == .memories {
-            Menu {
-                Button(tr("Memórias existentes de Claude Code e Codex…", "Existing Claude Code and Codex memories…")) { panel = .memoryImport }
-                Button(tr("Arquivo Markdown…", "Markdown file…"), action: importFile).keyboardShortcut("o")
-            } label: {
-                Label(tr("Importar", "Import"), systemImage: "square.and.arrow.down")
-            }.menuStyle(.button).fixedSize().help(tr("Importar memórias", "Import memories"))
-        } else {
-            Button(tr("Importar", "Import"), systemImage: "square.and.arrow.down", action: importFile)
-                .keyboardShortcut("o").help(tr("Importar (⌘O)", "Import (⌘O)"))
-        }
-    }
-
-    private var listHeader: some View {
-        HStack(spacing: 6) {
-            Menu {
-                ForEach(Kind.allCases) { value in
-                    Button(value.action, systemImage: value.symbol) { panel = .editor(Draft(value)) }
-                }
-            } label: {
-                Label(kind == .memories ? tr("Criar", "Create") : tr("Adicionar", "Add"), systemImage: "plus")
-                    .labelStyle(.titleAndIcon).fixedSize()
-            } primaryAction: { add() }
-            .menuStyle(.button).fixedSize().keyboardShortcut("n")
-            .accessibilityLabel(kind.addTitle)
-            .help(kind.addTitle + " (⌘N)")
-            Spacer(minLength: 0)
-            importButton
-            Button(tr("Atualizar", "Refresh"), systemImage: "arrow.clockwise") { refresh() }
-                .keyboardShortcut("r").help(tr("Atualizar biblioteca (⌘R)", "Refresh library (⌘R)"))
-        }
-        .labelStyle(.iconOnly)
-        .controlSize(.regular)
-        .disabled(loading)
-    }
-
-    private var searchField: some View {
-        HStack(spacing: 7) {
-            Button { searchFocused = true } label: {
-                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-            }
-            .buttonStyle(.plain).keyboardShortcut("f")
-            .accessibilityLabel(tr("Buscar", "Search")).help(tr("Buscar (⌘F)", "Search (⌘F)"))
-            TextField(tr("Buscar em ", "Search ") + kind.title, text: $filter)
-                .textFieldStyle(.plain).focused($searchFocused)
-                .onExitCommand { filter = ""; searchFocused = false }
-            if !filter.isEmpty {
-                Button(tr("Limpar busca", "Clear search"), systemImage: "xmark.circle.fill") { filter = "" }
-                    .labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(.secondary)
-            }
-        }
-        .padding(.horizontal, 10).frame(height: 32)
-        .background(Color.ink.opacity(0.055), in: Capsule())
-        .overlay(Capsule().strokeBorder(searchFocused ? Color.actionInk : Color.clear, lineWidth: 1.5))
-    }
-
     private var list: some View {
-        VStack(spacing: 0) {
-            listHeader.padding(.horizontal, 12).frame(height: 62)
-            Divider()
-            searchField.padding(.horizontal, 12).padding(.top, 12).padding(.bottom, 6)
-            results
-        }
-        .background(Color.surface)
-    }
-
-    private var results: some View {
-        List(visible, selection: $selection) { item in
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 7) {
-                    if item.kind == .mcps { ProviderIcon(endpoint: item.summary, size: 22) }
-                    Text(item.title).font(.system(size: 14, weight: .semibold)).lineLimit(1)
-                }
-                Text(item.summary).font(.body).foregroundStyle(.secondary).lineSpacing(2).lineLimit(2)
-                Text(item.modified, format: .dateTime.day().month(.abbreviated).hour().minute())
-                    .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.vertical, 10).padding(.horizontal, 4)
-            .contentShape(Rectangle())
-            .contextMenu {
-                Button(tr("Editar", "Edit"), systemImage: "pencil") { panel = .editor(Draft(item)) }
-                Button(tr("Mostrar no Finder", "Show in Finder"), systemImage: "folder") { reveal(item) }
-                Divider()
-                Button(tr("Excluir…", "Delete…"), systemImage: "trash", role: .destructive) { deletion = item }
-            }
-        }
-        .listStyle(.inset)
-        .scrollContentBackground(.hidden)
-        .background(Color.surface)
-        .overlay {
-            if loading && items.isEmpty {
-                ProgressView().controlSize(.small)
-            } else if visible.isEmpty {
-                Text(filter.isEmpty ? tr("Nenhum item", "No items") : tr("Nenhum resultado", "No results")).foregroundStyle(Color.muted)
-            }
-        }
+        LibraryBrowser(kind: kind, items: visible, loading: loading, initialized: initialized,
+                       unavailable: loadError != nil && self.items.isEmpty,
+                       selection: $selection, filter: $filter, selecting: $selecting, marked: $marked,
+                       add: add, edit: { panel = .editor(Draft($0)) }, create: { panel = .editor(Draft($0)) },
+                       importFile: importFile, importMemories: { panel = .memoryImport }, refresh: { refresh() },
+                       reveal: reveal, trash: { deletion = [$0] }, trashMarked: {
+            deletion = category.filter { marked.contains($0.id) }
+        })
     }
 
     @ViewBuilder private var detail: some View {
@@ -525,44 +425,42 @@ struct LibraryView: View {
                 filter = ""
                 selection = target.id
             }, edit: { panel = .editor(Draft(item)) },
-                         reveal: { reveal(item) }, delete: { deletion = item },
-                         library: library, working: $working, configure: { agent in
-                requestedAgent = agent
+                         reveal: { reveal(item) }, delete: { deletion = [item] },
+                         library: library, revision: revision, checks: checks, working: $working, configure: { agent in
+                requestedAgent = AccessTarget(agent: agent, item: item)
                 navigate(to: .agents)
             })
-                .id(item.id)
+                .id(item.id + item.version)
         } else if !initialized || (loading && items.isEmpty) {
-            Color.clear
+            LoadingRows(label: tr("Abrindo a biblioteca…", "Opening library…")).padding(26)
+        } else if let loadError, items.isEmpty {
+            VStack(spacing: 18) {
+                EmptyState(symbol: "folder.badge.questionmark", title: tr("Biblioteca indisponível", "Library unavailable"),
+                           detail: loadError)
+                Button(tr("Tentar de novo", "Try again")) { refresh() }.primaryActionStyle()
+            }.padding(22)
         } else if visible.isEmpty && filter.isEmpty {
             VStack(spacing: 16) {
-                Image(systemName: kind.symbol).font(.system(size: 36, weight: .light))
-                    .foregroundStyle(Color.actionInk).accessibilityHidden(true)
-                Text(kind.title).font(.title.weight(.semibold))
-                Text(emptyMessage)
-                    .font(.system(size: 14)).lineSpacing(4).foregroundStyle(Color.muted)
-                    .multilineTextAlignment(.center).frame(maxWidth: 340)
+                EmptyState(symbol: kind.symbol, title: kind.title, detail: emptyMessage)
                 HStack(spacing: 10) {
-                    Button(action: add) { Label(kind.addTitle, systemImage: "plus") }
-                        .primaryActionStyle()
-                    importButton.controlSize(.large).disabled(loading)
+                    Button(action: add) { Label(kind.addTitle, systemImage: "plus") }.primaryActionStyle()
+                    Button(tr("Importar", "Import"), systemImage: "square.and.arrow.down") {
+                        if kind == .memories { panel = .memoryImport } else { importFile() }
+                    }.buttonStyle(ActionStyle()).disabled(loading)
                 }
                 if kind != .memories {
-                    Button(tr("Criar manualmente…", "Create manually…")) { panel = .editor(Draft(kind)) }.buttonStyle(.link)
+                    Button(tr("Criar manualmente", "Create manually")) { panel = .editor(Draft(kind)) }
+                        .buttonStyle(ActionStyle(.quiet))
                 }
-                Button(tr("Configurar Claude Code e Codex", "Set up Claude Code and Codex")) { navigate(to: .agents) }.buttonStyle(.link)
-            }
-            .padding(26).foregroundStyle(Color.ink)
-            .transition(reduced ? .opacity : .opacity.combined(with: .offset(y: 8)))
+                Button(tr("Configurar Claude Code e Codex", "Set up Claude Code and Codex")) { navigate(to: .agents) }
+                    .buttonStyle(ActionStyle(.quiet))
+            }.padding(24).foregroundStyle(Color.ink)
         } else if visible.isEmpty {
-            ContentUnavailableView {
-                Label(tr("Nenhum resultado", "No results"), systemImage: "magnifyingglass")
-            } description: {
-                Text(tr("Tente outro título, identificador ou trecho do texto.", "Try another title, identifier, or phrase."))
-            } actions: {
+            VStack(spacing: 12) {
+                EmptyState(symbol: "magnifyingglass", title: tr("Nenhum resultado", "No matches"),
+                           detail: tr("Tente outro nome ou trecho do texto.", "Try another name or phrase from the file."))
                 Button(tr("Limpar busca", "Clear search")) { filter = "" }.buttonStyle(ActionStyle())
-            }
-        } else {
-            ContentUnavailableView(tr("Selecione um item", "Select an item"), systemImage: "sidebar.left")
+            }.padding(24)
         }
     }
 
@@ -607,19 +505,40 @@ struct LibraryView: View {
     }
 
     private func refresh(selecting importedID: String? = nil) {
-        guard !loading && !importing else { return }
+        if let importedID { focusAfterRefresh = importedID }
+        guard !loading && !importing else { refreshPending = true; return }
         loading = true
-        let store = library
         Task {
-            defer { loading = false; initialized = true }
-            do {
-                items = try await Task.detached { try store.items() }.value
-                if let importedID {
-                    filter = ""
-                    selection = importedID
+            repeat {
+                refreshPending = false
+                do {
+                    let snapshot = try await library.perform { LibrarySearch(try $0.items()) }
+                    if !marked.isEmpty {
+                        let versions = Dictionary(uniqueKeysWithValues: category.filter { marked.contains($0.id) }.map { ($0.id, $0.version) })
+                        let unchanged = (snapshot.grouped[kind] ?? []).filter { versions[$0.id] == $0.version }
+                        if unchanged.count != marked.count {
+                            marked = Set(unchanged.map(\.id))
+                            warning = tr("Alguns itens mudaram em outra sessão. Revise a seleção antes de excluir.",
+                                         "Some items changed in another session. Review your selection before deleting.")
+                        }
+                    }
+                    index = snapshot
+                    if problem == loadError { problem = nil }
+                    loadError = nil
+                    if let id = focusAfterRefresh, id.hasPrefix(kind.rawValue + "/") {
+                        filter = ""
+                        selection = id
+                    }
+                    focusAfterRefresh = nil
+                    if filter.isEmpty, selected == nil { selection = category.first?.id }
+                } catch {
+                    loadError = error.localizedDescription
+                    problem = loadError
                 }
-                if selected == nil { selection = visible.first?.id }
-            } catch { problem = error.localizedDescription }
+                initialized = true
+            } while refreshPending
+            loading = false
+            revision += 1
         }
     }
 
@@ -628,20 +547,22 @@ struct LibraryView: View {
         let picker = NSOpenPanel()
         picker.canChooseDirectories = kind == .skills
         picker.canChooseFiles = kind != .skills
-        picker.allowsMultipleSelection = false
+        picker.allowsMultipleSelection = kind == .skills
         picker.prompt = tr("Importar", "Import")
-        picker.message = kind == .skills ? tr("Selecione a pasta que contém SKILL.md. Verifique scripts e segredos antes de copiar.", "Select the folder containing SKILL.md. Check for scripts and secrets before copying.") : tr("Confira o conteúdo antes de salvar.", "Review the contents before saving.")
+        picker.message = kind == .skills ? tr("Selecione uma ou mais pastas com SKILL.md. Verifique scripts e segredos antes de copiar.", "Select one or more folders containing SKILL.md. Check for scripts and secrets before copying.") : tr("Confira o conteúdo antes de salvar.", "Review the contents before saving.")
         if kind != .skills { picker.allowedContentTypes = kind == .mcps ? [.json] : [UTType(filenameExtension: "md") ?? .plainText, .plainText] }
         guard picker.runModal() == .OK, let url = picker.url else { return }
-        let destination = kind, store = library
+        let destination = kind, store = library, sources = picker.urls
         importing = true
         Task {
             do {
                 if destination == .skills {
-                    let name = try await Task.detached { try store.importSkill(url) }.value
+                    let names = try await store.perform { try $0.importSkills(sources) }
+                    receipt = names.count == 1 ? tr("Skill importada", "Skill imported")
+                        : tr("\(names.count) skills importadas", "Imported \(names.count) skills")
                     importing = false
                     scheduleSync()
-                    refresh(selecting: "skills/" + name)
+                    refresh(selecting: names.first.map { "skills/" + $0 })
                 } else {
                     let text = try await Task.detached { try String(contentsOf: url, encoding: .utf8) }.value
                     importing = false

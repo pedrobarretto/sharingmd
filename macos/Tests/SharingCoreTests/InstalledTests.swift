@@ -87,9 +87,9 @@ final class InstalledTests: XCTestCase {
         XCTAssertTrue(try String(contentsOf: backup, encoding: .utf8).contains("mcp.expo.dev"))
         XCTAssertThrowsError(try library.removeInstalled(expo))
         let managed = try XCTUnwrap(servers.first { $0.agent == .claude && $0.name == "sharingmd" })
-        XCTAssertThrowsError(try library.removeInstalled(managed)) { error in
-            XCTAssertTrue(error.localizedDescription.contains("gerenciado"))
-        }
+        let protected = try Data(contentsOf: claude)
+        XCTAssertThrowsError(try library.removeInstalled(managed))
+        XCTAssertEqual(try Data(contentsOf: claude), protected)
     }
 
     func testRemovesCodexTableAndKeepsTheRest() throws {
@@ -101,9 +101,8 @@ final class InstalledTests: XCTestCase {
         let stale = try XCTUnwrap(servers.first { $0.agent == .codex && $0.name == "playwright" })
         let edited = try String(contentsOf: codex, encoding: .utf8).replacingOccurrences(of: "@playwright/mcp", with: "@playwright/mcp@2")
         try writeFile(Data(edited.utf8), to: codex)
-        XCTAssertThrowsError(try library.removeInstalled(stale)) { error in
-            XCTAssertTrue(error.localizedDescription.contains("mudou"))
-        }
+        XCTAssertThrowsError(try library.removeInstalled(stale))
+        XCTAssertEqual(try String(contentsOf: codex, encoding: .utf8), edited)
         let playwright = try XCTUnwrap(library.installedServers().servers.first { $0.name == "playwright" })
         try library.removeInstalled(playwright)
         XCTAssertTrue(try String(contentsOf: codex, encoding: .utf8).hasSuffix("trust_level = \"trusted\"\n"))
@@ -138,6 +137,7 @@ final class InstalledTests: XCTestCase {
             let expo = try XCTUnwrap(servers.first { $0.agent == agent && $0.name == "expo" })
             XCTAssertEqual(statuses, [expo.id: .signedOut])
         }
+        XCTAssertEqual(AgentAuthentication.codexLoginStatus(Data(#"[{"name":"docs","auth_status":"bearer_token"}]"#.utf8), name: "docs"), .token)
         XCTAssertEqual(AgentAuthentication.claudeLoginStatus(Data("Status: ✗ Failed to connect".utf8)), .unreachable)
         XCTAssertEqual(AgentAuthentication.codexLoginStatus(Data(#"[{"name":"a","auth_status":"o_auth"}]"#.utf8), name: "a"), .oauth)
     }
@@ -150,6 +150,11 @@ final class InstalledTests: XCTestCase {
         try git.run()
         git.waitUntilExit()
         XCTAssertEqual(git.terminationStatus, 0)
+        _ = try library.items()
+        XCTAssertEqual(try library.checkRemote(remote.path), .empty)
+        XCTAssertFalse(fm.fileExists(atPath: library.root.appendingPathComponent(".git").path))
+        XCTAssertNil(try library.syncDetails())
+        XCTAssertThrowsError(try library.checkRemote("https://user:secret@example.org/repo.git"))
         let server = base.appendingPathComponent("vps")
         let vps = Library(home: server.appendingPathComponent(".sharingmd"), user: server)
         let app = server.appendingPathComponent("app").path
@@ -158,6 +163,9 @@ final class InstalledTests: XCTestCase {
         try writeFile(encodeJSON(document), to: server.appendingPathComponent(".claude.json"))
         try vps.sync(remote.path)
         try library.sync(remote.path)
+        let info = try XCTUnwrap(library.syncDetails())
+        XCTAssertNotNil(info.lastSync)
+        XCTAssertEqual(try library.checkRemote(remote.path), .main(info.revision))
         XCTAssertFalse(try library.syncIfNeeded())
 
         let other = try XCTUnwrap(library.devices().first)

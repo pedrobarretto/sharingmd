@@ -87,6 +87,42 @@ export function treeDigest(dir, onFile) {
   return digest.digest('hex')
 }
 
+// Stage both local copies and GitHub downloads outside the lock. Validate every
+// destination before the first rename, then roll back only our own moves on failure.
+export async function commitSkills(items, prepare) {
+  if (!Array.isArray(items) || !items.length || items.length > 500) throw Error('Selecione de 1 a 500 skills.')
+  if (new Set(items.map(({ id }) => id)).size !== items.length)
+    throw Error('Há skills com o mesmo nome. Selecione apenas uma de cada.')
+  directory(home)
+  const stage = fs.mkdtempSync(join(home, '.install-'))
+  try {
+    const prepared = items.map((item) => {
+      const dest = location('skills', item.id)
+      const path = join(stage, item.id)
+      const expected = prepare(item, path)
+      const version = treeDigest(path)
+      if (expected && version !== expected) throw Error('A skill mudou durante a importação.')
+      return { path, dest, id: item.id, version }
+    })
+    return await locked(() => {
+      if (prepared.some(({ dest }) => stat(dest))) throw Error('Esta skill já está na biblioteca.')
+      const moved = []
+      try {
+        for (const item of prepared) {
+          fs.renameSync(item.path, item.dest)
+          moved.push(item)
+        }
+      } catch (error) {
+        for (const item of moved.reverse()) fs.renameSync(item.dest, item.path)
+        throw error
+      }
+      return prepared.map(({ id, version }) => ({ id, version }))
+    })
+  } finally {
+    fs.rmSync(stage, { recursive: true, force: true })
+  }
+}
+
 export function getItem(kind, id) {
   const path = location(kind, id)
   const skill = kind === 'skills'

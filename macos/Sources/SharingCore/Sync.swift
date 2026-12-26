@@ -6,6 +6,16 @@ private struct SyncState: Codable {
     let revision: String
 }
 
+public struct SyncDetails: Sendable, Equatable {
+    public let remote: String
+    public let lastSync: Date?
+    public let revision: String
+}
+
+public enum RemoteBranch: Equatable, Sendable {
+    case main(String), empty, noMain
+}
+
 extension Library {
     private var settings: URL { home.appendingPathComponent("sync.json") }
     public func remote() throws -> String {
@@ -13,9 +23,37 @@ extension Library {
         return try JSONDecoder().decode(SyncState.self, from: data).remote
     }
 
+    public func syncDetails() throws -> SyncDetails? {
+        guard let data = try readFile(settings) else { return nil }
+        let state = try JSONDecoder().decode(SyncState.self, from: data)
+        try validateRemote(state.remote)
+        let iso = ISO8601DateFormatter()
+        var timestamp = iso.date(from: state.lastSync)
+        if timestamp == nil {
+            iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+            timestamp = iso.date(from: state.lastSync)
+        }
+        return SyncDetails(remote: state.remote, lastSync: timestamp, revision: state.revision)
+    }
+
+    /// Read only the advertised branch tips. No fetch, merge, publish, credential prompt or library lock.
+    public func checkRemote(_ target: String) throws -> RemoteBranch {
+        try validateRemote(target)
+        let heads: String
+        do { heads = try git("ls-remote", "--heads", "--", target, seconds: 12) }
+        catch { throw Failure(tr("Não foi possível ler o repositório. Confira o endereço e o acesso do Git neste Mac.",
+                                 "Couldn’t read the repository. Check the address and Git access on this Mac.")) }
+        if heads.isEmpty { return .empty }
+        for line in heads.split(separator: "\n") {
+            let columns = line.split(separator: "\t")
+            if columns.count == 2, columns[1] == "refs/heads/main" { return .main(String(columns[0])) }
+        }
+        return .noMain
+    }
+
     // Never invoke a shell with user input. Match the private Git remote used by the CLI.
     @discardableResult
-    private func git(_ args: String...) throws -> String {
+    private func git(_ args: String..., seconds: Int = 90) throws -> String {
         let task = Process()
         task.executableURL = URL(fileURLWithPath: "/usr/bin/git")
         task.currentDirectoryURL = root
@@ -25,6 +63,11 @@ extension Library {
         env["GIT_TERMINAL_PROMPT"] = "0"
         env["GIT_ALLOW_PROTOCOL"] = "file:ssh:https"
         env["GIT_SSH_COMMAND"] = "ssh -o BatchMode=yes -o ConnectTimeout=15"
+        if args.first == "ls-remote" {
+            env["GIT_SSH_COMMAND"] = "ssh -o BatchMode=yes -o ConnectTimeout=8"
+            env["GIT_ASKPASS"] = "/usr/bin/false"
+            env["GCM_INTERACTIVE"] = "never"
+        }
         task.environment = env
         let log = home.appendingPathComponent(".sync-" + UUID().uuidString)
         try writeFile(Data(), to: log)
@@ -37,7 +80,7 @@ extension Library {
         task.standardError = errors
         try task.run()
         let timeout = DispatchWorkItem { if task.isRunning { task.terminate() } }
-        DispatchQueue.global().asyncAfter(deadline: .now() + 90, execute: timeout)
+        DispatchQueue.global().asyncAfter(deadline: .now() + .seconds(seconds), execute: timeout)
         defer { timeout.cancel() }
         let data = output.fileHandleForReading.readDataToEndOfFile()
         task.waitUntilExit()
@@ -58,7 +101,7 @@ extension Library {
         }
     }
 
-    private func validateRemote(_ remote: String) throws {
+    public func validateRemote(_ remote: String) throws {
         let address = URLComponents(string: remote)
         let web = ["https", "ssh"].contains(address?.scheme ?? "") && !(address?.host ?? "").isEmpty
             && address?.password == nil && (address?.scheme == "ssh" || address?.user == nil)

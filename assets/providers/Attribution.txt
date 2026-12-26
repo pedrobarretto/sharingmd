@@ -1,0 +1,40 @@
+Provider and framework marks identify their respective third-party services and projects.
+A mark is not an endorsement, a verified publisher, or an authentication result.
+
+Wispr Flow symbol (dark) from https://wisprflow.ai/media-kit
+
+Simple Icons 16.41.0 (CC0), rendered with the published colors.
+https://github.com/simple-icons/simple-icons
+android, astro, atlassian, auth0, clerk, clickup, cypress, datadog, deno, docker, dotnet, drizzle, electron, elixir, eslint, expo, fastapi, firebase, flask, framer, github, githubcopilot, gitlab, grafana, graphql, hono, html5, hubspot, ios, jest, kubernetes, langchain, linear, miro, mongodb, n8n, neon, nestjs, netlify, nextdotjs, nodedotjs, nuxt, obsidian, openrouter, php, pnpm, postman, prisma, railway, react, redis, remix, resend, rubyonrails, rust, sentry, shadcnui, shopify, sqlite, storybook, stripe, svelte, swift, tanstack, tauri, terraform, trello, trpc, turso, upstash, whatsapp, xcode
+
+SVG Logos by Gil Barbara via @iconify-json/logos 1.2.21 (CC0).
+https://github.com/gilbarbara/logos
+angular-icon, asana-icon, bun, c-sharp, chrome, discord-icon, django-icon, flutter-icon, google-ads, google-analytics, google-calendar, google-cloud, google-drive, google-gmail, google-search-console, google-tag-manager, java, javascript, jira, kotlin-icon, laravel, linkedin-icon, meta-icon, microsoft-teams, mysql-icon, npm-icon, postgresql, python, react-query-icon, salesforce, slack-icon, supabase-icon, tailwindcss-icon, twilio-icon, typescript-icon, vite-icon, vitest, vue, wordpress-icon, youtube-icon, zoom-icon
+
+Playwright logo from Microsoft playwright-core 1.66.1, rendered as PNG.
+See Playwright-LICENSE.txt and Playwright-NOTICE.txt.
+
+@lobehub/icons-static-svg 1.107.0 (https://github.com/lobehub/lobe-icons)
+adobe, anthropic, aws, azure, claude, cloudflare, codex, cursor, figma, gemini, google, huggingface, mcp, microsoft, notion, openai, vercel, exa, firecrawl, mistral, ollama, openclaw, perplexity, tavily
+
+MIT License
+
+Copyright (c) 2023 LobeHub
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

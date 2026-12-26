@@ -36,19 +36,75 @@ public struct TokenUsage: Sendable, Equatable {
     }
 }
 
+/// Diagnostics are counts only. Paths, prompts, credentials and arguments never enter a report.
+public struct ScanIssues: Sendable, Equatable {
+    public fileprivate(set) var inaccessible = 0
+    public fileprivate(set) var skippedFiles = 0
+    public fileprivate(set) var truncatedFiles = 0
+    public fileprivate(set) var malformed = 0
+    public fileprivate(set) var oversized = 0
+    public fileprivate(set) var invalidCounts = 0
+
+    fileprivate static func += (left: inout Self, right: Self) {
+        left.inaccessible += right.inaccessible
+        left.skippedFiles += right.skippedFiles
+        left.truncatedFiles += right.truncatedFiles
+        left.malformed += right.malformed
+        left.oversized += right.oversized
+        left.invalidCounts += right.invalidCounts
+    }
+}
+
 public struct UsageReport: Sendable {
     public fileprivate(set) var tokens: [Agent: [Date: TokenUsage]] = [:]
     public fileprivate(set) var events: [UsageEvent] = []
     public fileprivate(set) var files = 0
-    public fileprivate(set) var partial = false
+    public fileprivate(set) var issues = ScanIssues()
+    public var partial: Bool { issues != ScanIssues() }
     public fileprivate(set) var days: [Date] = []
 }
 
+/// Both agents share the same time boundaries. Agent filters reuse the scan, including its
+/// own file counts and warnings. No session content is persisted or shared across windows.
+public struct UsagePeriod: Sendable {
+    public let date: Date
+    public let all: UsageReport
+    public let agents: [Agent: UsageReport]
+}
+
 extension Library {
+    private var sessionEnvironment: [String: String] {
+        user == fm.homeDirectoryForCurrentUser ? ProcessInfo.processInfo.environment : [:]
+    }
+
+    public func scanUsage(days: Int = 7, now: Date = Date()) async throws -> UsagePeriod {
+        let environment = sessionEnvironment
+        return try await withThrowingTaskGroup(of: (Agent, UsageReport).self) { group in
+            for key in Agent.allCases {
+                group.addTask {
+                    let result = usage(days: days, agent: key, now: now, environment: environment)
+                    try Task.checkCancellation()
+                    return (key, result)
+                }
+            }
+            var agents: [Agent: UsageReport] = [:]
+            for try await (key, report) in group { agents[key] = report }
+            var all = UsageReport(days: agents[.claude]?.days ?? [])
+            for key in Agent.allCases {
+                guard let report = agents[key] else { continue }
+                all.files += report.files
+                all.issues += report.issues
+                all.tokens[key] = report.tokens[key]
+                all.events.append(contentsOf: report.events)
+            }
+            all.events.sort { $0.date > $1.date }
+            return UsagePeriod(date: now, all: all, agents: agents)
+        }
+    }
+
     public func usage(days: Int = 7, agent: Agent? = nil) -> UsageReport {
         // Explicit user roots (e.g. the screenshot library) must stay self-contained.
-        let environment = user == fm.homeDirectoryForCurrentUser ? ProcessInfo.processInfo.environment : [:]
-        return usage(days: days, agent: agent, now: Date(), environment: environment)
+        return usage(days: days, agent: agent, now: Date(), environment: sessionEnvironment)
     }
 
     func usage(days: Int = 7, agent: Agent? = nil, now: Date, environment: [String: String] = [:]) -> UsageReport {
@@ -62,7 +118,7 @@ extension Library {
             let scan = SessionScan(agent: key, start: dates[0], now: now)
             scan.read(base.appendingPathComponent(key == .claude ? "projects" : "sessions"))
             report.files += scan.files
-            report.partial = report.partial || scan.partial
+            report.issues += scan.issues
             report.events.append(contentsOf: scan.calls.values)
             for (id, skill) in scan.skillReads {
                 guard let call = scan.calls[id], call.failed == false else { continue }
@@ -86,26 +142,25 @@ private final class SessionScan {
     var skillReads: [String: String] = [:]
     var requests: [String: (Date, TokenUsage)] = [:]
     private var previousTotal: Int?
-    var partial = false
+    var issues = ScanIssues()
     var files = 0
-    private let iso = ISO8601DateFormatter()
-    private let fractional = ISO8601DateFormatter()
+    private let iso = Date.ISO8601FormatStyle()
+    private let fractional = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
     private var sources: [(url: URL, modified: Date, size: Int)] = []
 
     init(agent: Agent, start: Date, now: Date) {
         self.agent = agent
         self.start = start
         self.now = now
-        fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
     }
 
     private func discover(_ dir: URL, depth: Int = 0) {
         do {
             guard let type = try fileType(dir) else { return }
-            guard type == .typeDirectory, depth <= 8 else { partial = true; return }
+            guard type == .typeDirectory, depth <= 8 else { issues.inaccessible += 1; return }
             for path in try fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil) {
                 guard !Task.isCancelled else { return }
-                guard let attr = try? fm.attributesOfItem(atPath: path.path) else { partial = true; continue }
+                guard let attr = try? fm.attributesOfItem(atPath: path.path) else { issues.inaccessible += 1; continue }
                 if attr[.type] as? FileAttributeType == .typeDirectory {
                     discover(path, depth: depth + 1)
                 } else if attr[.type] as? FileAttributeType == .typeRegular, path.pathExtension == "jsonl",
@@ -114,20 +169,21 @@ private final class SessionScan {
                     sources.append((path, date, size))
                 }
             }
-        } catch { partial = true }
+        } catch { issues.inaccessible += 1 }
     }
 
     func read(_ dir: URL) {
         discover(dir)
         var budget = 512 * 1024 * 1024
-        for source in sources.sorted(by: { $0.modified > $1.modified }) {
-            guard budget > 0, !Task.isCancelled else { partial = true; break }
+        for (index, source) in sources.sorted(by: { $0.modified > $1.modified }).enumerated() {
+            guard !Task.isCancelled else { return }
+            guard budget > 0 else { issues.skippedFiles += sources.count - index; break }
             let size = min(source.size, budget)
             budget -= size
             do {
                 try readLines(source.url, offset: source.size - size, count: size)
                 files += 1
-            } catch { partial = true }
+            } catch { issues.inaccessible += 1 }
         }
     }
 
@@ -140,18 +196,22 @@ private final class SessionScan {
         var remaining = count
         var line = Data()
         var skip = offset > 0
+        let newline = Data([10])
         if skip {
-            partial = true
+            issues.truncatedFiles += 1
             try handle.seek(toOffset: UInt64(offset))
         }
-        while remaining > 0, let chunk = try handle.read(upToCount: min(remaining, 65536)), !chunk.isEmpty {
+        while remaining > 0, let chunk = try handle.read(upToCount: min(remaining, 256 * 1024)), !chunk.isEmpty {
             try Task.checkCancellation()
             remaining -= chunk.count
             var rest = chunk[...]
             while !rest.isEmpty {
-                let end = rest.firstIndex(of: 10) ?? rest.endIndex
+                let end = rest.range(of: newline)?.lowerBound ?? rest.endIndex
+                if !skip && line.count + (end - rest.startIndex) > 2 * 1024 * 1024 {
+                    issues.oversized += 1
+                    skip = true
+                }
                 if !skip { line.append(rest[..<end]) }
-                if line.count > 2 * 1024 * 1024 { partial = true; skip = true }
                 if end == rest.endIndex { break }
                 if !skip { parse(line) }
                 line.removeAll(keepingCapacity: true)
@@ -160,14 +220,18 @@ private final class SessionScan {
             }
         }
         if !skip { parse(line) }
-        if remaining > 0 { partial = true }
+        if remaining > 0 { issues.truncatedFiles += 1 }
     }
 
-    private static let signals = ["tool_use", "tool_result", "mcp__", "mcp_tool_call_end", "McpToolCall", "SKILL.md", #""usage""#, #""token_count""#].map { Data($0.utf8) }
+    private static let claudeSignals = [#""usage""#, "tool_use", "tool_result"].map { Data($0.utf8) }
+    private static let codexSignals = [#""token_count""#, "mcp__", "mcp_tool_call_end", "McpToolCall", "SKILL.md"].map { Data($0.utf8) }
+
     private func parse(_ line: Data) {
-        guard Self.signals.contains(where: { line.range(of: $0) != nil }) else { return }
-        guard let row = try? JSONSerialization.jsonObject(with: line) as? Object else { partial = true; return }
-        guard let stamp = row["timestamp"] as? String, let date = fractional.date(from: stamp) ?? iso.date(from: stamp),
+        let signals = agent == .claude ? Self.claudeSignals : Self.codexSignals
+        guard signals.contains(where: { line.range(of: $0) != nil }) else { return }
+        guard let row = try? JSONSerialization.jsonObject(with: line) as? Object else { issues.malformed += 1; return }
+        guard let stamp = row["timestamp"] as? String,
+              let date = try? (stamp.contains(".") ? fractional : iso).parse(stamp),
               date <= now, let type = row["type"] as? String else { return }
         // A limit refresh shortly after midnight can repeat yesterday's counters.
         recordTokens(row, type: type, date: date)
@@ -175,7 +239,8 @@ private final class SessionScan {
 
         func add(_ id: Any?, _ kind: UsageEvent.Kind, _ name: Any?, _ tool: Any? = nil, failed: Bool? = nil) {
             func valid(_ value: String) -> Bool {
-                value.utf8.count <= 128 && value.range(of: #"^[A-Za-z0-9_][A-Za-z0-9_.:-]*\z"#, options: .regularExpression) != nil
+                guard let first = value.first, value.utf8.count <= 128, !".:-".contains(first) else { return false }
+                return value.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || "_.:-".contains($0)) }
             }
             guard let id = id as? String, !id.isEmpty, id.utf8.count <= 256, let name = name as? String, valid(name),
                   kind != .mcp || valid(tool as? String ?? ""), calls[id] == nil || failed != nil else { return }
@@ -292,7 +357,7 @@ private final class SessionScan {
         guard let input = count("input_tokens"), let output = count("output_tokens"),
               let creation = count("cache_creation_input_tokens"),
               let cached = count(agent == .claude ? "cache_read_input_tokens" : "cached_input_tokens"),
-              agent == .claude || cached <= input else { partial = true; return }
+              agent == .claude || cached <= input else { issues.invalidCounts += 1; return }
         let fresh = agent == .claude ? input + creation : input - cached
         requests[key] = (date, TokenUsage(input: fresh, cached: cached, output: output))
     }

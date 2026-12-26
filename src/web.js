@@ -5,12 +5,12 @@ import { createHash, randomBytes } from 'node:crypto'
 import { runInNewContext } from 'node:vm'
 import { promisify } from 'node:util'
 import { gzip } from 'node:zlib'
-import { catalog, library, locked, pinMemory, remove, restore, save } from './store.js'
+import { catalog, getItem, library, locked, pinMemory, remove, restore, save } from './store.js'
 import {
   agents,
   apply,
   status,
-  importSkill,
+  importSkills,
   discoverSkills,
   discoverServers,
   previewServer,
@@ -19,14 +19,20 @@ import { access, saveAccess } from './access.js'
 import { toolList, toolSizes } from './tool-list.js'
 import { activity, clearActivity } from './activity.js'
 import { discoverMemories, importMemories } from './memory-import.js'
-import { connectors, addConnector } from './official-connectors.js'
+import { connectors, addConnector, addConnectors } from './official-connectors.js'
 import { installSkill } from './skill-install.js'
-import { usage } from './usage.js'
+import { createUsageReader } from './usage.js'
 import { installedServers, installedStatus, removeInstalled } from './installed.js'
 import { device, devices, requestRemoval } from './devices.js'
-import { conflicts, sync, syncInfo } from './sync.js'
+import { checkRemote, conflicts, sync, syncInfo } from './sync.js'
+
+import registry from '../assets/providers/registry.json' with { type: 'json' }
+import catalogSkills from '../assets/providers/skills.json' with { type: 'json' }
 
 const files = {
+  ...Object.fromEntries(registry.names.map((id) => ['/providers/' + id + '.png', ['assets/providers/' + id + '.png', 'image/png']])),
+  '/providers.js': ['public/providers.js', 'text/javascript'],
+  '/providers/registry.json': ['assets/providers/registry.json', 'application/json'],
   '/': ['public/index.html', 'text/html'],
   '/catalog.js': ['public/catalog.js', 'text/javascript'],
   '/local.js': ['public/local.js', 'text/javascript'],
@@ -89,7 +95,7 @@ async function asset(url) {
     stamp,
     type,
     raw,
-    zipped: type.startsWith('font/') ? null : await compress(raw),
+    zipped: (type.startsWith('font/') || type === 'image/png') ? null : await compress(raw),
     tag: '"' + createHash('sha256').update(raw).digest('base64url').slice(0, 22) + '"',
   }
   assets.set(url, entry)
@@ -106,6 +112,7 @@ async function state(desktop) {
       return {
         ...items,
         connectors,
+        catalogSkills,
         library,
         desktop,
         access: access(),
@@ -128,7 +135,7 @@ async function state(desktop) {
 async function api(url, data) {
   switch (url) {
     case '/api/connector':
-      return addConnector(data.id)
+      return data.ids === undefined ? addConnector(data.id) : addConnectors(data.ids)
     case '/api/tools':
       return toolList(data.key)
     case '/api/toolSizes':
@@ -153,8 +160,6 @@ async function api(url, data) {
       return removeInstalled(data)
     case '/api/requestRemoval':
       return requestRemoval(data)
-    case '/api/import':
-      return importSkill(data.key, data.id)
     case '/api/apply':
       return apply(
         data.key,
@@ -189,7 +194,7 @@ async function signIn({ id, url }) {
 }
 
 // Logins take their own locks and can wait for another computer.
-async function loginAction(url, { id, url: address, key }) {
+async function loginAction(url, { id, url: address, key, details }) {
   const { oauthCommand } = await oauth()
   switch (url) {
     case '/api/login':
@@ -199,7 +204,7 @@ async function loginAction(url, { id, url: address, key }) {
     case '/api/cancelLogin':
       return signIns.get(id)?.stop.abort()
     case '/api/checkLogin':
-      return (await reconcile()).reconcile(id, address, 'verify')
+      return (await reconcile()).reconcile(id, address, 'verify', { details: details === true })
     case '/api/shareLogin':
       return oauthCommand('share', id, address)
     case '/api/unshareLogin':
@@ -213,7 +218,7 @@ async function loginAction(url, { id, url: address, key }) {
 
 export function start(port, desktop = false) {
   const token = randomBytes(32).toString('hex')
-  let analyzing = false
+  const usage = createUsageReader()
   let step = null
   const server = createServer(async (req, res) => {
     res.setHeader('Cache-Control', 'no-store')
@@ -271,7 +276,11 @@ export function start(port, desktop = false) {
       // Session history is independent of the library. Don't block MCP writes during a scan.
       if (req.url === '/api/state') result = await state(desktop)
       else if (req.url === '/api/install') result = await installSkill(body)
-      else if (req.url === '/api/sync') {
+      else if (req.url === '/api/import') {
+        const single = body.items === undefined
+        const items = await importSkills(single ? [body] : body.items)
+        result = single ? await locked(() => getItem('skills', body.id)) : { items }
+      } else if (req.url === '/api/sync') {
         result = await sync(body.remote, { keep: body.keep, onStep: (name) => (step = name) }).finally(
           () => (step = null),
         )
@@ -279,17 +288,12 @@ export function start(port, desktop = false) {
       else if (req.url === '/api/conflicts') result = await conflicts()
       else if (req.url === '/api/activity') result = await activity(body)
       else if (req.url === '/api/clearActivity') clearActivity()
+      else if (req.url === '/api/checkRemote') result = await checkRemote()
+      else if (req.url === '/api/probe') result = await (await reconcile()).probe(body.agent, body.id, body.version)
       else if (req.url === '/api/installedStatus') result = await installedStatus()
       else if (/^\/api\/(\w*Login|login\w*|logout)$/.test(req.url)) result = await loginAction(req.url, body)
-      else if (req.url === '/api/usage') {
-        if (analyzing) throw Error('Uma análise já está em andamento.')
-        analyzing = true
-        try {
-          result = await usage(body)
-        } finally {
-          analyzing = false
-        }
-      } else result = await locked(() => api(req.url, body))
+      else if (req.url === '/api/usage') result = await usage(body)
+      else result = await locked(() => api(req.url, body))
       const text = JSON.stringify(result ?? {})
       // Worth it when the dashboard is opened through an SSH tunnel.
       const packed = zip && text.length > 4096 && (await compress(text))

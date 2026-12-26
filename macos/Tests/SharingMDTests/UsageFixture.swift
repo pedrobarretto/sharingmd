@@ -14,13 +14,14 @@ func writeUsageFixture(_ home: URL) throws {
             guard let date = calendar.date(byAdding: .day, value: i - 6, to: today) else { continue }
             var rows: [String] = []
             var total = 0
-            for j in 0..<(agent == .codex ? count : count / 2) {
-                let stamp = min(Date(), date.addingTimeInterval(TimeInterval(9 * 3600 + j * 300))).ISO8601Format()
+            // Exercise full, nine-digit totals and four-digit request counts even in compact windows.
+            for j in 0..<(agent == .codex ? count * 10 : count * 5) {
+                let stamp = min(Date(), date.addingTimeInterval(TimeInterval(9 * 3600 + j * 30))).ISO8601Format()
                 let id = "demo-\(i)-\(j)"
                 let tool = calls[(j + i) % calls.count]
-                let input = 315 + j * 37
-                let cached = 3618 + j * 7
-                let output = 174 + j * 4
+                let input = (315 + j / 10 * 37) * 25
+                let cached = (3618 + j / 10 * 7) * 25
+                let output = (174 + j / 10 * 4) * 25
                 if agent == .codex {
                     total += input + cached + output
                     rows.append(#"{"timestamp":"\#(stamp)","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"total_tokens":\#(total)},"last_token_usage":{"input_tokens":\#(input + cached),"cached_input_tokens":\#(cached),"output_tokens":\#(output)}}}}"#)

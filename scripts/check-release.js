@@ -44,6 +44,8 @@ try {
     'language.js',
     'setup-pt.js',
     'artwork.js',
+    'providers.js',
+    'providers/registry.json',
     'cloud.js',
     'cloud.css',
     'connector-access.js',
@@ -57,6 +59,9 @@ try {
   ]) {
     assert.ok(readFileSync('dist/' + file).length)
   }
+  const brands = JSON.parse(readFileSync('dist/providers/registry.json'))
+  for (const id of new Set([...brands.names, ...Object.values(brands.hosts), ...Object.values(brands.skills), ...Object.values(brands.packages)]))
+    assert.ok(readFileSync('dist/providers/' + id + '.png').length)
   for (const theme of ['light', 'dark']) {
     const { width, height } = await sharp('dist/app-' + theme + '.png').metadata()
     assert.equal(width, 320)
@@ -137,6 +142,9 @@ try {
         '/language.js',
         '/gateway-ui.js',
         '/catalog.js',
+        '/providers.js',
+        '/providers/registry.json',
+        '/providers/figma.png',
         '/usage-ui.js',
         '/memory-graph.js',
         '/memory-graph.css',

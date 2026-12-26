@@ -1,5 +1,7 @@
+import { signal } from './artwork.js'
+import { serverMark, skillMark } from './providers.js'
 import { locale, tr } from './language.js'
-import { columns, legend, table, timeline } from './charts.js'
+import { columns, inspectTimeline, legend, table, timeline } from './charts.js'
 import { agentNames } from './servers-ui.js'
 
 const total = (values) => values.reduce((sum, value) => sum + value, 0)
@@ -11,6 +13,8 @@ export function createUsage(ui) {
   const filters = { days: 7, agent: 'all', server: '' }
   let report
   let scanning = false
+  let changingFilter = false
+  let updated = 0
   let failed = false
   let idle = null
 
@@ -107,21 +111,41 @@ export function createUsage(ui) {
 
   const picker = (key, title, options) =>
     `<select ${scanning ? 'disabled' : ''} data-filter="${key}" aria-label="${title}">${options.map(([value, name]) => `<option value="${esc(value)}" ${value === filters[key] ? 'selected' : ''}>${esc(name)}</option>`).join('')}</select>`
+  function coverage() {
+    const sessions = plural(report.files, tr('sessão local', 'local session'), tr('sessões locais', 'local sessions'))
+    if (!report.partial) return sessions
+    const { oversized, invalid, unreadable, limited } = report.issues
+    const details = [
+      oversized && tr(`Linhas acima de 2 MiB · ${oversized}`, `Lines over 2 MiB · ${oversized}`),
+      invalid && tr(`Registros incompletos · ${invalid}`, `Incomplete records · ${invalid}`),
+      unreadable && tr(`Falhas de leitura · ${unreadable}`, `Read failures · ${unreadable}`),
+      limited && tr('Limite de leitura de 512 MiB por agente atingido.', 'Reached the 512 MiB scan limit per agent.'),
+    ].filter(Boolean)
+    return `${sessions} · <details class="coverage"><summary>${tr('Análise parcial', 'Partial results')} ${icon('info', 13)}</summary>
+      <div>${details.join('<br>')}</div></details>`
+  }
   function history() {
-    const head = `<div class="section-head" data-key="history-head"><div><h2>${tr('Histórico de uso', 'Usage history')}</h2><small role="status">${
+    const head = `<div class="section-head" data-key="history-head"><div><h2>${tr('Histórico de uso', 'Usage history')}</h2><div class="session-count" role="status">${
       scanning
-        ? tr('Lendo as sessões salvas neste dispositivo…', 'Reading the sessions saved on this device…')
+        ? signal() + tr('Lendo sessões locais…', 'Reading local sessions…')
         : report
-          ? `${plural(report.files, tr('sessão lida', 'session read'), tr('sessões lidas', 'sessions read'))}${report.partial ? tr('. Parte dos registros foi ignorada.', '. Some records were skipped.') : ''}`
+          ? coverage()
           : tr('Análise indisponível', 'Analysis unavailable')
-    }</small></div>
+    }</div></div>
       <div class="filters">${picker('days', tr('Período', 'Period'), [[7, tr('Últimos 7 dias', 'Last 7 days')], [30, tr('Últimos 30 dias', 'Last 30 days')]])}
       ${picker('agent', tr('Agente', 'Agent'), [['all', tr('Todos os agentes', 'All agents')], ...Object.entries(agentNames)])}
       ${report ? picker('server', tr('Servidor MCP', 'MCP server'), [['', tr('Tudo', 'Everything')], ...[...new Set([...report.servers, filters.server])].filter(Boolean).map((name) => [name, name])]) : ''}
-      ${report ? button('usage', tr('Atualizar', 'Refresh'), 'refresh-cw') : ''}</div></div>`
-    if (!report) return head + `<section class="panel empty" data-key="invite">
-      ${failed ? button('usage', tr('Tentar de novo', 'Retry'), 'refresh-cw') : '<div class="reading" role="progressbar"></div>'}</section>`
-    return head + `<div class="report ${scanning ? 'stale' : ''}" data-key="report" ${scanning ? 'aria-busy="true"' : 'aria-busy="false"'}>${results()}</div>`
+      ${report ? button('usage', failed ? tr('Tentar de novo', 'Retry') : tr('Atualizar', 'Refresh'), 'refresh-cw') : ''}</div></div>`
+    const issue = failed ? `<div class="aside warn usage-warning" role="alert" data-key="invite">
+      ${icon('circle-alert', 17)}<span>${report
+        ? tr('A atualização falhou. Os números são da última leitura concluída.', 'Refresh failed. These figures are from the last successful scan.')
+        : tr('Não foi possível ler as sessões. Confira se o SharingMD está em execução e tem acesso às pastas dos agentes.',
+             'Couldn’t read sessions. Check that SharingMD is running and can access your agents’ folders.')}</span>
+      ${report ? '' : button('usage', tr('Tentar de novo', 'Retry'), 'refresh-cw')}</div>` : ''
+    if (!report && failed) return head + issue
+    if (!report || (scanning && changingFilter)) return head + `<section class="panel empty" data-key="loading">
+      <div class="skeleton usage-skeleton" aria-hidden="true"><i></i><i></i><i></i></div></section>`
+    return head + issue + `<div class="report ${scanning ? 'stale' : ''}" data-key="report" aria-busy="${scanning}">${results()}</div>`
   }
   const series = [
     { key: 'input', name: tr('Entrada nova', 'New input') },
@@ -131,8 +155,7 @@ export function createUsage(ui) {
   const sum = ({ input, cached, output }) => input + cached + output
   function summary(row) {
     const rate = sum(row) ? percent(row.cached / sum(row)) : '—'
-    const date = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'long', timeZone: report.timeZone })
-    const caption = row.at ? date.format(row.at) : plural(row.requests, tr('requisição', 'request'), tr('requisições', 'requests'))
+    const caption = plural(row.requests, tr('requisição', 'request'), tr('requisições', 'requests'))
     let offset = 0
     const arcs = series.map(({ key }) => {
       const size = row[key] * 100 / (sum(row) || 1)
@@ -140,7 +163,7 @@ export function createUsage(ui) {
       offset += size
       return arc
     })
-    return `<div class="token-total"><h2>${tr('Tokens consumidos', 'Tokens used')}</h2><b>${number(sum(row))}</b><small>${caption}</small></div>
+    return `<div class="token-total"><h2>${tr('Total de tokens', 'Total tokens')} · ${tr(`${filters.days} dias`, `${filters.days} days`)}</h2><b>${number(sum(row))}</b><small>${caption}</small></div>
       <div class="breakdown"><div class="ring"><svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="52"/>${arcs.join('')}</svg>
       <strong>${rate}</strong><small>${tr('do total em cache', 'of tokens cached')}</small></div>
       ${series.map(({ key, name }) => `<div><i class="part-${key}"></i>${name}<b>${number(row[key])}</b></div>`).join('')}</div>`
@@ -149,7 +172,7 @@ export function createUsage(ui) {
     const args = { days: report.daily, series, timeZone: report.timeZone, format: number }
     return `<section class="panel consumption"><div class="token-grid">${summary(spent)}${timeline(args)}</div>
       <div class="by-agent">${Object.entries(report.tokens).map(([id, row]) => `<span>${logo(id)} ${agentNames[id]} <b>${number(sum(row))}</b></span>`).join('')}</div>
-      ${table(args)}</section>`
+      ${table({ ...args, series: [...series, { key: 'requests', name: tr('Requisições', 'Requests') }, { key: 'total', name: 'Total' }], days: report.daily.map((day) => ({ ...day, total: sum(day) })) })}</section>`
   }
   function results() {
     const { totals, daily, recent, timeZone } = report
@@ -182,7 +205,9 @@ export function createUsage(ui) {
         errors ? plural(errors, tr('erro', 'error'), tr('erros', 'errors')) : '',
         reads ? plural(reads, tr('leitura', 'read'), tr('leituras', 'reads')) : '',
       ].filter(Boolean)
-      return `<li><span><strong>${esc(label(name))}</strong><small>${notes.join(' · ') || format(last)}</small></span><i class="meter ${tone}" data-size="${count / largest}"></i><b>${number(count)}</b></li>`
+      const server = tone === 'mcps' && ui.data.mcps.find(({ id }) => id === name.split(' / ')[0])
+      const mark = tone === 'skills' ? skillMark(name) : tone === 'own' ? logo(name) : server ? serverMark(server) : ''
+      return `<li>${mark}<span><strong>${esc(label(name))}</strong><small>${notes.join(' · ') || format(last)}</small></span><i class="meter ${tone}" data-size="${count / largest}"></i><b>${number(count)}</b></li>`
     }
     return `<section class="panel ranking"><div class="panel-head"><h2>${title}</h2><small>${number(rows.length)}</small></div>
       ${rows.length ? `<ul class="weights">${rows.slice(0, 5).map(row).join('')}</ul>` : `<p class="nothing">${tr('Sem registros no período.', 'Nothing in this period.')}</p>`}
@@ -191,7 +216,7 @@ export function createUsage(ui) {
   function untouched() {
     const rows = ['skills', 'mcps'].flatMap((kind) => {
       const seen = new Set(report[kind].map(({ name }) => name))
-      return ui.data[kind].filter(({ id }) => !seen.has(id)).map(({ id }) => `<li><span><strong>${esc(id)}</strong><small>${singular[kind]}</small></span></li>`)
+      return ui.data[kind].filter(({ id }) => !seen.has(id)).map((item) => `<li>${kind === 'skills' ? skillMark(item.id) : serverMark(item)}<span><strong>${esc(item.id)}</strong><small>${singular[kind]}</small></span></li>`)
     })
     return rows.length
       ? `<details class="panel more untouched"><summary>${tr('Itens da biblioteca sem uso no período', 'Library items not used in this period')} (${rows.length})</summary><p>${tr('A comparação é pelo nome e só cobre as sessões lidas.', 'Compared by name, only within the sessions read.')}</p><ul class="weights">${rows.join('')}</ul></details>`
@@ -204,19 +229,23 @@ export function createUsage(ui) {
       .join('')}</details>`
   }
 
-  async function analyze() {
+  async function analyze(refresh = true, newScope = false) {
     if (scanning) return
     scanning = true
+    changingFilter = newScope
     failed = false
     ui.render()
     try {
-      report = await api('usage', filters)
+      report = await api('usage', { ...filters, refresh })
+      updated = Date.now()
     } catch (error) {
+      if (!ui.data) throw error
+      // Keep the previous figures only when they belong to the current filters.
+      if (newScope) report = null
       failed = true
-      report = null
-      throw error
     } finally {
       scanning = false
+      changingFilter = false
       if (ui.data) ui.render()
     }
   }
@@ -227,35 +256,13 @@ export function createUsage(ui) {
         const { filter } = select.dataset
         filters[filter] = filter === 'days' ? Number(select.value) : select.value
         if (filter !== 'server') filters.server = ''
-        analyze().catch(ui.failure)
+        analyze(false, true).catch(ui.failure)
       }
     const plot = $('.timeline .plot')
-    if (plot) {
-      const grid = plot.closest('.token-grid')
-      const initial = [grid.firstElementChild, grid.children[1]]
-      function inspect(event) {
-        const column = event.target.closest('[data-day]')
-        if (!column || !report?.daily[column.dataset.day]) return
-        const template = document.createElement('template')
-        template.innerHTML = summary(report.daily[column.dataset.day])
-        const [total, parts] = template.content.children
-        grid.children[0].replaceWith(total)
-        grid.children[1].replaceWith(parts)
-      }
-      function reset() {
-        grid.children[0].replaceWith(initial[0])
-        grid.children[1].replaceWith(initial[1])
-      }
-      plot.onpointerover = inspect
-      plot.onpointerleave = reset
-      for (const column of plot.querySelectorAll('[data-day]')) {
-        column.onfocus = inspect
-        column.onblur = reset
-      }
-    }
+    if (plot) inspectTimeline(plot)
     if (arriving) {
       findIdle().catch(() => {})
-      analyze().catch(ui.failure)
+      if (!report || Date.now() - updated > 60000) analyze(false).catch(ui.failure)
     }
   }
   return { page, mounted, analyze, overview, weigh }
