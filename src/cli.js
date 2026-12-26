@@ -13,6 +13,7 @@ const {
 } = parseArgs({
   allowPositionals: true,
   options: {
+    confirm: { type: 'string' },
     home: { type: 'string' },
     port: { type: 'string' },
     'dry-run': { type: 'boolean' },
@@ -47,6 +48,10 @@ ${bundled ? '' : dashboard}  sharingmd usage [7|30] [all|claude|codex] [MCP]  An
   sharingmd oauth pair ID ARQUIVO     Parear com uma chave privada após sincronizar
   sharingmd reconcile                 Mesclar conexões sem login no gateway verificado
   sharingmd status                    Ver biblioteca e agentes
+  sharingmd connectors                Listar conectores oficiais
+  sharingmd connector ID [--dry-run]  Adicionar um MCP à biblioteca
+  sharingmd install ORIGEM            Revisar uma skill do GitHub ou de uma URL HTTPS
+  sharingmd install ORIGEM --confirm VERSÃO  Instalar a versão revisada
   sharingmd discover                  Listar skills locais disponíveis
   sharingmd import claude|codex ID    Copiar uma skill para a biblioteca
   sharingmd servers                   Listar MCPs pessoais disponíveis
@@ -88,6 +93,15 @@ Biblioteca: ${library}`
       })
     }
     return 'SharingMD · ' + url
+  }
+  if (command === 'install') {
+    const { installSkill } = await import('./skill-install.js')
+    return installSkill({ source: arg, confirm: values['dry-run'] ? undefined : values.confirm })
+  }
+  if (command === 'connectors' || command === 'connector') {
+    const { connectors, addConnector } = await import('./official-connectors.js')
+    if (command === 'connectors') return connectors
+    return locked(() => addConnector(arg, values['dry-run']))
   }
   if (command === 'import-memories') {
     const { discoverMemories, importMemories } = await import('./memory-import.js')

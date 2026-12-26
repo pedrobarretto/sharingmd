@@ -7,6 +7,7 @@ private struct Listing: Identifiable {
     let description: String
     let source: String
     let symbol: String
+    var tokenEnv: String = ""
 
     init(_ id: String, _ title: String, _ description: String, _ source: String, _ symbol: String) {
         self.id = id
@@ -26,14 +27,29 @@ private struct Listing: Identifiable {
         Listing("docx", "Word", tr("Crie e edite documentos do Word.", "Create and edit Word documents."), "anthropics/skills", "doc.text")
     ] }
 
-    static var servers: [Listing] { [
-        Listing("figma", "Figma", tr("Consulte designs, componentes e variáveis.", "Look up designs, components, and variables."), "https://mcp.figma.com/mcp", "paintpalette"),
-        Listing("linear", "Linear", tr("Acompanhe tarefas, projetos e ciclos da equipe.", "Track team tasks, projects, and cycles."), "https://mcp.linear.app/mcp", "circle.righthalf.filled"),
-        Listing("notion", "Notion", tr("Pesquise e edite páginas do seu workspace.", "Search and edit workspace pages."), "https://mcp.notion.com/mcp", "book.closed"),
-        Listing("openai-docs", "OpenAI Docs", tr("Consulte a documentação para desenvolvedores.", "Browse the developer documentation."), "https://developers.openai.com/mcp", "text.book.closed"),
-        Listing("mcp-docs", "MCP Docs", tr("Pesquise a documentação do protocolo MCP.", "Search the MCP protocol documentation."), "https://modelcontextprotocol.io/mcp", "powerplug"),
-        Listing("playwright", "Playwright", tr("Automatize o navegador com Node.js.", "Automate the browser with Node.js."), "npx -y @playwright/mcp@latest", "globe")
-    ] }
+    private struct Connector: Decodable {
+        let id, title, pt, en, url: String
+        let tokenEnv: String?
+    }
+
+    private static let connectors: [Connector] = {
+        #if SHARINGMD_APP
+        guard let file = Bundle.main.resourceURL?.appendingPathComponent("Gateway/official-connectors.json") else { return [] }
+        #else
+        let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .appendingPathComponent("../../../src/official-connectors.json").standardizedFileURL
+        #endif
+        guard let data = try? Data(contentsOf: file) else { return [] }
+        return (try? JSONDecoder().decode([Connector].self, from: data)) ?? []
+    }()
+
+    static var servers: [Listing] {
+        connectors.map { entry in
+            var listing = Listing(entry.id, entry.title, tr(entry.pt, entry.en), entry.url, "powerplug")
+            listing.tokenEnv = entry.tokenEnv ?? ""
+            return listing
+        } + [Listing("playwright", "Playwright", tr("Automatize o navegador com Node.js.", "Automate the browser with Node.js."), "npx -y @playwright/mcp@latest", "globe")]
+    }
 }
 
 struct Marketplace: View {
@@ -42,7 +58,7 @@ struct Marketplace: View {
     let installed: Set<String>
     let added: (String) -> Void
     @Environment(\.dismiss) private var dismiss
-    enum Tab { case catalog, github, command }
+    enum Tab { case catalog, github, command, url }
     @State var tab: Tab = .catalog
     @State private var filter = ""
     @State var input = ""
@@ -68,6 +84,7 @@ struct Marketplace: View {
             Picker(tr("Origem", "Source"), selection: $tab) {
                 Text(tr("Catálogo", "Catalog")).tag(Tab.catalog)
                 Text("GitHub").tag(Tab.github)
+                if skills { Text("URL").tag(Tab.url) }
                 if !skills { Text(tr("Comando ou URL", "Command or URL")).tag(Tab.command) }
             }
             .labelsHidden().pickerStyle(.segmented).controlSize(.large).disabled(download != nil)
@@ -76,12 +93,13 @@ struct Marketplace: View {
             case .catalog: catalog
             case .github: github
             case .command: serverForm
+            case .url: RemoteSkill(library: library, installed: installed, added: added, saving: $saving)
             }
             if let problem { Notice(text: problem).fixedSize(horizontal: false, vertical: true) }
             HStack(spacing: 12) {
                 if download != nil || saving {
                     ProgressView().controlSize(.small)
-                    Text(saving ? tr("Adicionando…", "Adding…") : tr("Buscando no GitHub…", "Searching GitHub…"))
+                    Text(saving ? tr("Processando…", "Working…") : tr("Buscando no GitHub…", "Searching GitHub…"))
                 } else {
                     Text(skills ? tr("Importe apenas de fontes confiáveis.", "Only import from trusted sources.") : tr("Revise e ative em Agentes após adicionar.", "Review and enable under Agents after adding."))
                         .font(.callout).foregroundStyle(Color.muted)
@@ -140,6 +158,7 @@ struct Marketplace: View {
                                 Button(listing.source) { tab = .github; input = listing.source; fetch(listing.source) }
                                     .buttonStyle(.link).foregroundStyle(Color.actionInk).font(.callout).help(tr("Ver todas as skills deste repositório", "View all skills in this repository"))
                             } else {
+                                if !listing.tokenEnv.isEmpty { Text(listing.tokenEnv).font(.caption.monospaced()) }
                                 Text(listing.source).font(.system(.caption, design: .monospaced)).foregroundStyle(Color.muted)
                             }
                         }
@@ -150,7 +169,7 @@ struct Marketplace: View {
                             Button(tr("Adicionar", "Add")) {
                                 if skills { fetch(listing.source, wanted: listing.id) }
                                 else {
-                                    do { save([.server(try ServerDefinition(input: listing.source, identifier: listing.id))]) }
+                                    do { save([.server(try ServerDefinition(input: listing.source, identifier: listing.id, variables: listing.tokenEnv))]) }
                                     catch { problem = error.localizedDescription }
                                 }
                             }

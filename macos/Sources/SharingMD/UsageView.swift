@@ -5,6 +5,7 @@ import SharingCore
 struct UsageView: View {
     let library: Library
     let items: [Item]
+    var setup: (() -> Void)? = nil
     @Environment(\.accessibilityReduceMotion) private var reduced
     @State private var days = 7
     @State private var agent: Agent?
@@ -30,32 +31,21 @@ struct UsageView: View {
                 }
                 .fixedSize().controlSize(.large)
                 Spacer()
-                Button(report == nil ? tr("Analisar uso", "Analyze usage") : tr("Atualizar", "Refresh"),
-                       systemImage: report == nil ? "play.fill" : "arrow.clockwise", action: analyze)
-                    .primaryActionStyle()
+                Button(tr("Atualizar", "Refresh"), systemImage: "arrow.clockwise", action: analyze)
+                    .buttonStyle(ActionStyle()).disabled(scan != nil)
             }
-            .disabled(scan != nil)
-            .onChange(of: days) { report = nil; server = "" }
-            .onChange(of: agent) { report = nil; server = "" }
-            if scan != nil {
-                ProgressView(tr("Lendo sessões locais…", "Reading local sessions…")).frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if let report {
+            .onChange(of: days) { analyze() }
+            .onChange(of: agent) { analyze() }
+            if let report {
                 results(report)
+                    .opacity(scan == nil ? 1 : 0.55)
+                    .disabled(scan != nil)
             } else {
-                VStack(alignment: .leading, spacing: 14) {
-                    Text(tr("Atividade neste Mac", "Activity on this Mac")).font(.title2.weight(.semibold))
-                    Text(tr("Veja quais skills e servidores MCP você usou, quantas chamadas falharam e como o uso variou por dia.", "See which skills and MCP servers you used, how many calls failed, and how usage changed each day."))
-                        .lineSpacing(3)
-                    Divider()
-                    Label {
-                        Text(tr("A análise lê as sessões locais dos agentes escolhidos em todos os projetos. O relatório fica apenas na memória e não inclui conversas nem argumentos.", "Analysis reads local sessions for selected agents across all projects. The report stays in memory and excludes conversations and arguments."))
-                            .lineSpacing(3).fixedSize(horizontal: false, vertical: true)
-                    } icon: { Image(systemName: "lock") }
-                    .foregroundStyle(Color.muted).font(.callout)
-                }
-                .padding(22).raisedSurface()
+                ProgressView(tr("Lendo sessões locais…", "Reading local sessions…"))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
+        .onAppear { analyze() }
         .animation(reduced ? nil : .easeOut(duration: 0.18), value: scan != nil)
         .onDisappear {
             scan?.cancel()
@@ -64,6 +54,7 @@ struct UsageView: View {
     }
 
     private func analyze() {
+        scan?.cancel()
         let task = Task.detached(priority: .userInitiated) { [library, agent, days] in
             library.usage(days: days, agent: agent)
         }
@@ -86,7 +77,10 @@ struct UsageView: View {
         let failures = known.filter { $0 }.count
         let rate = known.isEmpty ? "—" : (Double(failures) / Double(known.count)).formatted(.percent.precision(.fractionLength(0...1)))
         HStack {
-            Text(tr("Arquivos de sessão · \(report.files)", "Session files · \(report.files)")).foregroundStyle(Color.muted)
+            Label(tr("\(report.files) sessões locais", "\(report.files) local sessions"), systemImage: "lock")
+                .font(.callout).foregroundStyle(Color.muted)
+                .help(tr("Todos os projetos deste Mac. O relatório fica na memória e exclui conversas e argumentos.", "All projects on this Mac. The report stays in memory and excludes conversations and arguments."))
+            if scan != nil { ProgressView().controlSize(.small) }
             Spacer()
             if !servers.isEmpty {
                 Picker(tr("Exibir", "Show"), selection: $server) {
@@ -96,49 +90,58 @@ struct UsageView: View {
             }
         }
         if report.partial { Notice(text: tr("Análise parcial. Alguns arquivos ou registros foram ignorados.", "Partial analysis. Some files or records were skipped.")) }
-        if events.isEmpty {
-            ContentUnavailableView(tr("Nenhuma atividade encontrada", "No activity found"), systemImage: "tray",
-                description: Text(tr("Confira o período e se o agente salva sessões nesta máquina.", "Check the date range and whether the agent saves sessions on this machine.")))
+        let showTokens = server.isEmpty && !report.tokens.isEmpty
+        if events.isEmpty && !showTokens {
+            ContentUnavailableView {
+                Label(tr("Nenhuma atividade encontrada", "No activity found"), systemImage: "chart.xyaxis.line")
+            } description: {
+                Text(tr("Confira o período e se o agente salva sessões nesta máquina.", "Check the date range and whether the agent saves sessions on this machine."))
+            } actions: {
+                if let setup { Button(tr("Configurar agentes", "Set up agents"), action: setup).buttonStyle(ActionStyle()) }
+            }
         } else {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    HStack {
-                        if server.isEmpty { metric(tr("Usos de skills", "Skill uses"), String(skills.count)) }
-                        else { metric(tr("Ferramentas", "Tools"), String(Set(calls.map(\.title)).count)) }
-                        metric(tr("Chamadas MCP", "MCP calls"), String(calls.count))
-                        metric(tr("Taxa de erro MCP", "MCP error rate"), rate)
-                    }
-                    VStack(alignment: .leading, spacing: 16) {
-                        Text(tr("Atividade diária", "Daily activity")).font(.headline)
-                        activity(events, days: report.days)
-                    }
-                    .padding(18).raisedSurface()
-                    Text(tr("\(failures) erros em \(known.count) chamadas com resultado conhecido. \(calls.count - known.count) sem resultado.", "\(failures) errors in \(known.count) calls with known outcomes. \(calls.count - known.count) without an outcome."))
-                        .foregroundStyle(Color.muted)
-                    if server.isEmpty {
-                        let reads = skills.filter { $0.kind == .read }.count
-                        Text(tr("Skills incluem \(skills.count - reads) invocações e \(reads) leituras de SKILL.md. Ler o arquivo não confirma a execução.", "Skills include \(skills.count - reads) invocations and \(reads) SKILL.md reads. Reading a file doesn’t confirm execution."))
-                            .foregroundStyle(Color.muted)
-                        ranking("Skills", skills, by: \.name)
-                        ranking(tr("Servidores MCP", "MCP servers"), calls, by: \.name)
-                    }
-                    ranking(tr("Ferramentas MCP", "MCP tools"), calls, by: \.title)
-                    ranking(tr("Atividade por agente", "Activity by agent"), events, by: \.agent.title)
-                    if server.isEmpty { unusedItems(skills, calls) }
-                    Text(tr("Atividade recente", "Recent activity")).font(.headline)
-                    ForEach(Array(events.prefix(30).enumerated()), id: \.offset) { _, event in
+                    if showTokens { TokenChart(report: report) }
+                    if !events.isEmpty {
                         HStack {
-                            ProviderIcon(agent: event.agent, size: 24)
-                            VStack(alignment: .leading) {
-                                Text(event.title).lineLimit(1)
-                                Text(event.agent.title + " · " + (event.kind == .mcp ? "MCP" : event.kind == .read ? tr("Leitura", "Reading") : "Skill"))
-                                    .foregroundStyle(Color.muted)
+                            if server.isEmpty { metric(tr("Usos de skills", "Skill uses"), String(skills.count)) }
+                            else { metric(tr("Ferramentas", "Tools"), String(Set(calls.map(\.title)).count)) }
+                            metric(tr("Chamadas MCP", "MCP calls"), String(calls.count))
+                            metric(tr("Taxa de erro MCP", "MCP error rate"), rate)
+                        }
+                        VStack(alignment: .leading, spacing: 16) {
+                            Text(tr("Atividade diária", "Daily activity")).font(.headline)
+                            activity(events, days: report.days)
+                        }
+                        .padding(18).raisedSurface()
+                        Text(tr("\(failures) erros em \(known.count) chamadas com resultado conhecido. \(calls.count - known.count) sem resultado.", "\(failures) errors in \(known.count) calls with known outcomes. \(calls.count - known.count) without an outcome."))
+                            .foregroundStyle(Color.muted)
+                        if server.isEmpty {
+                            let reads = skills.filter { $0.kind == .read }.count
+                            Text(tr("Skills incluem \(skills.count - reads) invocações e \(reads) leituras de SKILL.md. Ler o arquivo não confirma a execução.", "Skills include \(skills.count - reads) invocations and \(reads) SKILL.md reads. Reading a file doesn’t confirm execution."))
+                                .foregroundStyle(Color.muted)
+                            ranking("Skills", skills, by: \.name)
+                            ranking(tr("Servidores MCP", "MCP servers"), calls, by: \.name)
+                        }
+                        ranking(tr("Ferramentas MCP", "MCP tools"), calls, by: \.title)
+                        ranking(tr("Atividade por agente", "Activity by agent"), events, by: \.agent.title)
+                        if server.isEmpty { unusedItems(skills, calls) }
+                        Text(tr("Atividade recente", "Recent activity")).font(.headline)
+                        ForEach(Array(events.prefix(30).enumerated()), id: \.offset) { _, event in
+                            HStack {
+                                ProviderIcon(agent: event.agent, size: 24)
+                                VStack(alignment: .leading) {
+                                    Text(event.title).lineLimit(1)
+                                    Text(event.agent.title + " · " + (event.kind == .mcp ? "MCP" : event.kind == .read ? tr("Leitura", "Reading") : "Skill"))
+                                        .foregroundStyle(Color.muted)
+                                }
+                                Spacer()
+                                if let failed = event.failed {
+                                    Text(failed ? tr("Erro", "Error") : tr("Sucesso", "Success")).foregroundStyle(failed ? Color.actionInk : Color.connected)
+                                }
+                                Text(event.date, format: .dateTime.day().month().hour().minute())
                             }
-                            Spacer()
-                            if let failed = event.failed {
-                                Text(failed ? tr("Erro", "Error") : tr("Sucesso", "Success")).foregroundStyle(failed ? Color.actionInk : Color.connected)
-                            }
-                            Text(event.date, format: .dateTime.day().month().hour().minute())
                         }
                     }
                 }

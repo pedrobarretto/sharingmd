@@ -19,6 +19,8 @@ import { access, saveAccess } from './access.js'
 import { toolList, toolSizes } from './tool-list.js'
 import { activity, clearActivity } from './activity.js'
 import { discoverMemories, importMemories } from './memory-import.js'
+import { connectors, addConnector } from './official-connectors.js'
+import { installSkill } from './skill-install.js'
 import { usage } from './usage.js'
 import { installedServers, installedStatus, removeInstalled } from './installed.js'
 import { device, devices, requestRemoval } from './devices.js'
@@ -26,6 +28,7 @@ import { conflicts, sync, syncInfo } from './sync.js'
 
 const files = {
   '/': ['public/index.html', 'text/html'],
+  '/catalog.js': ['public/catalog.js', 'text/javascript'],
   '/local.js': ['public/local.js', 'text/javascript'],
   '/servers-ui.js': ['public/servers-ui.js', 'text/javascript'],
   '/sync-ui.js': ['public/sync-ui.js', 'text/javascript'],
@@ -102,6 +105,7 @@ async function state(desktop) {
       const items = catalog()
       return {
         ...items,
+        connectors,
         library,
         desktop,
         access: access(),
@@ -123,6 +127,8 @@ async function state(desktop) {
 
 async function api(url, data) {
   switch (url) {
+    case '/api/connector':
+      return addConnector(data.id)
     case '/api/tools':
       return toolList(data.key)
     case '/api/toolSizes':
@@ -264,6 +270,7 @@ export function start(port, desktop = false) {
       let result
       // Session history is independent of the library. Don't block MCP writes during a scan.
       if (req.url === '/api/state') result = await state(desktop)
+      else if (req.url === '/api/install') result = await installSkill(body)
       else if (req.url === '/api/sync') {
         result = await sync(body.remote, { keep: body.keep, onStep: (name) => (step = name) }).finally(
           () => (step = null),

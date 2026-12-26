@@ -40,7 +40,8 @@ test('a reviewed gateway manifest is required and sessions honor restrictions wi
   }
   const key = 'codex'
   const first = await post('state')
-  assert.equal(first.access.codex.gateway, false)
+  assert.equal(first.access.codex.gateway, true)
+  for (const agent of ['codex', 'claude']) run('access', agent, 'direct')
   const config = {
     type: 'stdio',
     command: process.execPath,
@@ -64,7 +65,7 @@ test('a reviewed gateway manifest is required and sessions honor restrictions wi
   assert.ok(existsSync(skill))
   const state = async () => (await post('state')).agents.find((a) => a.id === key)
   const old = await state()
-  const previous = first.access.codex
+  const previous = (await post('state')).access.codex
   const settings = {
     ...previous,
     gateway: true,

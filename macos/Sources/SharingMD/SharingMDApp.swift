@@ -117,13 +117,13 @@ struct LibraryView: View {
     @State private var syncIssue: String?
     @State private var lastChecked: Date?
 
-    init(appearance: Binding<Appearance>, library: Library = Library(), initialKind: Kind = .memories,
+    init(appearance: Binding<Appearance>, library: Library = Library(), initialKind: Kind? = nil,
          initialSelection: String? = nil) {
         _appearance = appearance
         self.library = library
-        _kind = State(initialValue: initialKind)
+        _kind = State(initialValue: initialKind ?? .memories)
         _selection = State(initialValue: initialSelection)
-        _page = State(initialValue: .library(initialKind))
+        _page = State(initialValue: initialKind.map(Page.library) ?? .usage)
     }
 
     private var visible: [Item] {
@@ -302,7 +302,7 @@ struct LibraryView: View {
     @ViewBuilder private var integration: some View {
         switch page {
         case .library, .graph: EmptyView()
-        case .usage: UsageView(library: library, items: items)
+        case .usage: UsageView(library: library, items: items, setup: { navigate(to: .agents) })
         case .installed:
             InstalledView(library: library, working: $working) { agent in
                 requestedAgent = agent
@@ -329,6 +329,7 @@ struct LibraryView: View {
                         Text("SharingMD").font(.system(size: 16, weight: .semibold)).tracking(-0.4)
                     }
                     .padding(.horizontal, 6).padding(.vertical, 12)
+                    sidebarRow(.usage, symbol: "chart.xyaxis.line")
                     sectionTitle(tr("Biblioteca", "Library"))
                     ForEach(Kind.allCases) { value in
                         sidebarRow(.library(value), symbol: value.symbol,
@@ -338,7 +339,6 @@ struct LibraryView: View {
                         }
                     }
                     sectionTitle(tr("Integrações", "Integrations"))
-                    sidebarRow(.usage, symbol: "chart.xyaxis.line")
                     sidebarRow(.installed, symbol: "server.rack")
                     sidebarRow(.agents, symbol: "person.2")
                     sidebarRow(.sync, symbol: syncIssue == nil ? "arrow.triangle.2.circlepath" : "exclamationmark.triangle")
@@ -569,7 +569,7 @@ struct LibraryView: View {
     private var emptyMessage: String {
         switch kind {
         case .memories: return tr("Registre uma decisão ou preferência em Markdown para os agentes consultarem.", "Record a decision or preference in Markdown for your agents to look up.")
-        case .skills: return tr("Escolha uma skill no catálogo ou importe várias de um repositório do GitHub.", "Choose a skill from the catalog or import several from a GitHub repository.")
+        case .skills: return tr("Escolha uma skill no catálogo, importe do GitHub ou cole a URL de um SKILL.md.", "Choose a skill from the catalog, import from GitHub or paste a SKILL.md URL.")
         case .mcps: return tr("Explore o catálogo ou cole um comando, uma URL ou um repositório do GitHub.", "Browse the catalog or paste a command, URL, or GitHub repository.")
         }
     }
