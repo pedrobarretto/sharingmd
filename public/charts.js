@@ -50,3 +50,30 @@ document.addEventListener('keydown', (event) => {
   next.tabIndex = 0
   next.focus()
 })
+
+// Keep the line and the keyboard targets on the same half-column centers.
+export function timeline({ days, series, format, timeZone }) {
+  const date = dates(timeZone)
+  const totals = days.map((day) => day.input + day.cached + day.output)
+  const top = ceiling(Math.max(...totals))
+  const points = totals.map((value, i) => [(i + 0.5) * 1000 / days.length, 160 - 160 * value / top])
+  const path = points.slice(1).reduce((line, [x, y], i) => {
+    const [a, b] = points[i]
+    const dx = (x - a) * 0.38
+    return line + ' C' + [a + dx, b, x - dx, y, x, y].join(' ')
+  }, 'M' + points[0].join(' '))
+  const stops = days.map((day, i) => {
+    const label = date.format(day.at)
+    const visible = days.length === 7 || (days.length - 1 - i) % 7 === 0
+    const values = series.map(({ key, name }) => name + ' ' + format(day[key])).join(', ')
+    return `<div class="col" role="img" data-day="${i}" tabindex="${i === days.length - 1 ? 0 : -1}" aria-label="${label}, ${values}">
+      <i data-size="${totals[i] / top}"></i><small>${visible ? label : ''}</small></div>`
+  })
+  return `<div class="chart timeline ${days.length > 7 ? 'dense' : ''}" role="group" aria-label="${tr('Tokens por dia. Use as setas para explorar.', 'Daily tokens. Use arrow keys to explore.')}">
+    <div class="scale" aria-hidden="true">${[top, top / 2, 0].map((value) => '<span>' + value.toLocaleString(locale, { notation: 'compact' }) + '</span>').join('')}</div>
+    <div class="plot"><svg viewBox="0 0 1000 160" preserveAspectRatio="none" aria-hidden="true">
+      <defs><linearGradient id="wash" x2="0" y2="1"><stop stop-color="currentColor" stop-opacity=".29"/><stop offset="1" stop-color="currentColor" stop-opacity=".015"/></linearGradient></defs>
+      <path d="${path} V160 H${points[0][0]} Z" fill="url(#wash)"/>
+      <path d="${path}" fill="none" stroke="currentColor" stroke-width="2.6" vector-effect="non-scaling-stroke"/>
+    </svg>${stops.join('')}</div></div>`
+}

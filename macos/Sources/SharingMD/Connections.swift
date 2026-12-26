@@ -157,6 +157,12 @@ struct AgentView: View {
                     Label(tr("Arquivos a alterar", "Files to change"), systemImage: "doc.on.doc").font(.headline)
                     Text(plan.paths.isEmpty ? tr("Nenhuma alteração.", "No changes.") : plan.paths.joined(separator: "\n"))
                         .font(.system(.callout, design: .monospaced)).lineSpacing(4)
+                    if !plan.skills.isEmpty {
+                        Divider()
+                        Label(plan.access.gateway ? tr("Skills sob demanda", "On-demand skills") : tr("Skills copiadas", "Copied skills"),
+                              systemImage: "square.stack.3d.up").font(.headline)
+                        Text(verbatim: plan.skills.joined(separator: ", "))
+                    }
                     if !plan.servers.isEmpty {
                         Divider()
                         Label(tr("Servidores adicionais", "Additional servers"), systemImage: "powerplug").font(.headline)

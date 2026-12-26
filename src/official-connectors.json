@@ -1,0 +1,50 @@
+[
+  {
+    "id": "cloudflare", "title": "Cloudflare", "url": "https://mcp.cloudflare.com/mcp",
+    "pt": "Gerencie Workers, DNS e recursos da conta.", "en": "Manage Workers, DNS, and account resources."
+  },
+  {
+    "id": "figma", "title": "Figma", "url": "https://mcp.figma.com/mcp",
+    "pt": "Consulte designs, componentes e variáveis.", "en": "Look up designs, components, and variables."
+  },
+  {
+    "id": "github", "title": "GitHub", "url": "https://api.githubcopilot.com/mcp/", "tokenEnv": "GITHUB_PERSONAL_ACCESS_TOKEN",
+    "pt": "Repositórios, issues e PRs.", "en": "Repositories, issues, and pull requests."
+  },
+  {
+    "id": "linear", "title": "Linear", "url": "https://mcp.linear.app/mcp",
+    "pt": "Acompanhe e atualize tarefas e projetos.", "en": "Track and update issues and projects."
+  },
+  {
+    "id": "linear-readonly", "title": "Linear · Read-only", "url": "https://mcp.linear.app/mcp/readonly",
+    "pt": "Consulte tarefas sem permissão para editar.", "en": "Look up issues without write access."
+  },
+  {
+    "id": "mcp-docs", "title": "MCP Docs", "url": "https://modelcontextprotocol.io/mcp",
+    "pt": "Pesquise a documentação do protocolo MCP.", "en": "Search the MCP protocol documentation."
+  },
+  {
+    "id": "notion", "title": "Notion", "url": "https://mcp.notion.com/mcp",
+    "pt": "Pesquise e edite páginas do seu workspace.", "en": "Search and edit workspace pages."
+  },
+  {
+    "id": "openai-docs", "title": "OpenAI Docs", "url": "https://developers.openai.com/mcp",
+    "pt": "Consulte a documentação para desenvolvedores.", "en": "Browse the developer documentation."
+  },
+  {
+    "id": "sentry", "title": "Sentry", "url": "https://mcp.sentry.dev/mcp",
+    "pt": "Investigue erros e eventos dos projetos.", "en": "Investigate project errors and events."
+  },
+  {
+    "id": "stripe", "title": "Stripe", "url": "https://mcp.stripe.com",
+    "pt": "Gerencie pagamentos, clientes e cobranças.", "en": "Manage payments, customers, and invoices."
+  },
+  {
+    "id": "supabase", "title": "Supabase", "url": "https://mcp.supabase.com/mcp",
+    "pt": "Acesso aos projetos da organização. Use dados de teste.", "en": "Access organization projects. Use test data."
+  },
+  {
+    "id": "vercel", "title": "Vercel", "url": "https://mcp.vercel.com",
+    "pt": "Consulte projetos, implantações e métricas.", "en": "Inspect projects, deployments, and metrics."
+  }
+]

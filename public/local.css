@@ -1300,32 +1300,6 @@ p + .steps-list {
 .stale {
   opacity: 0.5;
 }
-.scanning .primary {
-  visibility: hidden;
-}
-.trio {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  border-block: 1px solid var(--line);
-}
-.trio > div {
-  display: flex;
-  flex-direction: column;
-  padding: 17px var(--in) 14px;
-  min-width: 0;
-}
-.trio > div + div {
-  border-left: 1px solid var(--line);
-}
-.trio h3 {
-  color: var(--muted);
-  font-size: 12.5px;
-  font-weight: 520;
-}
-.trio .chart {
-  margin-top: auto;
-  padding-top: 14px;
-}
 .chart {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
@@ -1455,9 +1429,7 @@ html[data-theme='dark'] .tip {
 .as-table {
   padding: 8px var(--in) 16px;
 }
-.trio + .as-table {
-  padding-top: 13px;
-}
+
 .scroll {
   max-height: 290px;
   margin-top: 10px;
@@ -1939,12 +1911,10 @@ tbody th {
     width: 100%;
   }
   .steps ol,
-  .trio,
   .versions {
     grid-template-columns: minmax(0, 1fr);
   }
-  .steps li + li,
-  .trio > div + div {
+  .steps li + li {
     border-left: 0;
     border-top: 1px solid var(--line);
   }
@@ -2056,4 +2026,117 @@ tbody th {
   [data-running] svg {
     animation-duration: 2.4s;
   }
+}
+
+.reading {
+  width: 28px;
+  height: 28px;
+  border: 3px solid var(--line);
+  border-top-color: var(--brand);
+  border-radius: 50%;
+  animation: read-sessions 800ms linear infinite;
+}
+@keyframes read-sessions { to { transform: rotate(1turn) } }
+.consumption {
+  container-type: inline-size;
+  font-variant-numeric: tabular-nums;
+}
+.token-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(230px, 30%, 320px);
+  gap: 22px 30px;
+  padding: 24px var(--in);
+}
+.token-total h2 { font-size: 14px; color: var(--text); margin-bottom: 6px }
+.token-total b { font-size: clamp(24px, 4cqw, 38px); font-weight: 620; letter-spacing: -.045em; margin-right: 12px }
+.timeline { grid-area: 2 / 1; align-self: end }
+.timeline .plot { position: relative; color: var(--brand) }
+.timeline svg { position: absolute; width: 100%; height: var(--height); overflow: visible; pointer-events: none }
+.timeline .col { padding-top: var(--height); cursor: crosshair }
+.timeline .col i {
+  position: absolute;
+  top: calc(var(--height) * (1 - var(--size)));
+  left: 50%;
+  translate: -50% -50%;
+  width: 11px;
+  height: 11px;
+  border: 2px solid var(--surface);
+  border-radius: 50%;
+  background: var(--brand);
+  transition: transform 140ms var(--ease-out), opacity 140ms ease;
+}
+.timeline.dense .col i { opacity: 0 }
+.timeline .col:is(:hover, :focus-visible) i { transform: scale(1.35); opacity: 1 }
+.timeline .col:is(:hover, :focus-visible)::before {
+  content: '';
+  position: absolute;
+  inset: 0 50% 21px auto;
+  border-right: 1px dashed var(--accent);
+}
+.breakdown {
+  grid-area: 1 / 2 / 3;
+  padding-left: 24px;
+  border-left: 1px solid var(--line);
+  display: grid;
+  gap: 9px;
+  align-content: center;
+}
+.ring { display: grid; justify-items: center; align-content: center; position: relative; height: 158px; margin-bottom: 8px }
+.ring svg { position: absolute; height: 100%; justify-self: center; transform: rotate(-90deg); fill: none; stroke-width: 12; stroke: var(--line) }
+.ring strong { font-size: 23px; letter-spacing: -.035em }
+.ring small { font-size: 11px; max-width: 108px; text-align: center }
+.part-input { --part: var(--brand) }
+.part-cached { --part: var(--green) }
+.part-output { --part: #8272d8 }
+.ring circle[class] { stroke: var(--part) }
+.breakdown > div:not(.ring), .by-agent, .by-agent span { display: flex; align-items: center; gap: 7px; color: var(--text); font-size: 13px }
+.breakdown i { width: 9px; height: 9px; border-radius: 50%; background: var(--part) }
+.breakdown b { margin-left: auto }
+.consumption :is(.breakdown, .by-agent) b { font-weight: 600; color: var(--ink) }
+.by-agent { flex-wrap: wrap; gap: 12px 26px; padding: 14px var(--in) 6px; border-top: 1px solid var(--line) }
+.by-agent .logo { width: 22px; height: 22px }
+@container (max-width: 665px) {
+  .token-grid { grid-template-columns: minmax(0, 1fr) }
+  .breakdown { grid-area: auto; padding: 14px 0 0; border-left: 0; border-top: 1px solid var(--line) }
+  .ring { grid-area: 1 / 1 / 4; height: 126px; margin: 0; min-width: 126px }
+  .ring small { max-width: 88px }
+  .ring strong { font-size: 18px }
+}
+@container (max-width: 430px) {
+  .ring { grid-area: auto }
+  .timeline .col:last-child small { justify-content: flex-end }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .timeline svg { animation: draw-tokens 480ms var(--ease-out) }
+  .timeline .col i { animation: reveal-point 360ms var(--ease-out) }
+}
+@keyframes draw-tokens { from { clip-path: inset(-10px 100% -10px 0) } to { clip-path: inset(-10px 0 -10px 0) } }
+@keyframes reveal-point { from { transform: scale(.4); opacity: 0 } }
+
+.connector:not([hidden]), .repo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 15px 0;
+  border-bottom: 1px solid var(--line);
+}
+.connector > div { flex: 1; min-width: 0 }
+.connector p { margin: 3px 0; font-size: 13px }
+.connector code, #preview code { display: block; color: var(--muted); font: 11px/1.6 var(--mono); overflow-wrap: anywhere }
+.repo { justify-content: start; text-align: left; font: 12px/1.6 var(--mono); overflow-wrap: anywhere; white-space: normal; height: auto }
+.repo:hover { color: var(--accent); background: var(--hover) }
+#preview pre { max-height: 210px; overflow: auto }
+#preview details { margin-block: 12px }
+#preview { overflow-wrap: anywhere }
+@media (max-width: 540px) { .connector .tile { display: none } }
+
+#skillSource { display: flex; align-items: end; gap: 10px; margin-bottom: 20px }
+#skillSource label { flex: 1; min-width: 0 }
+#skillSource .actions { margin: 0 }
+#preview h3 { margin: 0 0 6px }
+#preview .primary { margin-top: 12px }
+@media (prefers-reduced-motion: reduce) {
+  .timeline .col i, .stack { transition: none }
+  .timeline .col:is(:hover, :focus-visible) i { transform: none }
 }

@@ -22,7 +22,7 @@ final class GatewayTests: XCTestCase {
     }
 
     func testReviewAndSwitchModes() throws {
-        try library.save(.skills, name: "build", body: skill)
+        let build = try library.save(.skills, name: "build", body: skill)
         try library.save(.mcps, name: "docs", body: #"{"type":"http","url":"https://example.org","tokenEnv":"DOCS"}"#)
         try library.save(.mcps, name: "local", body: #"{"type":"stdio","command":"tool","args":["start"],"env":["KEY"]}"#)
         for agent in Agent.allCases {
@@ -36,7 +36,6 @@ final class GatewayTests: XCTestCase {
             XCTAssertTrue(fm.fileExists(atPath: target.path))
             var draft = try library.access(agent)
             draft.settings.gateway = true
-            draft.settings.disabledSkills = ["build"]
             draft.settings.disabledServers = ["docs"]
             draft.settings.denied = ["local": ["delete"]]
             draft.settings.cacheSeconds = 60
@@ -45,12 +44,15 @@ final class GatewayTests: XCTestCase {
             XCTAssertEqual(try readFile(library.accessFile), previous)
             XCTAssertEqual(try readFile(config), original)
             XCTAssertEqual(plan.servers.count, 1)
+            XCTAssertEqual(plan.skills, ["build"])
             try library.apply(plan)
             XCTAssertFalse(fm.fileExists(atPath: target.path))
             XCTAssertEqual(try library.access(agent).settings, draft.settings)
             XCTAssertEqual(try library.access(other).settings, unchanged)
             let state = try manifest(agent)
             XCTAssertEqual(state["managed"] as? [String], ["sharingmd"])
+            XCTAssertEqual(state["skills"] as? [String: String], [:])
+            XCTAssertEqual(state["gatewaySkills"] as? [String: String], ["build": build.version])
             let approved = try XCTUnwrap(state["gatewayServers"] as? [String: Object])
             XCTAssertEqual(Array(approved.keys), ["local"])
             let item = try XCTUnwrap(library.items([.mcps]).first { $0.name == "local" })
@@ -73,6 +75,8 @@ final class GatewayTests: XCTestCase {
             XCTAssertEqual(direct.previousGateway, true)
             try library.apply(direct)
             XCTAssertNil(try manifest(agent)["gatewayServers"])
+            XCTAssertNil(try manifest(agent)["gatewaySkills"])
+            XCTAssertEqual(try readFile(target.appendingPathComponent("SKILL.md")), Data(skill.utf8))
             let directText = try String(contentsOf: config, encoding: .utf8)
             XCTAssertTrue(directText.contains("KEY"))
             XCTAssertFalse(directText.contains("DOCS") || directText.contains("gateway"))
@@ -154,8 +158,8 @@ final class GatewayTests: XCTestCase {
     func testRollbackRestoresPolicyAndAgentFiles() throws {
         try library.save(.skills, name: "build", body: skill)
         var draft = try library.access(.claude)
-        draft.settings.gateway = true
-        let plan = try library.plan(.claude, helper: helper, draft: draft, gatewayCLI: cli.path)
+        draft.settings.gateway = false
+        let plan = try library.plan(.claude, helper: helper, draft: draft)
         let path = base.appendingPathComponent(".claude/skills/build/SKILL.md")
         try writeFile(Data("personal".utf8), to: path)
         XCTAssertThrowsError(try library.apply(plan))

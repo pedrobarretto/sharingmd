@@ -6,6 +6,7 @@ import { bundleCLI, licenseNotices } from './bundle-cli.js'
 // The app replaces the web UI, so the bundle leaves it out. src/bundled.js relies on the cli.mjs name.
 const dir = process.argv[2]
 cpSync('macos/Gateway', dir, { recursive: true })
+cpSync('src/official-connectors.json', join(dir, 'official-connectors.json'))
 const file = join(dir, 'cli.mjs')
 const bundle = await bundleCLI(file)
 const packages = new Set(

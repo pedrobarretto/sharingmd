@@ -1,3 +1,4 @@
+import { connectors, install } from './catalog.js'
 import { errorMessage, tr } from './language.js'
 import { artwork } from './artwork.js'
 import { agentNames, createServers } from './servers-ui.js'
@@ -135,7 +136,7 @@ export function createLocal(ui) {
   function home() {
     const { data } = ui
     const week = data.memories.filter((item) => Date.now() - item.modified < 7 * 86400000).length
-    const installed = new Set(Object.values(data.context).flatMap((agent) => Object.keys(agent?.skills ?? {})))
+    const installed = new Set(Object.values(data.context).flatMap((agent) => [...Object.keys(agent?.skills ?? {}), ...(agent?.centralSkills ?? [])]))
     const inUse = new Set(data.agents.flatMap((agent) => (agent.connected ? (agent.review?.servers ?? []) : [])))
     const everything = data.memories.length + data.skills.length + data.mcps.length
     const importable = data.available.filter((skill) => !skill.error)
@@ -213,13 +214,14 @@ export function createLocal(ui) {
           ...plan.changes.skills.map((item) => entry('layers', item)),
         ]
       : []
-    const files = changes.length ? changes : [agent.config, agent.instructions, agent.skills]
+    const files = changes.length ? changes : [agent.config, agent.instructions, ...(!plan?.gateway ? [agent.skills] : [])]
     dialog(
       name,
       `<div class="review">${error ? `<p class="aside warn">${icon('triangle-alert', 16)}<span>${esc(errorMessage(error))}</span></p>` : ''}
       ${!error && !changes.length ? `<p class="aside good">${icon('circle-check', 16)}<span>${tr('Em dia. Não há nada para aprovar.', 'Up to date. There’s nothing to approve.')}</span></p>` : ''}
-      ${changes.length && !connected ? `<p>${tr(`Ao conectar, o SharingMD adiciona ao ${name} o servidor de memórias, um bloco de instruções e os itens abaixo. A configuração atual vai para um backup.`, `Connecting adds the memory server, a block of instructions and the items below to ${name}. Your current settings are backed up first.`)}</p>` : ''}
+      ${changes.length && !connected && !plan?.gateway ? `<p>${tr(`Ao conectar, o SharingMD adiciona ao ${name} o servidor de memórias, um bloco de instruções e os itens abaixo. A configuração atual vai para um backup.`, `Connecting adds the memory server, a block of instructions and the items below to ${name}. Your current settings are backed up first.`)}</p>` : ''}
       ${changes.length && connected ? `<p>${tr('Confira comandos e endereços antes de aplicar. A configuração atual vai para um backup.', 'Check commands and addresses before you apply. Your current settings are backed up first.')}</p>` : ''}
+      ${plan?.gateway ? `<p>${tr('O agente usa uma única conexão com o SharingMD. As skills ficam na biblioteca e são lidas sob demanda. Ao migrar, cópias gerenciadas saem do agente após o backup.', 'The agent uses one SharingMD connection. Skills stay in the library and load on demand. Migration removes managed copies from the agent after backup.')}</p>` : ''}
       ${switching ? `<div class="switch"><span>${mode(plan.activeGateway)}</span>${icon('arrow-right', 16)}<strong>${mode(plan.gateway)}</strong></div>` : ''}
       ${items.length ? `<ul class="changes">${items.join('')}</ul>` : ''}
       ${plan?.external.length ? `<small>${tr(`Você já configurou ${plan.external.map(esc).join(', ')} direto no ${name}. O SharingMD não altera essas conexões.`, `You already set up ${plan.external.map(esc).join(', ')} directly in ${name}. SharingMD leaves those connections alone.`)}</small>` : ''}
@@ -330,7 +332,6 @@ export function createLocal(ui) {
       { label: (connected ? (changes.length ? tr('Revisar mudanças no ', 'Review changes in ') : tr('Ver conexão do ', 'View connection of ')) : tr('Conectar o ', 'Connect ')) + name, glyph: 'bot', run: () => review(id) },
       { label: tr('Configurar o ', 'Configure ') + name, glyph: 'sliders-horizontal', run: () => configure(id) },
     ]),
-    { label: tr('Analisar uso', 'Analyze usage'), glyph: 'chart-column', run: () => ((location.hash = 'usage'), usage.analyze()) },
     { label: tr('Importar memórias', 'Import memories'), glyph: 'download', run: memoryImport },
   ]
 
@@ -352,6 +353,12 @@ export function createLocal(ui) {
         return sync.run()
       case 'keepAll':
         return sync.keepAll(key)
+      case 'catalog':
+        return connectors(ui)
+      case 'connector':
+        return change('connector', { id: key }, tr('Conector adicionado. Revise em Agentes.', 'Connector added. Review under Agents.'), () => ({ about: 'agents' }))
+      case 'install':
+        return install(ui)
       case 'usage':
         return usage.analyze()
       case 'agent':
@@ -407,7 +414,11 @@ export function createLocal(ui) {
   return {
     pages: { home, agents: agentsPage, sync: sync.page, usage: usage.page },
     subtitle,
-    buttons: () => '',
+    buttons: (key) => {
+      if (key === 'mcps') return button('catalog', tr('Conectores oficiais', 'Official connectors'), 'plug-zap')
+      if (key === 'skills' || key === 'import') return button('install', tr('GitHub ou URL', 'GitHub or URL'), 'folder-git-2')
+      return ''
+    },
     marks,
     device,
     commands,

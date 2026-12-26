@@ -37,6 +37,8 @@ struct AgentSettings: View {
                 Label(tr("Gateway local", "Local gateway"), systemImage: "point.3.connected.trianglepath.dotted").font(.headline)
             }.toggleStyle(.switch)
             if draft.settings.gateway {
+                Text(tr("Uma conexão para todos os MCPs. As skills ficam na biblioteca e o agente lê as instruções quando precisa.", "One connection for all MCP servers. Skills stay in the library and the agent reads instructions on demand."))
+                    .font(.callout).foregroundStyle(Color.muted).fixedSize(horizontal: false, vertical: true)
                 if let bundled = ManagedGateway.bundled, gatewayCLI == bundled.path {
                     HStack {
                         Label(tr("CLI do app ", "Bundled CLI ") + bundled.cliVersion + " · Node.js " + bundled.nodeVersion,
@@ -70,7 +72,7 @@ struct AgentSettings: View {
                 .pickerStyle(.segmented)
                 ToolRules(server: "sharingmd", denied: $draft.settings.denied)
             } else {
-                Text(tr("Conexão direta pelo app, sem Node.js. Cada agente faz seu próprio login. Ative o gateway para compartilhar logins e controlar as ferramentas.", "Connect directly through the app without Node.js. Each agent signs in separately. Enable the gateway to share sign-ins and control tools."))
+                Text(tr("O app copia as skills e configura os servidores em cada agente, sem Node.js. Cada agente faz seu próprio login.", "The app copies skills and configures servers in each agent without Node.js. Each agent signs in separately."))
                     .foregroundStyle(Color.muted)
             }
         }.padding(16).raisedSurface()
@@ -144,7 +146,7 @@ private struct ToolRules: View {
                         name = ""
                     }.disabled(!AgentAccess.validTool(name) || rules.contains(name))
                 }
-                Text(server == "sharingmd" ? "search_memories, search_skills, read_memory, save_memory" : tr("Use o nome original exibido em Atividade.", "Use the original name shown in Activity."))
+                Text(server == "sharingmd" ? "search_memories, search_skills, read_skill, read_memory, save_memory" : tr("Use o nome original exibido em Atividade.", "Use the original name shown in Activity."))
                     .font(.caption).foregroundStyle(Color.muted)
             }.padding(.top, 6)
         } label: {

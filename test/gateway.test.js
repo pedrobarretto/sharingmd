@@ -78,7 +78,7 @@ test('gateway shares memory actions, enforces live denials and records metadata 
   const { call, list, events, update } = await connect(t, policy)
   assert.deepEqual(
     (await list()).map((tool) => tool.name),
-    ['search_memories', 'search_skills', 'read_memory', 'save_memory'],
+    ['search_memories', 'search_skills', 'read_skill', 'read_memory', 'save_memory'],
   )
   const note = { id: 'my-note', title: 'Private title', body: 'Private body' }
   assert.ok(!(await call('save_memory', note)).isError)
@@ -89,7 +89,7 @@ test('gateway shares memory actions, enforces live denials and records metadata 
   policy.denied.sharingmd = ['read_memory']
   update()
   assert.equal((await call('read_memory', { id: note.id })).isError, true)
-  assert.equal((await list()).length, 3)
+  assert.equal((await list()).length, 4)
   assert.equal(events()[0].server, 'sharingmd')
   assert.equal(events()[0].agent, 'codex')
   assert.equal(events()[0].ok, true)
@@ -126,7 +126,7 @@ test('stdio discovery, routing, read cache, revocation and cleanup are isolated 
   const [tools, again] = await Promise.all([list(), list()])
   assert.deepEqual(again, tools)
   assert.equal(readFileSync(log, 'utf8'), 'started\n')
-  assert.equal(tools.length, 9)
+  assert.equal(tools.length, 10)
   const snapshot = discovery()
   assert.ok(snapshot.demo.names.includes('lookup'))
   assert.ok(snapshot.demo.names.includes('hidden'))

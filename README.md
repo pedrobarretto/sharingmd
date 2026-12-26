@@ -9,7 +9,7 @@
     <a href="CONTRIBUTING.md">Contribuir</a> ·
     <a href="LICENSE">MIT</a>
   </p>
-  <img src="docs/images/gateway.png" alt="Painel do gateway com permissões de Claude Code e Codex, chamadas diárias, falhas, latência e cache">
+  <img src="docs/images/usage.png" alt="Uso diário de tokens, entrada nova, cache, saída e atividade de Claude Code e Codex">
   <br>
   <sub>Painel local com dados simulados. A versão baixada pode diferir do código desta branch.</sub>
 </div>
@@ -40,15 +40,15 @@ Também dá para [compilar o app nativo para Mac](macos/README.md), [instalar em
 | Quero… | Onde começar |
 | --- | --- |
 | Trazer memórias existentes | Em **Memórias**, [importe notas de Claude Code e Codex](docs/guide.md#importar-memórias-existentes) por projeto ou individualmente. |
-| Compartilhar uma skill entre agentes | Importe a pasta com `SKILL.md`, confira os scripts e escolha os agentes em [Gateway](docs/gateway.md). |
+| Compartilhar uma skill entre agentes | Em **Skills → GitHub ou URL**, [revise a origem](docs/guide.md#instalar-skills-e-conectores) e escolha os agentes no [Gateway](docs/gateway.md). |
 | Entender quais ferramentas valem a pena manter | Em [Uso](docs/guide.md#uso-de-skills-e-mcps), analise 7 ou 30 dias. Leituras de arquivos aparecem separadas das invocações. |
-| Bloquear uma ferramenta de escrita | Ative o [gateway local](docs/gateway.md) para o agente e desmarque a ferramenta. Servidores próprios do agente continuam independentes. |
+| Bloquear uma ferramenta de escrita | Configure o [gateway local](docs/gateway.md) para o agente e desmarque a ferramenta. Servidores próprios do agente continuam independentes. |
 | Levar as notas para outra máquina | Configure [sincronização com Git](docs/guide.md#sincronizar-servidor-e-mac) em um repositório privado exclusivo da biblioteca. |
 | Dar acesso a uma pessoa ou agente remoto | Gere uma [chave Cloud](docs/cloud.md) com escopo de leitura ou edição. Você pode revogá-la pelo portal. |
 
 <table>
   <tr>
-    <td width="50%"><a href="docs/images/usage.png"><img src="docs/images/usage.png" alt="Uso de skills e MCPs por dia e por agente"></a><br><strong>Uso</strong> · atividade e erros por ferramenta</td>
+    <td width="50%"><a href="docs/images/gateway.png"><img src="docs/images/gateway.png" alt="Permissões dos agentes e atividade do gateway"></a><br><strong>Gateway</strong> · atividade e erros por ferramenta</td>
     <td width="50%"><a href="docs/images/graph-dark.png"><img src="docs/images/graph-dark.png" alt="Mapa de memórias em tema escuro com notas relacionadas e referências pendentes"></a><br><strong>Grafo</strong> · notas, citações e links pendentes</td>
   </tr>
 </table>
@@ -56,8 +56,8 @@ Também dá para [compilar o app nativo para Mac](macos/README.md), [instalar em
 ## Seus dados
 
 - **Memórias** ficam em Markdown. Skills e configurações de MCP são arquivos que você pode inspecionar. Mantenha credenciais fora da biblioteca.
-- **Uso** lê as sessões dos agentes no dispositivo só quando você solicita a análise. O relatório permanece em memória.
-- **Gateway** é opcional. O histórico local registra metadados das chamadas, como duração e resultado. O servidor escolhido recebe os argumentos necessários à operação.
+- **Uso** é a tela inicial do app e do painel local. Ao abrir essa tela, o SharingMD lê as sessões locais dos últimos sete dias. O relatório fica em memória, sem conversas ou argumentos.
+- **Gateway** é o padrão nas novas conexões. Ele mantém as skills na biblioteca e entrega os arquivos aprovados sob demanda. O modo direto continua disponível. O histórico local registra metadados das chamadas, como duração e resultado. O servidor escolhido recebe os argumentos necessários à operação.
 - **Cloud** guarda os itens que você envia. O serviço consegue ler esses dados. Os [conectores HTTPS](docs/connectors.md) dependem de autorização adicional.
 
 Consulte [segurança e privacidade](SECURITY.md) antes de importar conteúdo externo, habilitar o [OAuth local](docs/oauth.md) ou compartilhar chaves.

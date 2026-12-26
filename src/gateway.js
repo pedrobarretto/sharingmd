@@ -123,7 +123,7 @@ export async function serveGateway(agent) {
   registerContext(agent, ({ inputSchema, ...info }, run) => {
     const tool = { ...info, inputSchema: z.toJSONSchema(inputSchema, { io: 'input', target: 'draft-7' }) }
     memories.set(info.name, { id: 'sharingmd', tool, run: (args) => run(inputSchema.parse(args)) })
-  })
+  }, { gateway: true })
   const peers = new Map()
   let policy,
     listing,

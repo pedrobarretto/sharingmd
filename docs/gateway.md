@@ -1,6 +1,6 @@
 # Gateway MCP local
 
-Claude Code e Codex podem usar uma entrada chamada `sharingmd` para acessar memórias e vários servidores MCP. Cada agente abre um processo local por stdio. As conexões e o cache existem enquanto o processo está aberto. O painel pode ser fechado. A conta online é opcional.
+Claude Code e Codex podem usar uma entrada chamada `sharingmd` para acessar memórias, skills e vários servidores MCP. Novas conexões usam esse modo por padrão. As skills aprovadas ficam na biblioteca. O agente usa `search_skills` e `read_skill` para consultar instruções e referências sob demanda. Cada agente abre um processo local por stdio. As conexões e o cache existem enquanto o processo está aberto. O painel pode ser fechado. A conta online é opcional.
 
 ## Primeira conexão
 
@@ -10,7 +10,7 @@ Claude Code e Codex podem usar uma entrada chamada `sharingmd` para acessar mem�
 4. Peça ao agente para listar as ferramentas e consultar uma memória. Acompanhe a chamada em **Gateway**. Em **Configurar**, revise as ferramentas descobertas. Bloqueie uma, salve e tente a mesma operação. O gateway confere as regras novamente em cada chamada.
 5. Se o servidor HTTP exigir login, use uma variável de ambiente com `tokenEnv` ou o [fluxo OAuth local](oauth.md) para servidores compatíveis. O login via OAuth é compartilhado pelos agentes autorizados na mesma instalação.
 
-Na CLI 0.4.0, execute os comandos abaixo para conectar o Codex com as preferências salvas. Para Claude Code, substitua `codex` por `claude`.
+Na CLI, execute os comandos abaixo para conectar o Codex com as preferências salvas. Para Claude Code, substitua `codex` por `claude`.
 
 ```sh
 sharingmd access codex gateway

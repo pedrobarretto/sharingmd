@@ -8,17 +8,17 @@ public struct MemoryGraph {
 
         public var title: String {
             switch self {
-            case .linked: "Conectada"
-            case .alone: "Isolada"
-            case .missing: "Ausente"
+            case .linked: tr("Conectada", "Connected")
+            case .alone: tr("Isolada", "Isolated")
+            case .missing: tr("Ausente", "Missing")
             }
         }
 
         public var plural: String {
             switch self {
-            case .linked: "Conectadas"
-            case .alone: "Isoladas"
-            case .missing: "Ausentes"
+            case .linked: tr("Conectadas", "Connected")
+            case .alone: tr("Isoladas", "Isolated")
+            case .missing: tr("Ausentes", "Missing")
             }
         }
     }
@@ -119,15 +119,14 @@ public struct MemoryGraph {
         text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "pt_BR"))
     }
 
-    /// Grid slots from 1 to 5 on each axis. The first node sits at the center;
-    /// smaller neighborhoods spread over the ring so a single pair fills the map.
-    public static func positions(_ count: Int) -> [(x: Int, y: Int)] {
+    /// Shared with the web map. A single pair spans the map, larger groups orbit the hub.
+    public static func positions(_ count: Int) -> [(x: Double, y: Double)] {
         guard count > 0 else { return [] }
         if count == 2 { return [(1, 3), (5, 3)] }
-        let ring = [(5, 3), (5, 5), (3, 5), (1, 5), (1, 3), (1, 1), (3, 1), (5, 1)]
-        var points = [(x: 3, y: 3)]
+        var points = [(x: 3.0, y: 3.0)]
         for i in 0..<(count - 1) {
-            points.append(ring[Int((Double(i * 8) / Double(count - 1)).rounded())])
+            let angle = 2 * Double.pi * Double(i) / Double(count - 1)
+            points.append((3 + 2.14 * cos(angle), 3 + 2.03 * sin(angle)))
         }
         return points
     }

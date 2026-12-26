@@ -75,6 +75,7 @@ final class ReadingTests: XCTestCase {
         let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: home) }
         let library = Library(home: home, user: home)
+        try writeUsageFixture(home)
         // A view bitmap omits composited layers such as the sidebar and glass buttons.
         // Restrict the capture to this test process and the exact fixture window.
         func snapshot(_ window: NSWindow, host: NSView) async throws -> NSBitmapImageRep {
@@ -212,6 +213,10 @@ final class ReadingTests: XCTestCase {
         try await capture(DocumentView(item: local, items: [local], navigate: { _ in }, edit: {}, reveal: {}, delete: {}),
                           "servidor-local", 520, 555)
         let updates = AppUpdates()
+        for (dark, name) in [(true, "uso-escuro"), (false, "uso-claro")] {
+            try await capture(LibraryView(appearance: .constant(dark ? .dark : .light), library: library)
+                .environmentObject(updates), name, 1180, 780, dark: dark, titled: true)
+        }
         try await capture(LibraryView(appearance: .constant(.light), library: library, initialKind: .skills)
             .environmentObject(updates), "biblioteca", 1180, 750, titled: true)
         try await capture(LibraryView(appearance: .constant(.dark), library: library, initialKind: .mcps)
@@ -257,12 +262,12 @@ final class ReadingTests: XCTestCase {
                                              "No selection visible at the click on \(title)")
                     }
                 }
-                try await press(tr("Grafo de memórias", "Memory graph"), top: 155)
-                try await press("Skills", top: 192)
-                try await press(tr("Servidores MCP", "MCP servers"), top: 229)
-                try await press(tr("Uso", "Usage"), top: 300)
+                try await press(tr("Grafo de memórias", "Memory graph"), top: 192)
+                try await press("Skills", top: 229)
+                try await press(tr("Servidores MCP", "MCP servers"), top: 266)
+                try await press(tr("Uso", "Usage"), top: 84)
                 if page == tr("Agentes", "Agents") {
-                    try await press(tr("Memórias", "Memories"), top: 118)
+                    try await press(tr("Memórias", "Memories"), top: 155)
                     try await press(tr("MCPs instalados", "Installed MCPs"), top: 337)
                     try await press(tr("Agentes", "Agents"), top: 374)
                 }
@@ -283,7 +288,7 @@ final class ReadingTests: XCTestCase {
         for (dark, name) in [(true, "grafo-escuro"), (false, "grafo-claro")] {
             try await capture(LibraryView(appearance: .constant(dark ? .dark : .light), library: library)
                 .environmentObject(updates), name, 1180, 750, dark: dark, titled: true) { window in
-                let point = NSPoint(x: 174, y: window.contentLayoutRect.maxY - 155)
+                let point = NSPoint(x: 174, y: window.contentLayoutRect.maxY - 192)
                 func event(_ type: NSEvent.EventType) throws -> NSEvent {
                     try XCTUnwrap(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],
                         timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,

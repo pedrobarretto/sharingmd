@@ -407,9 +407,9 @@ See [[date-handling]]</pre>
             <p class="path">library/skills</p>
             <h3>The same skill in both agents</h3>
             <p>
-              SharingMD installs the whole skill folder, with its SKILL.md, scripts, and reference files,
-              where each agent looks for skills. If you’ve edited an installed copy, it stops and leaves your
-              changes intact.
+              Import a skill from GitHub or a public HTTPS link. Both agents can search your library
+              and read approved instructions and references through the gateway. Review changes
+              before making a new version available.
             </p>
             <div class="fork">
               <div class="tape">
@@ -423,13 +423,13 @@ pr-review/
                 <p class="who">
                   <svg class="i" aria-hidden="true"><use href="#i-claude" /></svg>Claude Code
                 </p>
-                <code>~/.claude/skills/<wbr /><span class="keep">pr-review</span></code>
+                <code>search_skills · <wbr /><span class="keep">pr-review</span></code>
               </div>
               <div class="sheet">
                 <p class="who">
                   <svg class="i" aria-hidden="true"><use href="#i-codex" /></svg>Codex
                 </p>
-                <code>~/.agents/skills/<wbr /><span class="keep">pr-review</span></code>
+                <code>read_skill · <wbr /><span class="keep">pr-review</span></code>
               </div>
             </div>
           </article>
@@ -437,7 +437,7 @@ pr-review/
             <p class="path">library/mcps</p>
             <h3>Configure each MCP server once</h3>
             <p>
-              Claude Code reads JSON. Codex reads TOML. SharingMD writes both from one definition. It stores
+              New connections use one gateway. In direct mode, SharingMD writes the JSON and TOML shown below. It stores
               the name of the variable that holds your token, and you set the value in your environment on
               each computer.
             </p>
@@ -639,9 +639,8 @@ bearer_token_env_var = "DOCS_TOKEN"</pre>
           <div class="text">
             <h2 id="usage-title">See which skills and MCP tools you use</h2>
             <p>
-              When you request a report, SharingMD reads the Claude Code and Codex session logs on your
-              computer. For the last 7 or 30 days, it shows which skills and MCP tools ran, which ones failed,
-              and which ones have no recorded use. The report isn’t saved or uploaded.
+              The local dashboard opens on Usage. It reads Claude Code and Codex session logs on this device
+              to show token counts, cache reads, skill usage, and MCP calls over the last 7 or 30 days. The report isn’t saved or uploaded.
             </p>
           </div>
           <figure class="tally">
@@ -756,12 +755,12 @@ bearer_token_env_var = "DOCS_TOKEN"</pre>
               <tr role="row">
                 <th role="rowheader" scope="row">Skills</th>
                 <td role="cell">A folder for each agent</td>
-                <td role="cell">One folder, copied to both agents</td>
+                <td role="cell">One approved folder, read on demand</td>
               </tr>
               <tr role="row">
                 <th role="rowheader" scope="row">MCP servers</th>
                 <td role="cell">JSON for one, TOML for the other</td>
-                <td role="cell">One definition for both config files</td>
+                <td role="cell">One gateway for both agents</td>
               </tr>
               <tr role="row">
                 <th role="rowheader" scope="row">MCP logins</th>
@@ -953,9 +952,8 @@ sharingmd apply all <span class="keep">--dry-run</span></pre>
             <details>
               <summary>Does SharingMD save or read my conversations?</summary>
               <p>
-                It never imports conversations, and it tells agents to save a note only when you ask. When you
-                request a usage report, it reads the session logs on your computer to count skills and MCP
-                tools. It doesn’t save or upload the report.
+                It never imports conversations, and it tells agents to save a note only when you ask. On startup,
+                the local Usage screen reads session logs to count tokens, skills, and MCP calls. It doesn’t save or upload the report.
               </p>
             </details>
             <details>
