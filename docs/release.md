@@ -67,3 +67,7 @@ Mantenha os segredos de execução do Worker na Cloudflare. O workflow dispensa 
 - **Falha de verificação após o Wrangler** pode significar que o site já mudou. Confira a implantação na Cloudflare. Se necessário, restaure a versão anterior do Worker com seus assets no painel e valide o portal. Uma reversão do Worker não desfaz gravações de dados, migrações ou releases do GitHub. Para corrigir binários publicados, incremente a versão.
 
 Não apague releases antigas. O manifesto em `releases/` preserva os downloads anteriores à automação. O build recompõe as versões seguintes pelo GitHub. Para arquivos acima do [limite de 25 MiB dos assets](https://developers.cloudflare.com/workers/platform/limits/), será necessário migrar os downloads maiores para outro armazenamento antes da publicação.
+
+### Assinar apenas o catálogo de um build local
+
+Em um Mac com Developer ID e perfil de notarização, execute `BUILD_NUMBER=N macos/release.sh` na versão de main a publicar. Use o próximo número de execução de Release SharingMD e confirme que supera o build do catálogo em produção. Envie o DMG final para uma release temporária `staging-mac-v<VERSION>` do repositório. Desmarque **Publicar** e informe o SHA-256 local em `local_dmg_sha256`. Esse modo verifica a imagem e usa somente a chave Sparkle. Baixe `signed-feed` em `macos/out` e confira o XML com `verifyAppcast` e os mesmos bytes do DMG antes do empacotamento. Remova a release temporária ao concluir.

@@ -136,6 +136,8 @@ try {
         '/app.js',
         '/language.js',
         '/gateway-ui.js',
+        '/catalog.js',
+        '/usage-ui.js',
         '/memory-graph.js',
         '/memory-graph.css',
         '/inter.woff2',
@@ -161,14 +163,14 @@ try {
   }
   assert.equal(JSON.parse(run(cli, ['status'])).agents.length, 2)
   assert.equal(JSON.parse(run(cli, ['usage'])).files, 0)
-  run(cli, ['access', 'codex', 'gateway'])
+  assert.ok(JSON.parse(run(cli, ['connectors'])).some(({ id }) => id === 'github'))
   run(cli, ['apply', 'codex'])
   const gateway = new Client({ name: 'gateway-release', version })
   await gateway.connect(new StdioClientTransport({ command: cli, args: ['gateway', 'codex'], env }))
   try {
     assert.deepEqual(
       (await gateway.listTools()).tools.map((tool) => tool.name).sort(),
-      ['read_memory', 'save_memory', 'search_memories', 'search_skills'],
+      ['read_memory', 'read_skill', 'save_memory', 'search_memories', 'search_skills'],
     )
     const skills = await gateway.callTool({ name: 'search_skills', arguments: {} })
     assert.deepEqual(JSON.parse(skills.content[0].text), { total: 0, items: [] })

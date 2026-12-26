@@ -40,7 +40,7 @@ const icons = {
 const subtitles = {
   gateway: tr('Escolha o que cada agente pode usar e acompanhe as chamadas MCP neste dispositivo.', 'Choose what each agent can use and monitor MCP calls on this device.'),
   graph: tr('Explore as conexões entre as memórias da sua biblioteca.', 'Explore connections between memories in your library.'),
-  usage: tr('Veja o que ocupa o contexto dos agentes e quais ferramentas eles usam neste dispositivo.', 'See what fills your agents’ context and which tools they use on this device.'),
+  usage: tr('Sessões de todos os projetos neste dispositivo. As conversas ficam aqui.', 'Sessions from all projects on this device. Conversations stay here.'),
   memories: tr('Notas em Markdown que seus agentes podem consultar e atualizar.', 'Markdown notes your agents can read and update.'),
   skills: tr('Instruções, scripts e recursos reutilizáveis entre agentes.', 'Reuse instructions, scripts, and resources across agents.'),
   mcps: tr('Compartilhe configurações de ferramentas e mantenha as credenciais locais.', 'Share tool settings and keep credentials local.'),
@@ -82,7 +82,7 @@ function icon(name, size = 17) {
 const button = (action, label, glyph, cls = 'secondary') =>
   `<button type="button" class="${cls}" data-action="${esc(action)}">${glyph ? icon(glyph, 16) : ''}<span>${label}</span></button>`
 const arrow = icon('chevron-right', 16)
-const page = () => (Object.hasOwn(names, location.hash.slice(1)) ? location.hash.slice(1) : 'home')
+const page = () => (Object.hasOwn(names, location.hash.slice(1)) ? location.hash.slice(1) : online ? 'home' : 'usage')
 const format = (time) =>
   new Date(time).toLocaleString(locale, {
     day: '2-digit',
@@ -418,9 +418,9 @@ function navigation(current) {
   $('#sidebar').inert = !expanded
   patch(
     $('#sidebar'),
-    `<div class="brand-row"><a class="brand" href="#home"><img src="/icon.svg" width="31" height="31" alt="">SharingMD</a>
+    `<div class="brand-row"><a class="brand" href="#${online ? 'home' : 'usage'}"><img src="/icon.svg" width="31" height="31" alt="">SharingMD</a>
     <button data-action="menu" class="icon-button" aria-label="${tr("Fechar menu", "Close menu")}">${icon('x')}</button></div>
-    <nav aria-label="${tr("Principal", "Main")}"><i class="nav-mark" data-keep></i>${link('home')}${online ? '' : link('gateway') + link('usage')}<h2>${tr("Biblioteca", "Library")}</h2>${link('memories')}${link('graph')}${link('skills')}${link('mcps')}<h2>${tr("Configuração", "Settings")}</h2>${link('agents')}${link('sync')}</nav>
+    <nav aria-label="${tr("Principal", "Main")}"><i class="nav-mark" data-keep></i>${online ? link('home') : link('usage') + link('home') + link('gateway')}<h2>${tr("Biblioteca", "Library")}</h2>${link('memories')}${link('graph')}${link('skills')}${link('mcps')}<h2>${tr("Configuração", "Settings")}</h2>${link('agents')}${link('sync')}</nav>
     <div class="foot">${data.desktop ? button('quit', tr('Encerrar app', 'Quit app'), 'power', 'nav') : ''}<button class="nav" data-action="help">${icon('circle-help', 18)}<span>${tr("Ajuda e atalhos", "Help and shortcuts")}</span></button>
     <div class="preferences"><div class="language" data-keep></div><div class="themes" role="group" aria-label="${tr("Aparência", "Appearance")}">${themes
       .map(

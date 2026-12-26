@@ -1,5 +1,5 @@
 {
-  "originHash" : "6ac6517e79e9406f34c397b9989efd731c923129f79ddce3a7ecb06fb673843f",
+  "originHash" : "a41b8cd0260f1213ba13555845a90bdd5fbe97c25544578eaa60fe29ed9ba2b2",
   "pins" : [
     {
       "identity" : "swift-asn1",
@@ -15,8 +15,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/apple/swift-crypto.git",
       "state" : {
-        "revision" : "c2cbadd7263439d8015189668f96ff5b5be565ce",
-        "version" : "5.0.3"
+        "revision" : "df01f95c89b1e93435419ed15ffd51c9d98293db",
+        "version" : "5.4.0"
       }
     },
     {
@@ -33,8 +33,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/jpsim/Yams.git",
       "state" : {
-        "revision" : "a2bfbce1e81b25c497111762e8082d1062c9cee0",
-        "version" : "6.3.0"
+        "revision" : "ec58c1dfc0eed69642d2a68458449e72edcdcabf",
+        "version" : "6.4.1"
       }
     }
   ],

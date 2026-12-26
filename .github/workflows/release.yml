@@ -2,6 +2,10 @@ name: Release SharingMD
 on:
   workflow_dispatch:
     inputs:
+      local_dmg_sha256:
+        description: Somente Sparkle para o DMG notarizado no Mac (SHA-256 do arquivo em staging-mac-v<VERSION>)
+        type: string
+        default: ''
       publish:
         description: Publicar no GitHub Releases e na Cloudflare após verificar os pacotes
         type: boolean
@@ -14,8 +18,56 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  sparkle:
+    if: github.repository == 'pedrobarretto/sharingmd' && github.ref == 'refs/heads/main' && inputs.local_dmg_sha256 != '' && !inputs.publish
+    runs-on: macos-15-intel
+    timeout-minutes: 15
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+    environment: macos-signing
+    defaults:
+      run:
+        working-directory: macos
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify locally signed and notarized image
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED: ${{ inputs.local_dmg_sha256 }}
+        run: |
+          set -euo pipefail
+          [[ "$EXPECTED" =~ ^[a-f0-9]{64}$ ]]
+          version=$(cat VERSION)
+          file="SharingMD-$version.dmg"
+          mkdir -p out/SharingMD.app/Contents
+          gh release download "staging-mac-v$version" -p "$file" -D out
+          dmg="out/$file"
+          echo "$EXPECTED  $dmg" | shasum -a 256 -c -
+          requirement='anchor apple generic and certificate leaf[subject.OU] = "TM335X8ZGW"'
+          codesign --verify --strict -R="$requirement" "$dmg"
+          spctl --assess --type open --context context:primary-signature "$dmg"
+          volume=$(mktemp -d)
+          hdiutil attach -quiet -readonly -nobrowse -noautoopen -mountpoint "$volume" "$dmg"
+          trap 'hdiutil detach "$volume"' EXIT
+          app="$volume/SharingMD.app"
+          codesign --verify --deep --strict -R="$requirement and identifier com.sharingmd.mac" "$app"
+          spctl --assess --type execute "$app"
+          cp "$app/Contents/Info.plist" out/SharingMD.app/Contents/
+          swift package resolve
+      - run: ./appcast.sh
+        env:
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: signed-feed
+          path: macos/out/appcast.xml
+          if-no-files-found: error
+          retention-days: 2
+
   plan:
-    if: github.repository == 'pedrobarretto/sharingmd' && github.ref == 'refs/heads/main'
+    if: inputs.local_dmg_sha256 == '' && github.repository == 'pedrobarretto/sharingmd' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 12
     outputs:

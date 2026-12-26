@@ -120,6 +120,8 @@ test('tokens are counted once per request, and results by size, without keeping 
     payload: { type: 'token_count', info: { total_token_usage: { total_tokens: total }, last_token_usage: { input_tokens: 900, cached_input_tokens: 600, output_tokens: 50, total_tokens: 950 } } },
   })
   const rows = [
+    count(500, 8 * 24 * 60),
+    count(500, 10),
     count(950, 9),
     count(950, 8),
     { timestamp: at(7), type: 'event_msg', payload: { type: 'token_count', info: null } },
@@ -143,4 +145,26 @@ test('tokens are counted once per request, and results by size, without keeping 
   // Agents record tokens per request, so a server filter has none to show.
   assert.equal(report('7', 'all', 'docs').tokens, null)
   assert.deepEqual(Object.keys(report('7', 'codex').tokens), ['codex'])
+})
+
+test('central skills count successful instruction reads once while retaining MCP metrics', () => {
+  const home = mkdtempSync(join(root, 'central-'))
+  const timestamp = new Date().toISOString()
+  function put(dir, rows) {
+    mkdirSync(join(home, dir), { recursive: true })
+    writeFileSync(join(home, dir, 'session.jsonl'), rows.map(row => JSON.stringify({ timestamp, ...row })).join('\n'))
+  }
+  const call = (id, input, failed) => [
+    { type: 'assistant', message: { content: [{ type: 'tool_use', id, name: 'mcp__sharingmd__read_skill', input }] } },
+    { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, is_error: failed }] } },
+  ]
+  put('.claude/projects', [...call('a', { id: 'build' }), ...call('page', { id: 'build', offset: 16000 }), ...call('b', { id: 'hidden' }, true), ...call('c', { id: 'build', path: 'hidden.md' })])
+  put('.codex/sessions', [
+    { type: 'response_item', payload: { type: 'function_call', call_id: 'd', namespace: 'mcp__sharingmd', name: 'read_skill', arguments: '{"id":"build"}' } },
+    { type: 'event_msg', payload: { type: 'item_completed', item: { type: 'McpToolCall', id: 'd', server: 'sharingmd', tool: 'read_skill', status: 'completed' } } },
+  ])
+  const result = JSON.parse(execFileSync(process.execPath, [resolve('src/cli.js'), 'usage'], { env: { HOME: home } }))
+  assert.deepEqual(result.totals, { skills: 2, reads: 2, mcps: 5, known: 5, errors: 1 })
+  assert.equal(result.skills[0].name, 'build')
+  assert.doesNotMatch(JSON.stringify(result), /hidden/)
 })

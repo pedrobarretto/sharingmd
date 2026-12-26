@@ -30,6 +30,7 @@ test('the context cost follows what an agent loads, and counts blocked tools apa
   save({ kind: 'skills', id: 'build', data: '---\nname: build\ndescription: Builds it\n---\n\nRun\n' })
   assert.equal(cost('codex'), null)
 
+  change('claude', { gateway: false })
   apply('claude')
   const direct = cost('claude')
   assert.equal(direct.direct, true)
@@ -39,6 +40,11 @@ test('the context cost follows what an agent loads, and counts blocked tools apa
 
   change('codex', { gateway: true, denied: { issues: ['large'] } })
   apply('codex')
+  assert.deepEqual(cost('codex').skills, {})
+  assert.deepEqual(cost('codex').centralSkills, ['build'])
+  const full = cost('codex').sharingmd
+  change('codex', { denied: { ...access().codex.denied, sharingmd: ['read_skill'] } })
+  assert.ok(cost('codex').sharingmd < full)
   assert.deepEqual(cost('codex').servers, { issues: null, silent: null })
   const peers = new Map([['issues', { tools: [tool('small', 2), tool('large', 200)] }]])
   saveToolList('codex', gatewayAccess('codex').servers, peers)

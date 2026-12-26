@@ -121,34 +121,34 @@ struct MemoryGraphView: View {
                     Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
                 }
                 .buttonStyle(.plain).keyboardShortcut("f")
-                .accessibilityLabel("Buscar").help("Buscar (⌘F)")
-                TextField("Buscar no grafo", text: $query)
+                .accessibilityLabel(tr("Buscar", "Search")).help(tr("Buscar (⌘F)", "Search (⌘F)"))
+                TextField(tr("Buscar no grafo", "Search graph"), text: $query)
                     .textFieldStyle(.plain).focused($searchFocused)
                     .onExitCommand { query = ""; searchFocused = false }
-                    .help("Título, identificador ou texto")
+                    .help(tr("Título, identificador ou texto", "Title, identifier or text"))
                 if !query.isEmpty {
-                    Button("Limpar busca", systemImage: "xmark.circle.fill") { query = "" }
+                    Button(tr("Limpar busca", "Clear search"), systemImage: "xmark.circle.fill") { query = "" }
                         .labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(.secondary)
                 }
             }
             .padding(.horizontal, 10).frame(height: 32).frame(maxWidth: 420)
             .background(Color.ink.opacity(0.055), in: Capsule())
             .overlay(Capsule().strokeBorder(searchFocused ? Color.actionInk : Color.clear, lineWidth: 1.5))
-            Picker("Filtrar por conexão", selection: $status) {
-                Text("Todas (\(graph.overview.count))").tag(MemoryGraph.Status?.none)
+            Picker(tr("Filtrar por conexão", "Filter by connection"), selection: $status) {
+                Text(tr("Todas (\(graph.overview.count))", "All (\(graph.overview.count))")).tag(MemoryGraph.Status?.none)
                 Divider()
                 ForEach(MemoryGraph.Status.allCases, id: \.self) { value in
                     Text("\(value.plural) (\(graph.count(value)))").tag(Optional(value))
                 }
             }
             .labelsHidden().fixedSize()
-            .help("Filtrar por conexão")
+            .help(tr("Filtrar por conexão", "Filter by connection"))
             Spacer(minLength: 0)
-            Button("Atualizar", systemImage: "arrow.clockwise", action: refresh)
-                .labelStyle(.iconOnly).keyboardShortcut("r").help("Atualizar biblioteca (⌘R)")
+            Button(tr("Atualizar", "Refresh"), systemImage: "arrow.clockwise", action: refresh)
+                .labelStyle(.iconOnly).keyboardShortcut("r").help(tr("Atualizar biblioteca (⌘R)", "Refresh library (⌘R)"))
                 .disabled(loading)
-            Button(action: create) { Label("Nova memória", systemImage: "plus") }
-                .buttonStyle(ActionStyle()).keyboardShortcut("n").help("Nova memória (⌘N)")
+            Button(action: create) { Label(tr("Nova memória", "New memory"), systemImage: "plus") }
+                .buttonStyle(ActionStyle()).keyboardShortcut("n").help(tr("Nova memória (⌘N)", "New memory (⌘N)"))
         }
     }
 
@@ -158,9 +158,9 @@ struct MemoryGraphView: View {
         let paged = screen.total > screen.size
         return HStack(spacing: 8) {
             if focus != nil {
-                Button { leaveFocus() } label: { Label("Visão geral", systemImage: "chevron.left") }
+                Button { leaveFocus() } label: { Label(tr("Visão geral", "Overview"), systemImage: "chevron.left") }
                     .buttonStyle(ActionStyle()).keyboardShortcut(.escape, modifiers: [])
-                    .help("Voltar à visão geral (Esc)")
+                    .help(tr("Voltar à visão geral (Esc)", "Back to overview (Esc)"))
             }
             Text(statusText(screen)).font(.callout.monospacedDigit()).foregroundStyle(Color.muted)
                 .accessibilityAddTraits(.updatesFrequently)
@@ -169,24 +169,24 @@ struct MemoryGraphView: View {
                 Button { turn(-1) } label: { Image(systemName: "chevron.left").frame(width: 14) }
                     .buttonStyle(ActionStyle()).disabled(page == 0)
                     .keyboardShortcut("[", modifiers: .command)
-                    .accessibilityLabel("Página anterior").help("Página anterior (⌘[)")
+                    .accessibilityLabel(tr("Página anterior", "Previous page")).help(tr("Página anterior (⌘[)", "Previous page (⌘[)"))
                 Button { turn(1) } label: { Image(systemName: "chevron.right").frame(width: 14) }
                     .buttonStyle(ActionStyle()).disabled(screen.start + screen.size >= screen.total)
                     .keyboardShortcut("]", modifiers: .command)
-                    .accessibilityLabel("Próxima página").help("Próxima página (⌘])")
+                    .accessibilityLabel(tr("Próxima página", "Next page")).help(tr("Próxima página (⌘])", "Next page (⌘])"))
             }
         }
         .padding(.horizontal, 16).frame(height: 52)
     }
 
     private func statusText(_ screen: Screen) -> String {
-        if focus != nil && screen.total == 0 { return "Link para si mesma" }
+        if focus != nil && screen.total == 0 { return tr("Link para si mesma", "Self-link") }
         let range = screen.total > screen.size
-            ? "\(screen.start + 1)–\(min(screen.start + screen.size, screen.total)) de " : ""
-        let unit = focus != nil ? (screen.total == 1 ? "conexão" : "conexões") : (screen.total == 1 ? "memória" : "memórias")
+            ? "\(screen.start + 1)–\(min(screen.start + screen.size, screen.total))" + tr(" de ", " of ") : ""
+        let unit = focus != nil ? (screen.total == 1 ? tr("conexão", "connection") : tr("conexões", "connections")) : (screen.total == 1 ? tr("memória", "memory") : tr("memórias", "memories"))
         let prefix = switch focus?.direction {
-        case .outgoing: "Aponta para · "
-        case .incoming: "Citada por · "
+        case .outgoing: tr("Aponta para · ", "Links to · ")
+        case .incoming: tr("Citada por · ", "Referenced by · ")
         case nil: ""
         }
         return prefix + range + "\(screen.total) " + unit
@@ -194,6 +194,7 @@ struct MemoryGraphView: View {
 
     private var legend: some View {
         HStack(spacing: 18) {
+            Text(tr("Número de links", "Link count")).fontWeight(.medium)
             ForEach(MemoryGraph.Status.allCases, id: \.self) { value in
                 HStack(spacing: 6) {
                     NodeMark(status: value, size: 9)
@@ -210,11 +211,11 @@ struct MemoryGraphView: View {
         VStack(spacing: 14) {
             Image(systemName: "point.3.connected.trianglepath.dotted").font(.system(size: 36, weight: .light))
                 .foregroundStyle(Color.actionInk).accessibilityHidden(true)
-            Text("Nenhuma memória ainda").font(.title.weight(.semibold))
-            Text("Crie sua primeira memória. Para ligar duas memórias, escreva o identificador da outra entre colchetes duplos, como [[meu-projeto]].")
+            Text(tr("Nenhuma memória ainda", "No memories yet")).font(.title.weight(.semibold))
+            Text(tr("Crie sua primeira memória. Para ligar duas memórias, escreva o identificador da outra entre colchetes duplos, como [[meu-projeto]].", "Create a memory. Link another by typing its identifier in double brackets, like [[my-project]]."))
                 .font(.system(size: 14)).lineSpacing(4).foregroundStyle(Color.muted)
                 .multilineTextAlignment(.center).frame(maxWidth: 380)
-            Button(action: create) { Label("Nova memória", systemImage: "plus") }.primaryActionStyle()
+            Button(action: create) { Label(tr("Nova memória", "New memory"), systemImage: "plus") }.primaryActionStyle()
         }
         .padding(26).frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.paper)
@@ -222,11 +223,11 @@ struct MemoryGraphView: View {
 
     private var noResults: some View {
         ContentUnavailableView {
-            Label("Nenhum resultado", systemImage: "magnifyingglass")
+            Label(tr("Nenhum resultado", "No results"), systemImage: "magnifyingglass")
         } description: {
-            Text("Tente outro título, identificador ou trecho do texto.")
+            Text(tr("Tente outro título, identificador ou trecho do texto.", "Try another title, identifier or phrase."))
         } actions: {
-            Button("Limpar filtros") { query = ""; status = nil; searchFocused = true }.buttonStyle(ActionStyle())
+            Button(tr("Limpar filtros", "Clear filters")) { query = ""; status = nil; searchFocused = true }.buttonStyle(ActionStyle())
         }
         .frame(maxHeight: .infinity)
     }
@@ -247,27 +248,27 @@ struct MemoryGraphView: View {
                 VStack(spacing: 8) {
                     if node.item != nil {
                         Button { open(node.id) } label: {
-                            Label("Abrir memória", systemImage: "arrow.up.right.square").frame(maxWidth: .infinity)
+                            Label(tr("Abrir memória", "Open memory"), systemImage: "arrow.up.right.square").frame(maxWidth: .infinity)
                         }
                         .buttonStyle(ActionStyle(prominent: true)).keyboardShortcut(.return, modifiers: .command)
-                        .help("Abrir memória (⌘↩)")
+                        .help(tr("Abrir memória (⌘↩)", "Open memory (⌘↩)"))
                     } else {
-                        Text("Esta memória não existe. Abra uma das memórias abaixo para corrigir o link.")
+                        Text(tr("Esta memória não existe. Abra uma das memórias abaixo para corrigir o link.", "This memory is missing. Open a reference below to fix the link."))
                             .foregroundStyle(Color.muted).fixedSize(horizontal: false, vertical: true)
                     }
                     if node.degree > 0 && focus?.id != node.id {
                         Button { enterFocus(node.id, direction: nil) } label: {
-                            Label("Ver conexões", systemImage: "scope").frame(maxWidth: .infinity)
+                            Label(tr("Ver conexões", "View connections"), systemImage: "scope").frame(maxWidth: .infinity)
                         }
                         .buttonStyle(ActionStyle())
                     }
                 }
                 if node.degree == 0 {
-                    Text("Memória isolada. Adicione um link como [[outra-memoria]] ao texto para conectá-la.")
+                    Text(tr("Memória isolada. Adicione um link como [[outra-memoria]] ao texto para conectá-la.", "Isolated memory. Add a link like [[another-memory]] to connect it."))
                         .foregroundStyle(Color.muted).fixedSize(horizontal: false, vertical: true)
                 } else {
-                    references("Aponta para", ids: node.outgoing, of: node, direction: .outgoing)
-                    references("Citada por", ids: node.incoming, of: node, direction: .incoming)
+                    references(tr("Aponta para", "Links to"), ids: node.outgoing, of: node, direction: .outgoing)
+                    references(tr("Citada por", "Referenced by"), ids: node.incoming, of: node, direction: .incoming)
                 }
             }
             .padding(20)
@@ -293,7 +294,7 @@ struct MemoryGraphView: View {
                     if let target = graph.nodes[id] { ReferenceRow(node: target) { select(id, follow: true) } }
                 }
                 if ids.count > Self.pageSize {
-                    Button("Ver no grafo (\(ids.count))") { enterFocus(node.id, direction: direction) }
+                    Button(tr("Ver no grafo (\(ids.count))", "View on graph (\(ids.count))")) { enterFocus(node.id, direction: direction) }
                         .buttonStyle(ActionStyle()).padding(.top, 6)
                 }
             }
@@ -349,10 +350,12 @@ private struct GraphMap: View {
 
     var body: some View {
         let points = MemoryGraph.positions(nodes.count)
-        let edges = makeEdges(points)
+        let edges = makeEdges()
         GeometryReader { geometry in
             let size = geometry.size
             ZStack {
+                RadialGradient(colors: [Color.vermilion.opacity(0.10), .clear], center: .center,
+                               startRadius: 10, endRadius: min(size.width, size.height) * 0.58)
                 Canvas { context, size in
                     drawGrid(context, size)
                     for edge in edges {
@@ -361,7 +364,7 @@ private struct GraphMap: View {
                 }
                 .accessibilityHidden(true)
                 ForEach(Array(nodes.enumerated()), id: \.element.id) { index, node in
-                    GraphNode(node: node, current: node.id == current) { select(node) }
+                    GraphNode(node: node, current: node.id == current, width: min(142, size.width * 0.27)) { select(node) }
                         .position(x: CGFloat(points[index].x) / 6 * size.width,
                                   y: CGFloat(points[index].y) / 6 * size.height + GraphNode.centerOffset)
                 }
@@ -371,7 +374,7 @@ private struct GraphMap: View {
         .frame(minHeight: 360)
     }
 
-    private func makeEdges(_ points: [(x: Int, y: Int)]) -> [Edge] {
+    private func makeEdges() -> [Edge] {
         var highlighted: [Edge] = [], background: [Edge] = []
         for (i, node) in nodes.enumerated() {
             for (j, target) in nodes.enumerated() where node.links(to: target.id) {
@@ -400,7 +403,7 @@ private struct GraphMap: View {
     }
 
     /// Edges bow around the nodes between them, with an arrow halfway along.
-    private func draw(_ edge: Edge, _ points: [(x: Int, y: Int)], in context: GraphicsContext, size: CGSize) {
+    private func draw(_ edge: Edge, _ points: [(x: Double, y: Double)], in context: GraphicsContext, size: CGSize) {
         let sx = size.width / 600, sy = size.height / 600
         let (x, y) = (CGFloat(points[edge.from].x), CGFloat(points[edge.from].y))
         let (a, b) = (CGFloat(points[edge.to].x), CGFloat(points[edge.to].y))
@@ -414,7 +417,7 @@ private struct GraphMap: View {
             context.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: 1.4, lineCap: .round))
             return
         }
-        let bend: CGFloat = max(abs(x - a), abs(y - b)) == 4 ? 19 : 6
+        let bend: CGFloat = hypot(x - a, y - b) > 3.5 ? 22 : nodes[edge.to].links(to: nodes[edge.from].id) ? 15 : 7
         let mid = CGPoint(x: ((x + a) * 50 + (y - b) * bend) * sx, y: ((y + b) * 50 + (a - x) * bend) * sy)
         let end = CGPoint(x: a * 100 * sx, y: b * 100 * sy)
         path.addQuadCurve(to: end, control: mid)
@@ -437,11 +440,12 @@ private struct GraphMap: View {
 private struct GraphNode: View {
     let node: MemoryGraph.Node
     let current: Bool
+    let width: CGFloat
     let action: () -> Void
     @State private var hovering = false
     @Environment(\.accessibilityReduceMotion) private var reduced
 
-    static let dot: CGFloat = 30
+    static let dot: CGFloat = 39
     static let labelHeight: CGFloat = 36
     /// The button is taller than the dot; shift it so the dot sits on its slot.
     static let centerOffset = (labelHeight + 6) / 2
@@ -450,28 +454,37 @@ private struct GraphNode: View {
         Button(action: action) {
             VStack(spacing: 6) {
                 ZStack {
-                    if current {
-                        Circle().strokeBorder(Color.actionInk, lineWidth: 2).frame(width: Self.dot, height: Self.dot)
-                        Circle().fill(Color.actionInk.opacity(0.14)).frame(width: Self.dot - 4, height: Self.dot - 4)
+                    let size: CGFloat = current ? 34 : 28
+                    Circle().fill(Color.paper).frame(width: size + 8, height: size + 8)
+                    Circle().stroke(current ? Color.actionInk : Color.connected.opacity(0.18), lineWidth: current ? 2 : 4)
+                        .frame(width: size + 8, height: size + 8)
+                    NodeMark(status: node.status, size: size)
+                    if node.degree > 0 {
+                        Text(node.degree, format: .number.notation(.compactName))
+                            .font(.system(size: 12, weight: .semibold, design: .rounded))
+                            .foregroundStyle(node.item == nil ? Color.red : Color.paper)
+                            .lineLimit(1).minimumScaleFactor(0.65).frame(width: size - 4)
                     }
-                    NodeMark(status: node.status, size: current ? 18 : hovering ? 17 : 15)
                 }
+                .scaleEffect(hovering ? 1.09 : 1)
                 .frame(width: Self.dot, height: Self.dot)
                 Text(verbatim: node.title)
                     .font(.system(size: 12, weight: current ? .semibold : .regular))
                     .foregroundStyle(Color.ink)
                     .multilineTextAlignment(.center).lineLimit(2)
-                    .padding(.horizontal, current ? 6 : 0).padding(.vertical, current ? 2 : 0)
+                    .padding(.horizontal, 6).padding(.vertical, 3)
                     .background {
-                        if current { RoundedRectangle(cornerRadius: 5).fill(Color.actionInk.opacity(0.14)) }
+                        RoundedRectangle(cornerRadius: 6).fill(Color.surface)
+                                .overlay(RoundedRectangle(cornerRadius: 6).stroke(current ? Color.actionInk : Color.hairline))
                     }
-                    .frame(width: 136, height: Self.labelHeight, alignment: .top)
+                    .frame(width: width, height: Self.labelHeight, alignment: .top)
             }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
         .animation(reduced ? nil : .easeOut(duration: 0.12), value: hovering)
+        .animation(reduced ? nil : .easeOut(duration: 0.2), value: current)
         .help("\(node.title) · [[\(node.id)]]")
         .accessibilityLabel("\(node.title), \(node.id), \(node.status.title)")
         .accessibilityAddTraits(current ? .isSelected : [])
@@ -489,7 +502,7 @@ private struct ReferenceRow: View {
                 NodeMark(status: node.status, size: 9)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(verbatim: node.title).lineLimit(1)
-                    Text(verbatim: node.item == nil ? "Memória ausente" : node.id)
+                    Text(verbatim: node.item == nil ? tr("Memória ausente", "Missing memory") : node.id)
                         .font(.caption.monospaced()).foregroundStyle(Color.muted).lineLimit(1)
                 }
                 Spacer(minLength: 0)

@@ -23,7 +23,7 @@ Abra o link completo impresso no terminal. Ele contém uma chave temporária, mu
 ssh -N -L 4317:127.0.0.1:4317 usuario@servidor
 ```
 
-1. Em **Novo → Memória**, escreva uma preferência ou importe um arquivo Markdown. Por exemplo, registre o comando de testes de um projeto.
+1. Em **Memórias → Nova memória**, escreva uma preferência ou importe um arquivo Markdown. Por exemplo, registre o comando de testes de um projeto.
 2. Em **Skills → Importar**, selecione uma pasta pessoal. Confira todos os scripts e recursos antes de compartilhá-los.
 3. Em **Servidores MCP**, revise as definições pessoais compatíveis ou crie uma nova.
 4. Em **Agentes**, abra cada agente, revise os caminhos e clique em **Conectar**. Feche os agentes antes de aplicar para evitar alterações simultâneas nas configurações.
@@ -43,22 +43,43 @@ A seleção começa vazia. Marque projetos inteiros ou notas individuais, revise
 
 Revise dados privados mesmo quando a prévia não indicar problemas. O filtro reconhece apenas alguns formatos de credencial. Agentes com acesso à biblioteca podem ler as cópias e a sincronização Git pode enviá-las ao remoto configurado.
 
+## Instalar skills e conectores
+
+No painel local, abra **Skills → GitHub ou URL**. Cole `autor/repositório`, a URL de uma pasta ou de um `SKILL.md` no GitHub, ou um link HTTPS direto. Se houver várias opções, escolha uma. Confira o texto, a origem, os nomes dos arquivos e os executáveis antes de instalar. O app do Mac oferece as abas **GitHub** para repositórios e **URL** para pastas ou links diretos.
+
+O instalador por URL usa HTTPS público via IPv4, sem credenciais, parâmetros ou redirecionamentos. Um link direto traz apenas o Markdown. Uma pasta pública do GitHub inclui arquivos de apoio da mesma revisão. O limite é de 64 arquivos e 4 MiB por pasta, com até 512 KiB em `SKILL.md`. Se qualquer arquivo mudar entre prévia e confirmação, a instalação é interrompida. O instalador não executa scripts nem substitui uma skill existente.
+
+Em **Servidores MCP → Conectores oficiais**, confira o domínio e adicione a definição à biblioteca. A entrada do GitHub usa a variável local `GITHUB_PERSONAL_ACCESS_TOKEN`. Para provedores com OAuth compatível, aprove a conexão e use **Entrar**. Cada provedor controla a autorização, os escopos e os planos disponíveis.
+
+Em um servidor sem interface gráfica, use a mesma CLI. Se a resposta trouxer `choices`, repita o primeiro comando com a URL escolhida. Substitua `VERSAO` pelo campo `version` da prévia que você conferiu.
+
+```sh
+sharingmd install https://github.com/anthropics/skills/tree/main/skills/frontend-design
+sharingmd install https://github.com/anthropics/skills/tree/main/skills/frontend-design --confirm VERSAO
+sharingmd connectors
+sharingmd connector openai-docs --dry-run
+sharingmd connector openai-docs
+sharingmd apply codex --dry-run
+```
+
+Revise as permissões em cada máquina antes de executar `sharingmd apply codex`. O painel via SSH usa o histórico e a biblioteca do servidor. Para compartilhar a biblioteca, [configure a sincronização Git](#sincronizar-servidor-e-mac). Os relatórios de uso continuam separados por dispositivo.
+
 ## Gateway e permissões
 
-Em **Gateway → Configurar**, escolha as skills e os MCPs de cada agente. O padrão é **Direto**. Ative **Gateway local** para centralizar as chamadas, bloquear ferramentas e acompanhar erros, latência e acertos de cache. Clique em **Salvar e revisar**, confira os comandos, aplique e reinicie o agente. Consulte o [guia de configuração](gateway.md) e o [login OAuth](oauth.md).
+Em **Gateway → Configurar**, escolha as skills e os MCPs de cada agente. Novas conexões usam **Gateway local**. Em conexões antigas, escolha esse modo para centralizar as chamadas, bloquear ferramentas e acompanhar erros, latência e acertos de cache. Clique em **Salvar e revisar**, confira os comandos, aplique e reinicie o agente. Consulte o [guia de configuração](gateway.md) e o [login OAuth](oauth.md).
 
 Para compartilhar com uma equipe, crie uma chave do [Cloud](cloud.md) por pessoa ou agente. A chave permite leitura ou edição dos itens selecionados. Os [conectores HTTPS](connectors.md) dependem de aprovação explícita e configuração do administrador.
 
 ## Memórias conectadas
 
-Use `[[plano-do-projeto]]` no corpo de uma nota para citar a memória com esse identificador. No painel local, no portal e no app do Mac, abra **Grafo de memórias** para explorar as referências, ver quem citou a nota e encontrar links pendentes. Em **Memórias**, use o alfinete para priorizar uma nota nas listas e buscas. A fixação vale para a instalação ou conta atual e preserva o Markdown.
+Use `[[plano-do-projeto]]` no corpo de uma nota para citar a memória com esse identificador. No painel local, no portal e no app do Mac, abra **Grafo de memórias** para explorar as referências, ver quem citou a nota e encontrar links pendentes. Os números nos nós somam as referências recebidas e enviadas. Na web, arraste uma nota para separar caminhos e clique em **Reorganizar** para restaurar a posição inicial. Em **Memórias**, use o alfinete para priorizar uma nota nas listas e buscas. A fixação vale para a instalação ou conta atual e preserva o Markdown.
 
 ## Busca de contexto pelos agentes
 
 Com a consulta `publicacao canario`, o agente encontra “Publicação canário” mesmo sem digitar os acentos. A busca exige todos os termos no item. Ela dá mais peso ao identificador, ao título ou à descrição e favorece trechos que reúnem os termos. Em caso de empate, mantém a ordem da lista. Uma consulta vazia lista os itens. As ferramentas MCP aceitam até 256 caracteres de consulta e devolvem até 30 resultados por página. Use `offset` para avançar.
 
 - `search_memories` traz um trecho de até 240 caracteres e até três IDs em cada direção. `links` indica as notas citadas e `backlinks` mostra quem citou a nota. Use `read_memory` para conferir o original antes de editar.
-- `search_skills` pesquisa o texto de `SKILL.md` e devolve uma prévia compacta, sem o cabeçalho YAML. Abra a skill instalada ou use `read_skill` no Cloud antes de executar um procedimento. A prévia pode omitir etapas e condições.
+- `search_skills` pesquisa o texto de `SKILL.md` e devolve uma prévia compacta, sem o cabeçalho YAML. No gateway, `read_skill` recebe `id` e um `path` relativo opcional. O padrão é `SKILL.md`. Para continuar, passe `nextOffset` como `offset`. O agente recebe somente texto da versão aprovada. No modo direto, abra a cópia instalada. A prévia pode omitir etapas e condições.
 
 No modo direto, revise e reaplique a conexão existente e reinicie o agente para habilitar a busca de skills. O comando antigo `sharingmd mcp` continua servindo apenas memórias. A conexão configurada para cada agente pesquisa somente as versões aplicadas e ainda habilitadas. Depois de alterar uma skill na biblioteca, revise e aplique novamente. O gateway também respeita bloqueios por ferramenta.
 
@@ -66,7 +87,7 @@ O índice fica na memória do processo. A cada busca, o SharingMD confere os ite
 
 ## Uso de skills e MCPs
 
-No painel local ou no app compilado para Mac, abra **Uso → Analisar uso**. Escolha 7 ou 30 dias e Claude Code, Codex ou ambos. O gráfico mostra atividade diária. Os rankings indicam volume, erros registrados e último uso. Selecione um servidor para ver suas ferramentas ou escolha `sharingmd` para acompanhar buscas, leituras e gravações de memórias. A lista de itens sem uso detectado compara nomes da biblioteca com os eventos do período.
+**Uso** abre automaticamente no painel local e no app do Mac. Escolha 7 ou 30 dias e Claude Code, Codex ou ambos. O gráfico mostra o consumo por dia. Aponte para uma data para detalhar entrada, cache e saída. No navegador também é possível usar as setas e abrir a tabela. Os rankings indicam volume, erros registrados e último uso. Selecione um servidor para ver suas ferramentas ou escolha `sharingmd` para acompanhar buscas, leituras e gravações de memórias. A lista de itens sem uso detectado compara nomes da biblioteca com os eventos do período.
 
 No checkout, a CLI retorna JSON. Os exemplos mostram os últimos sete dias, os últimos 30 dias do Codex e o uso do MCP de memórias no Claude Code.
 
@@ -76,9 +97,10 @@ node src/cli.js usage 30 codex
 node src/cli.js usage 7 claude sharingmd
 ```
 
-- **Origem** — A pedido, o processo local lê arquivos JSONL em `~/.claude/projects` e `~/.codex/sessions`, respeitando `CLAUDE_CONFIG_DIR` e `CODEX_HOME`. A análise inclui outros projetos e itens de fora da biblioteca. `--home` muda apenas a biblioteca. Em um túnel SSH, o histórico e os dias do gráfico são os do servidor.
+- **Tokens** — O total soma entrada nova, leituras de cache e saída. A criação de cache do Claude conta como entrada nova. O Codex já inclui o cache na entrada, por isso ele é descontado antes da soma. O percentual central representa a parte do total lida do cache. Os agentes registram tokens por requisição. Ao filtrar por servidor MCP, o gráfico de tokens fica oculto. O contexto inicial, quando exibido, é uma estimativa separada.
+- **Origem** — Ao abrir Uso ou mudar período ou agente, o processo local lê arquivos JSONL em `~/.claude/projects` e `~/.codex/sessions`, respeitando `CLAUDE_CONFIG_DIR` e `CODEX_HOME`. A análise inclui outros projetos e itens de fora da biblioteca. `--home` muda apenas a biblioteca. Em um túnel SSH, o histórico e os dias do gráfico são os do servidor.
 - **Privacidade** — Esses arquivos podem conter conversas e dados sensíveis. O SharingMD processa os registros em memória. O relatório inclui nomes de ferramentas, servidores e skills, horários, agente, contagens e resultados de sucesso ou erro. Não inclui comandos, argumentos, conteúdo de mensagens, respostas ou IDs de sessão. O app não salva o relatório, não o sincroniza por Git e não o envia ao portal. Quem tiver o link privado do painel local também pode solicitar essa análise.
-- **Skills** — O total inclui chamadas da ferramenta `Skill` no Claude Code, blocos de skill selecionada no Codex e pedidos simples de leitura de `skills/<nome>/SKILL.md` no Codex. As leituras são identificadas separadamente. Podem ser repetidas e não comprovam que o agente seguiu as instruções.
+- **Skills** — O total inclui chamadas da ferramenta `Skill` no Claude Code, blocos de skill selecionada no Codex e pedidos simples de leitura de `skills/<nome>/SKILL.md` no Codex. A primeira página de uma leitura bem-sucedida de `SKILL.md` via `read_skill` conta como leitura de skill e chamada MCP. As leituras são identificadas separadamente. Podem ser repetidas e não comprovam que o agente seguiu as instruções.
 - **MCP** — Cada ID de chamada conta uma vez por agente. A taxa de erro divide as falhas pelas chamadas com resultado conhecido. Em sessões com o gateway local, nomes no formato `servidor__ferramenta` são atribuídos ao servidor de origem. Nomes transformados por limite de tamanho ou caracteres incompatíveis permanecem em `sharingmd`. A atividade recente mostra até 30 registros. Configuração, instalação e sincronização não contam como uso.
 - **Cobertura** — A leitura prioriza arquivos modificados mais recentemente, até 512 MiB por agente. A interface avisa quando atinge o limite ou encontra registros relevantes inválidos ou grandes demais. Logs apagados, sessões arquivadas, formatos desconhecidos e chamadas sem registro podem ficar de fora. Use **Atualizar** após novas sessões.
 
@@ -155,14 +177,14 @@ Para cancelar uma resolução manual em andamento, use `git merge --abort`. Se o
 
 ## O que é instalado
 
-| Agente | Instruções pessoais | Skills | MCPs |
+| Agente | Instruções pessoais | Cópias de skills no modo direto | MCPs |
 | --- | --- | --- | --- |
 | Claude Code | `~/.claude/CLAUDE.md` | `~/.claude/skills/` | `~/.claude.json` |
 | Codex | `~/.codex/AGENTS.md` | `~/.agents/skills/` | `~/.codex/config.toml` |
 
 O SharingMD respeita `CODEX_HOME`, `CLAUDE_CONFIG_DIR` e um `AGENTS.override.md` global não vazio na conexão inicial. Um bloco delimitado orienta os agentes a consultar as ferramentas `search_memories`, `read_memory` e `save_memory`. A edição de uma nota existente requer a versão lida para evitar perda de alterações.
 
-A biblioteca é a fonte das cópias de skills. Edite nela após importar. Mudanças locais divergentes bloqueiam a aplicação. Compare as pastas antes de resolver. Uma skill pessoal já idêntica é preservada ao desconectar. Um MCP nativo equivalente continua sob controle do agente original. Para manter duas configurações diferentes, use identificadores distintos.
+No gateway, cada agente recebe uma entrada `sharingmd`. As skills ficam em `~/.sharingmd/library/skills`. Ao migrar, o SharingMD faz backup e retira apenas as cópias que ele gerenciava. No modo direto, a biblioteca é a fonte das cópias de skills. Edite nela após importar. Mudanças locais divergentes bloqueiam a aplicação. Compare as pastas antes de resolver. Uma skill pessoal já idêntica é preservada ao desconectar. Um MCP nativo equivalente continua sob controle do agente original. Para manter duas configurações diferentes, use identificadores distintos.
 
 ```sh
 sharingmd status

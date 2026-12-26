@@ -1,7 +1,7 @@
 import { join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod'
-import { getItem, home, idSchema, json, read, serverInput, write } from './store.js'
+import { getItem, home, idSchema, json, read, serverInput, stat, write } from './store.js'
 
 const path = join(home, 'access.json')
 export const agentId = z.enum(['claude', 'codex'])
@@ -14,23 +14,35 @@ const settings = z.strictObject({
   cacheSeconds: z.union([z.literal(0), z.literal(60), z.literal(300)]),
 })
 const profiles = z.strictObject({ claude: settings.optional(), codex: settings.optional() })
-const defaults = () => ({
-  gateway: false,
+const defaults = (key) => ({
+  // A missing policy on an existing installation must never activate a gateway.
+  gateway: !stat(join(home, key + '.json')),
   disabledSkills: [],
   disabledServers: [],
   denied: {},
   cacheSeconds: 0,
 })
 
-export function access() {
-  const raw = read(path)
-  if (raw === null) return { claude: defaults(), codex: defaults() }
+function parseProfiles(raw) {
+  if (raw === null) return {}
   try {
-    const saved = profiles.parse(JSON.parse(raw))
-    return { claude: saved.claude ?? defaults(), codex: saved.codex ?? defaults() }
+    return profiles.parse(JSON.parse(raw))
   } catch {
     throw Error('Preferências de acesso inválidas. Revise access.json antes de conectar os agentes.')
   }
+}
+
+export function access() {
+  const saved = parseProfiles(read(path))
+  return { claude: saved.claude ?? defaults('claude'), codex: saved.codex ?? defaults('codex') }
+}
+
+// Include the first gateway preference in the same backup/rollback as the agent files.
+export function accessChange(key, settings) {
+  const before = read(path)
+  const saved = parseProfiles(before)
+  if (isDeepStrictEqual(saved[key], settings)) return
+  return { file: path, before, after: json({ ...saved, [key]: settings }) }
 }
 
 // Called under the same cross-process lock as apply. A stale browser must not undo a revocation.
@@ -41,9 +53,9 @@ export function saveAccess({ key, settings: next, previous }) {
     throw Error('As permissões mudaram em outra janela. Atualize o painel antes de salvar.')
   const validated = settings.safeParse(next)
   if (!validated.success) throw Error('Confira os nomes das ferramentas e as opções de acesso.')
-  current[key] = validated.data
-  write(path, json(current))
-  return current[key]
+  const change = accessChange(key, validated.data)
+  if (change) write(path, change.after)
+  return validated.data
 }
 
 // Only the device-local manifest grants execution. A Git pull, edit or server replacement
@@ -65,5 +77,5 @@ export function gatewayAccess(agent) {
       // Invalid or temporarily unavailable definitions fail closed independently.
     }
   }
-  return { servers, denied: policy.denied, cacheSeconds: policy.cacheSeconds }
+  return { servers, disabledSkills: policy.disabledSkills, denied: policy.denied, cacheSeconds: policy.cacheSeconds }
 }

@@ -40,7 +40,6 @@ function sandbox(name) {
 
 test('the app CLI connects agents through the launcher, as the app does', () => {
   const { home, run, read, pending } = sandbox('gateway')
-  for (const key of ['claude', 'codex']) run('access', key, 'gateway')
   run('apply', 'all')
   const claude = JSON.parse(read('.claude.json')).mcpServers.sharingmd
   assert.deepEqual(claude, { type: 'stdio', command: launcher, args: ['gateway', 'claude', '--home', home] })
@@ -55,6 +54,7 @@ test('the app CLI connects agents through the launcher, as the app does', () => 
 
 test('the app CLI uses the native helper for direct connections', () => {
   const { home, run, read, pending } = sandbox('direct')
+  run('access', 'claude', 'direct')
   run('apply', 'claude')
   const { sharingmd } = JSON.parse(read('.claude.json')).mcpServers
   assert.deepEqual(sharingmd, { type: 'stdio', command: helper, args: ['--agent', 'claude', '--home', home] })
