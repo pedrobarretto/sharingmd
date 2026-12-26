@@ -40,7 +40,8 @@ Também dá para [compilar o app nativo para Mac](macos/README.md), [instalar em
 | Quero… | Onde começar |
 | --- | --- |
 | Trazer memórias existentes | Em **Memórias**, [importe notas de Claude Code e Codex](docs/guide.md#importar-memórias-existentes) por projeto ou individualmente. |
-| Compartilhar uma skill entre agentes | Em **Skills → GitHub ou URL**, [revise a origem](docs/guide.md#instalar-skills-e-conectores) e escolha os agentes no [Gateway](docs/gateway.md). |
+| Compartilhar uma skill entre agentes | Em **Skills → Catálogo e GitHub** no painel local ou **Skills → Adicionar** no Mac, [revise a origem](docs/guide.md#instalar-skills-e-conectores) e escolha os agentes no [Gateway](docs/gateway.md). |
+| Conferir se um servidor responde | No Mac, abra [Conexões](docs/guide.md#conferir-conexões) e clique em **Verificar conexões**. Servidores locais com comando exigem confirmação individual. |
 | Entender quais ferramentas valem a pena manter | Em [Uso](docs/guide.md#uso-de-skills-e-mcps), analise 7 ou 30 dias. Leituras de arquivos aparecem separadas das invocações. |
 | Bloquear uma ferramenta de escrita | Configure o [gateway local](docs/gateway.md) para o agente e desmarque a ferramenta. Servidores próprios do agente continuam independentes. |
 | Levar as notas para outra máquina | Configure [sincronização com Git](docs/guide.md#sincronizar-servidor-e-mac) em um repositório privado exclusivo da biblioteca. |

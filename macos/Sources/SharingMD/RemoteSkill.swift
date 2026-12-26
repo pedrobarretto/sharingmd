@@ -2,12 +2,12 @@ import SharingCore
 import SwiftUI
 
 // Both clients use the same address checks, size limits and digest comparison.
-private struct Download: Decodable {
+struct RemoteSkill: Decodable, Sendable {
     let id: String
     let source: String
     let version: String
     let files: [File]
-    struct File: Decodable {
+    struct File: Decodable, Sendable {
         let path: String
         let executable: Bool
     }
@@ -43,75 +43,51 @@ private func runInstaller(_ source: String, home: URL, confirming version: Strin
     return data
 }
 
-struct RemoteSkill: View {
-    let library: Library
-    let installed: Set<String>
-    let added: (String) -> Void
-    @Binding var saving: Bool
-    @State private var source = ""
-    @State private var preview: Download?
-    @State private var problem: String?
-    @Environment(\.dismiss) private var dismiss
+enum SkillPreview: Sendable {
+    case file(RemoteSkill)
+    case folder(GitHubSource)
+
+    static func fetch(_ address: String, home: URL) async throws -> SkillPreview {
+        struct Folder: Decodable {
+            struct Entry: Decodable { let url: URL }
+            let choices: [Entry]
+        }
+        let data = try runInstaller(address, home: home, confirming: nil)
+        try Task.checkCancellation()
+        if let result = try? JSONDecoder().decode(RemoteSkill.self, from: data) { return .file(result) }
+        let folder = try JSONDecoder().decode(Folder.self, from: data)
+        return .folder(try GitHubSource(documents: folder.choices.map(\.url)))
+    }
+}
+
+extension RemoteSkill {
+    func install(_ address: String, home: URL) async throws {
+        _ = try runInstaller(address, home: home, confirming: version)
+    }
+}
+
+struct SkillPreviewContents: View {
+    let preview: RemoteSkill
+    let installed: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text(tr("URL pública de SKILL.md ou de uma pasta do GitHub", "Public SKILL.md URL or GitHub folder")).font(.headline)
+        VStack(alignment: .leading, spacing: 12) {
             HStack {
-                TextField("https://…/SKILL.md", text: $source)
-                    .textFieldStyle(.roundedBorder).controlSize(.large)
-                    .onChange(of: source) { preview = nil; problem = nil }
-                    .onSubmit { fetch(nil) }
-                Button(tr("Revisar", "Review")) { fetch(nil) }.buttonStyle(ActionStyle()).disabled(source.isEmpty)
+                ProviderIcon(skill: preview.id, size: 32)
+                Text(verbatim: preview.id).font(.title3.weight(.semibold))
+                Spacer()
+                if installed { Badge(tr("Na biblioteca", "In library"), .success) }
             }
-            if let preview {
-                HStack {
-                    Text(verbatim: preview.id).font(.title3.bold())
-                    Spacer()
-                    if installed.contains(preview.id) {
-                        Text(tr("Na biblioteca", "In library")).foregroundStyle(Color.connected)
-                    } else {
-                        Button(tr("Instalar na biblioteca", "Install in library")) { fetch(preview.version) }
-                            .buttonStyle(ActionStyle(prominent: true))
+            ScrollView {
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(preview.files, id: \.path) { file in
+                        Label(file.path, systemImage: file.executable ? "terminal" : "doc")
+                            .foregroundStyle(file.executable ? Color.caution : Color.muted)
                     }
-                }
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 6) {
-                        ForEach(preview.files, id: \.path) { file in
-                            Label(file.path, systemImage: file.executable ? "terminal" : "doc")
-                        }
-                        Divider()
-                        Text(verbatim: preview.source).font(.body.monospaced()).textSelection(.enabled)
-                    }.frame(maxWidth: .infinity, alignment: .leading).padding()
-                }.raisedSurface()
-            } else {
-                Text(tr("Links HTTPS diretos importam um arquivo. Uma pasta do GitHub inclui arquivos de apoio. Revise os scripts antes de usar.", "Direct HTTPS links import one file. GitHub folders include supporting files. Review scripts before use."))
-                    .foregroundStyle(Color.muted)
+                    Divider()
+                    Text(verbatim: preview.source).font(.body.monospaced()).textSelection(.enabled)
+                }.frame(maxWidth: .infinity, alignment: .leading).padding(.trailing, 10)
             }
-            if let problem { Notice(text: problem) }
-            Spacer(minLength: 0)
-        }
-    }
-
-    private func fetch(_ version: String?) {
-        let address = source.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !saving, !address.isEmpty else { return }
-        saving = true
-        problem = nil
-        let home = library.home
-        Task {
-            defer { saving = false }
-            do {
-                let data = try await Task.detached { try runInstaller(address, home: home, confirming: version) }.value
-                if version != nil, let preview {
-                    added("skills/" + preview.id)
-                    dismiss()
-                } else {
-                    guard let result = try? JSONDecoder().decode(Download.self, from: data) else {
-                        throw Failure(tr("Use a aba GitHub para escolher entre várias skills.", "Use the GitHub tab to choose between multiple skills."))
-                    }
-                    preview = result
-                }
-            } catch { problem = error.localizedDescription }
         }
     }
 }

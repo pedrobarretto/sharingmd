@@ -27,7 +27,7 @@ private func secret(_ text: String) -> Bool {
 // Show enough to recognize a server. Never return headers, environment values or URL queries.
 func redactURL(_ text: String) -> String {
     guard let url = URLComponents(string: text), let scheme = url.scheme?.lowercased(),
-          let host = url.host, !host.isEmpty else { return "URL inválida" }
+          let host = url.host, !host.isEmpty else { return tr("URL inválida", "Invalid URL") }
     let path = url.percentEncodedPath
     return scheme + "://" + host.lowercased() + (url.port.map { ":\($0)" } ?? "") + (path == "/" ? "" : path)
 }
@@ -130,7 +130,7 @@ extension Library {
         let remote = url != nil || ["http", "sse", "streamable-http"].contains(type)
         let args = (entry["args"] as? [Any] ?? []).map { "\($0)" }
         let summary: String
-        if remote { summary = url.map(redactURL) ?? "Remoto" } else {
+        if remote { summary = url.map(redactURL) ?? tr("Remoto", "Remote") } else {
             summary = ([entry["command"] as? String ?? "?"] + redactArguments(args)).joined(separator: " ")
         }
         // Same digest as the CLI, so either one can check a request published by the other.
@@ -146,8 +146,8 @@ extension Library {
         let managed = managedNames(agent)
         var results: [InstalledServer] = []
         if agent == .claude {
-            guard let document = try JSONSerialization.jsonObject(with: raw) as? Object else {
-                throw Failure("Configuração do Claude inválida.")
+            guard let document = try? JSONSerialization.jsonObject(with: raw) as? Object else {
+                throw Failure(tr("Confira o JSON de configuração do Claude Code.", "Check the Claude Code settings JSON."))
             }
             for (name, value) in document["mcpServers"] as? Object ?? [:] {
                 if let server = describe(agent, name, value, project: nil, managed: managed) {
@@ -176,7 +176,7 @@ extension Library {
         var problems: [String] = []
         for agent in Agent.allCases {
             do { servers += try entries(agent) }
-            catch { problems.append("Não foi possível ler " + nativeConfig(agent).path) }
+            catch { problems.append(tr("Não foi possível ler a configuração de ", "Couldn’t read settings for ") + agent.title + ".") }
         }
         servers.sort {
             ($0.agent.id, $0.project ?? "", $0.name) < ($1.agent.id, $1.project ?? "", $1.name)
@@ -194,20 +194,21 @@ extension Library {
     func removeEntry(_ server: InstalledServer) throws -> URL {
         do {
             guard let current = try entries(server.agent).first(where: { $0.id == server.id }) else {
-                throw Failure("MCP não encontrado em " + server.agent.title + ". Atualize a lista.")
+                throw Failure(tr("MCP não encontrado em \(server.agent.title). Atualize a lista.", "MCP not found in \(server.agent.title). Refresh the list."))
             }
             guard !current.managed else {
-                throw Failure("Este MCP é gerenciado pelo SharingMD. Desative-o em Agentes → Acesso ou desconecte o agente.")
+                throw Failure(tr("O SharingMD gerencia esta conexão. Em Agentes, revise o acesso ou desconecte o agente.",
+                                 "SharingMD manages this connection. Open Agents to review access or disconnect the agent."))
             }
             guard current.fingerprint == server.fingerprint else {
-                throw Failure("A configuração mudou. Atualize a lista antes de remover.")
+                throw Failure(tr("A configuração mudou. Atualize a lista antes de remover.", "The configuration changed. Refresh the list before removing this server."))
             }
             let file = nativeConfig(server.agent)
-            guard let raw = try readFile(file) else { throw Failure("Configuração ausente.") }
+            guard let raw = try readFile(file) else { throw Failure(tr("Configuração ausente. Atualize a lista.", "Settings file missing. Refresh the list.")) }
             let next: Data
             if server.agent == .claude {
-                guard var document = try JSONSerialization.jsonObject(with: raw) as? Object else {
-                    throw Failure("Configuração do Claude inválida.")
+                guard var document = try? JSONSerialization.jsonObject(with: raw) as? Object else {
+                    throw Failure(tr("Confira o JSON de configuração do Claude Code.", "Check the Claude Code settings JSON."))
                 }
                 if let project = server.project {
                     var projects = document["projects"] as? Object ?? [:]
@@ -225,13 +226,13 @@ extension Library {
                 next = try encodeJSON(document, pretty: true) + Data([10])
             } else {
                 guard let text = String(data: raw, encoding: .utf8), let result = withoutTable(text, server.name) else {
-                    throw Failure("Não foi possível remover com segurança. Execute codex mcp remove " + server.name + " no Terminal.")
+                    throw Failure(tr("O app não conseguiu isolar esta entrada. Revise o servidor no Codex.", "SharingMD couldn’t isolate this entry. Review the server in Codex."))
                 }
                 next = Data(result.utf8)
             }
             let backup = home.appendingPathComponent("backups/" + UUID().uuidString + "/" + String(file.path.dropFirst()))
             try writeFile(raw, to: backup)
-            guard try readFile(file) == raw else { throw Failure("Arquivo mudou durante a remoção: " + file.path) }
+            guard try readFile(file) == raw else { throw Failure(tr("O arquivo mudou. Atualize a lista e tente novamente.", "The file changed. Refresh the list and try again.")) }
             try writeFile(next, to: file)
             return backup
         }

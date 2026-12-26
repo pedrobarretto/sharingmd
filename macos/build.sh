@@ -26,7 +26,7 @@ iconutil -c icns "$icons" -o "$app/Contents/Resources/SharingMD.icns"
 cp ../assets/sharingmd-avatar.png "$app/Contents/Resources/SharingMD-Light.png"
 cp ../assets/sharingmd-dark.png "$app/Contents/Resources/SharingMD-Dark.png"
 (cd .. && node scripts/build-mac-gateway.js "$app/Contents/Resources/Gateway")
-cp -R Sources/SharingMD/ProviderIcons "$app/Contents/Resources/"
+cp -R ../assets/providers "$app/Contents/Resources/ProviderIcons"
 for arch in arm64 x86_64; do
     options=(--build-system native --sdk "$sdk" -c release --arch "$arch")
     swift build "${options[@]}" -Xswiftc -DSHARINGMD_APP \

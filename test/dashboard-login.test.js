@@ -12,8 +12,9 @@ Object.assign(process.env, {
   CLAUDE_CONFIG_DIR: join(home, 'claude'),
   CODEX_HOME: join(home, 'codex'),
 })
-const { json, location, write } = await import('../src/store.js')
+const { initialize, json, location, write } = await import('../src/store.js')
 const { start } = await import('../src/web.js')
+const { apply } = await import('../src/agents.js')
 
 // An MCP server that signs people in and then lists one tool.
 const requests = []
@@ -49,12 +50,12 @@ const provider = createServer(async (req, res) => {
 await new Promise((done) => provider.listen(0, '127.0.0.1', done))
 const origin = 'http://127.0.0.1:' + provider.address().port
 const config = { type: 'http', url: origin + '/mcp' }
+initialize()
 write(location('mcps', 'demo'), json(config))
-write(join(home, 'data/codex.json'), json({ gatewayServers: { demo: config } }))
-write(
-  join(home, 'data/access.json'),
-  json({ codex: { gateway: true, disabledServers: [], disabledSkills: [], denied: {}, cacheSeconds: 0 } }),
-)
+const policy = { gateway: true, disabledServers: [], disabledSkills: [], denied: {}, cacheSeconds: 0 }
+write(join(home, 'data/access.json'), json({ codex: policy, claude: { ...policy, denied: { demo: ['echo'] } } }))
+apply('codex')
+apply('claude')
 
 const server = await start(0)
 after(() => {
@@ -94,6 +95,9 @@ test('a person signs in from the dashboard, checks the connection and signs out'
   assert.deepEqual([state, renews], ['ready', true])
   assert.ok(expires > Date.now() + 3500000)
   assert.deepEqual(await post('checkLogin', demo), { id: 'demo', status: 'verified' })
+
+  assert.deepEqual(await post('checkLogin', { ...demo, details: true }),
+    { id: 'demo', status: 'verified', tools: '1', saved: 'connected', codex: '1', claude: '0' })
 
   const { keyFile } = await post('shareLogin', demo)
   assert.equal(readFileSync(keyFile, 'utf8').length, 43)

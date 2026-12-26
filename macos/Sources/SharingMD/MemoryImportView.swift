@@ -11,97 +11,114 @@ struct MemoryImportView: View {
     @State private var busy = false
     @State private var problem: String?
 
+    @State private var filter = ""
+
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(tr("Importar memórias existentes", "Import existing memories")).font(.title2.bold())
-            Text(tr("Revise as notas de Claude Code e Codex. Os agentes conectados e a sincronização Git podem compartilhar dados privados.", "Review Claude Code and Codex notes. Connected agents and Git sync may share private data."))
-                .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            SheetHeading(title: tr("Importar memórias", "Import memories"), symbol: "square.and.arrow.down",
+                         subtitle: tr("Revise as notas antes de compartilhá-las com os agentes ou pelo Git.",
+                                      "Review the notes before sharing them with your agents or via Git."))
             if let preview {
                 results(preview)
             } else if busy {
-                ProgressView(tr("Procurando memórias…", "Looking for memories…")).frame(maxWidth: .infinity, maxHeight: .infinity)
+                LoadingRows(label: tr("Procurando memórias neste Mac…", "Looking for memories on this Mac…"))
             } else {
-                ContentUnavailableView(tr("Memórias deste Mac", "Memories on this Mac"), systemImage: "doc.text.magnifyingglass",
-                    description: Text(tr("A busca é local. No primeiro uso, o app pode baixar o Node.js verificado. Os arquivos originais serão preservados.", "Search runs locally. On first use, the app may download a verified copy of Node.js. Original files will be preserved.")))
+                EmptyState(symbol: "doc.text.magnifyingglass", title: tr("Memórias deste Mac", "Memories on this Mac"),
+                           detail: tr("Busque nas pastas do Claude Code e do Codex sem alterar os originais. Na primeira vez, o app pode baixar o Node.js verificado.",
+                                      "Search Claude Code and Codex folders and keep the originals. On first use, the app may download a verified copy of Node.js."))
+                    .frame(maxHeight: .infinity)
             }
-            if let problem { Text(problem).foregroundStyle(.red) }
+            if let problem { Notice(text: problem, close: { self.problem = nil }) }
+            Divider()
             HStack {
-                Button(tr("Cancelar", "Cancel")) { dismiss() }.keyboardShortcut(.cancelAction)
-                if busy { ProgressView().controlSize(.small) }
+                if busy { BusyMark() }
                 Spacer()
-                Button(preview == nil ? tr("Buscar memórias", "Search memories") : tr("Atualizar", "Refresh")) { run(copy: false) }
+                Button(tr("Cancelar", "Cancel")) { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(ActionStyle())
+                Button(preview == nil ? tr("Buscar memórias", "Find memories") : tr("Atualizar", "Refresh")) { run(copy: false) }
+                    .buttonStyle(ActionStyle(preview == nil ? .primary : .secondary))
                 if preview != nil {
-                    Button(tr("Importar (\(selection.count))", "Import (\(selection.count))")) { run(copy: true) }
+                    Button(tr("Importar \(selection.count)", "Import \(selection.count)")) { run(copy: true) }
                         .primaryActionStyle().disabled(selection.isEmpty)
                 }
             }
         }
-        .padding(22).frame(width: 720, height: 550)
+        .padding(22).frame(width: 740, height: 560)
+        .background(Color.surface).foregroundStyle(Color.ink)
         .disabled(busy).interactiveDismissDisabled(busy)
     }
 
     @ViewBuilder private func results(_ preview: MemoryPreview) -> some View {
-        let notes = preview.notes
+        let notes = preview.notes.filter { filter.isEmpty || ($0.group + " " + $0.title + " " + $0.source).localizedStandardContains(filter) }
         let groups = Dictionary(grouping: notes, by: \.group)
         let available = Set(notes.filter { !$0.duplicate }.map(\.key))
         let duplicates = notes.count - available.count
-        Text(tr("Disponíveis: \(notes.count - duplicates) · Duplicadas: \(duplicates) · Ignoradas: \(preview.skipped)", "Available: \(notes.count - duplicates) · Duplicates: \(duplicates) · Skipped: \(preview.skipped)"))
-            .font(.callout)
-        if preview.skipped > 0 {
-            Text(tr("Itens ignorados por possível segredo, formato ou erro de leitura.", "Items skipped due to possible secrets, formatting, or read errors.")).font(.caption)
+        HStack {
+            SearchBox(placeholder: tr("Buscar título ou projeto", "Search title or project"), text: $filter)
+            SelectVisible(ids: available, selection: $selection, filtered: !filter.isEmpty)
         }
-        if preview.truncated { Text(tr("Limite de leitura atingido. A lista está incompleta.", "Read limit reached. This list is incomplete.")).foregroundStyle(.orange) }
-        if notes.isEmpty {
-            ContentUnavailableView(tr("Nenhuma memória encontrada", "No memories found"), systemImage: "tray")
-        } else {
-            HStack {
-                check(keys: available, label: tr("Selecionar todas as disponíveis", "Select all available")).disabled(available.isEmpty)
-                Text(tr("Selecionar todas as disponíveis", "Select all available"))
+        HStack {
+            Badge(availableLabel(available.count))
+            if duplicates > 0 {
+                Badge(duplicates == 1 ? tr("1 duplicada", "1 duplicate") : tr("\(duplicates) duplicadas", "\(duplicates) duplicates"))
             }
-            HStack(spacing: 0) {
-                List(selection: $focused) {
-                    ForEach(groups.keys.sorted(), id: \.self) { group in
-                        let entries = groups[group] ?? []
-                        let keys = Set(entries.filter { !$0.duplicate }.map(\.key))
-                        Section {
-                            ForEach(entries) { note in
-                                HStack {
-                                    check(keys: [note.key], label: note.source).disabled(note.duplicate)
-                                    VStack(alignment: .leading) {
-                                        Text(verbatim: note.source).lineLimit(2)
-                                        if note.duplicate { Text(tr("Duplicada", "Duplicate")).font(.caption).foregroundStyle(.secondary) }
-                                    }
-                                }.tag(note.key)
-                            }
-                        } header: {
+            if preview.skipped > 0 {
+                Badge(tr(preview.skipped == 1 ? "1 ignorada" : "\(preview.skipped) ignoradas", "\(preview.skipped) skipped"), .warning)
+                    .help(tr("Possível segredo, formato inválido ou erro de leitura.", "Possible secret, unsupported format or read error."))
+            }
+            if preview.truncated { Badge(tr("Limite de leitura atingido", "Read limit reached"), .warning) }
+        }
+        if notes.isEmpty {
+            EmptyState(symbol: "tray", title: tr("Nenhuma memória encontrada", "No memories found"),
+                       detail: tr("Confira a busca ou atualize a lista.", "Check your search or refresh the list."))
+                .frame(maxHeight: .infinity)
+        } else {
+            HStack(spacing: 12) {
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 3) {
+                        ForEach(groups.keys.sorted(), id: \.self) { group in
+                            let entries = groups[group] ?? []
+                            let keys = Set(entries.filter { !$0.duplicate }.map(\.key))
                             HStack {
-                                check(keys: keys, label: group).disabled(keys.isEmpty)
-                                Text(verbatim: group).lineLimit(2).help(group)
+                                SelectVisible(ids: keys, selection: $selection, compact: true)
+                                Text(verbatim: group).font(.callout.weight(.semibold)).lineLimit(2).help(group)
+                            }.foregroundStyle(Color.muted).padding(.horizontal, 6)
+                            ForEach(entries) { note in
+                                HStack(spacing: 8) {
+                                    if note.duplicate {
+                                        Image(systemName: "checkmark.circle").frame(width: 26).foregroundStyle(Color.connected)
+                                    } else {
+                                        Button {
+                                            if !selection.insert(note.key).inserted { selection.remove(note.key) }
+                                            focused = note.key
+                                        } label: {
+                                            CheckBox(checked: selection.contains(note.key)).frame(width: 26, height: 32)
+                                        }.buttonStyle(.plain).accessibilityLabel(note.title)
+                                            .accessibilityAddTraits(selection.contains(note.key) ? .isSelected : [])
+                                    }
+                                    Button { focused = note.key } label: {
+                                        VStack(alignment: .leading, spacing: 4) {
+                                            Text(verbatim: note.title).lineLimit(1)
+                                            Text(note.duplicate ? tr("Já importada", "Already imported") : note.source)
+                                                .font(.callout).lineLimit(1).truncationMode(.middle).foregroundStyle(Color.muted)
+                                        }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+                                    }.buttonStyle(.plain)
+                                }.padding(6)
+                                    .background(focused == note.key ? Color.selectedRow : Color.clear, in: RoundedRectangle(cornerRadius: 10))
                             }
                         }
                     }
-                }.frame(width: 315)
+                }.frame(width: 298)
                 Divider()
                 ScrollView {
-                    if let note = notes.first(where: { $0.key == focused }) {
+                    if let note = notes.first(where: { $0.key == focused }) ?? notes.first {
                         VStack(alignment: .leading, spacing: 10) {
                             Text(verbatim: note.title).font(.headline)
-                            Text(verbatim: note.body).textSelection(.enabled)
-                        }.frame(maxWidth: .infinity, alignment: .leading).padding()
+                            Text(verbatim: note.body).lineSpacing(4).textSelection(.enabled)
+                        }.frame(maxWidth: .infinity, alignment: .leading).padding(8)
                     }
                 }.frame(maxWidth: .infinity)
             }
         }
-    }
-
-    private func check(keys: Set<String>, label: String) -> some View {
-        Toggle(label, isOn: Binding(
-            get: { !keys.isEmpty && keys.isSubset(of: selection) },
-            set: { checked in
-                if checked { selection.formUnion(keys) } else { selection.subtract(keys) }
-                if keys.count == 1 { focused = keys.first }
-            }
-        )).toggleStyle(.checkbox).labelsHidden().accessibilityLabel(label)
     }
 
     private func run(copy: Bool) {

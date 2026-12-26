@@ -1,3 +1,4 @@
+import { logo, skillMark, serverMark } from './providers.js'
 import { errorMessage, tr, locale, languagePicker, localizePage } from './language.js'
 import { artwork } from './artwork.js'
 
@@ -380,14 +381,10 @@ async function change(action, payload, message, options) {
   }
 }
 
-function logo(key) {
-  if (key === 'claude')
-    return `<svg class="logo" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="11" fill="#fff1e9"/>
-    <g fill="#d77650" transform="translate(20 20)">${Array.from({ length: 14 }, (_, i) => `<path transform="rotate(${(i * 360) / 14})" d="M-1.6 0 -1.1 -${12 + (i % 3)} 1.4 -${13 + (i % 3)} 1.5 0Z"/>`).join('')}</g></svg>`
-  return `<svg class="logo" viewBox="0 0 40 40" aria-hidden="true">
-    <rect width="40" height="40" rx="11" fill="#eaf3ff"/>
-    <path d="M12 30Q5 29 6 22Q6 17 10 15C13 4 28 5 30 15Q35 16 34 23Q34 30 27 30Z" fill="#2275ee"/>
-    <path d="m13 16 5 5-5 5m8-1h6" fill="none" stroke="white" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>`
+function itemMark(item) {
+  if (item.kind === 'mcps') return serverMark(item)
+  if (item.kind === 'skills') return skillMark(item.id)
+  return `<span class="tile ${item.kind}">${icon(icons[item.kind], 19)}</span>`
 }
 
 function setMenu(open, moveFocus = true) {
@@ -445,7 +442,7 @@ function navigation(current) {
 }
 const allItems = () =>
   kinds
-    .flatMap((kind) => data[kind].map((item) => ({ ...item, kind })))
+    .flatMap((kind) => data[kind].map((item, index) => ({ ...item, kind, index })))
     .sort((a, b) => b.modified - a.modified)
 function emptyMark(glyph) {
   return `<div class="empty-mark" aria-hidden="true"><span>${icon(glyph, 26)}</span></div>`
@@ -486,7 +483,7 @@ const itemSize = (item) => (item.body ? item.title.length + item.body.length : i
 function itemRow(item, showKind = false) {
   const { kind, id } = item
   const size = !showKind && itemSize(item)
-  const row = `<button class="row item" data-key="${kind}:${esc(id)}" data-action="${kind === 'mcps' && !online ? 'server:' + esc(id) : `edit:${kind}:${esc(id)}`}"><span class="tile ${kind}">${icon(icons[kind], 19)}</span><div class="details"><strong>${esc(item.title || id)}</strong><small>${esc(summary(item))}</small></div>${showKind ? `<span class="category">${singular[kind]}</span>` : ''}${size ? `<span class="tokens" title="${tr('Estimativa: cerca de 4 caracteres por token', 'Estimate: about 4 characters per token')}">${tokens(size)} ${tr('tokens', 'tokens')}</span>` : ''}<span class="date">${ago(item.modified)}</span>${arrow}</button>`
+  const row = `<button class="row item" data-key="${kind}:${esc(id)}" data-action="${kind === 'mcps' && !online ? 'server:' + esc(id) : `edit:${kind}:${esc(id)}`}">${itemMark(item)}<div class="details"><strong>${esc(item.title || id)}</strong><small>${esc(summary(item))}</small></div>${showKind ? `<span class="category">${singular[kind]}</span>` : ''}${size ? `<span class="tokens" title="${tr('Estimativa: cerca de 4 caracteres por token', 'Estimate: about 4 characters per token')}">${tokens(size)} ${tr('tokens', 'tokens')}</span>` : ''}<span class="date">${ago(item.modified)}</span>${arrow}</button>`
   if (kind !== 'memories' || showKind) return row
   const label = item.pinned ? tr('Desafixar', 'Unpin') : tr('Fixar', 'Pin')
   return `<div class="memory-row" data-key="memory:${esc(id)}">${row.replace(/ data-key="[^"]*"/, '')}<button class="icon-button" data-action="pin:${esc(id)}" aria-label="${label} ${esc(item.title)}" aria-pressed="${!!item.pinned}" title="${label}">${icon('pin', 16)}</button></div>`
@@ -567,19 +564,40 @@ function listPage(key) {
   if (!items.length)
     return `<section class="panel empty" data-key="list">${emptyMark(icons[key])}<h2>${emptyLists[key][0]}</h2><p>${emptyLists[key][1]}</p>${key === 'import' ? tr('<a href="#skills" class="secondary">Voltar às skills</a>', '<a href="#skills" class="secondary">Back to skills</a>') : button('new:' + key, actions[key], 'plus', 'primary')}</section>`
   const row = key === 'import' ? local.importRow : key === 'mcps' && !online ? local.serverRow : (item) => itemRow(item)
-  return `<section class="panel" data-key="list"><div class="panel-head"><h2 id="listCount">${plural(items.length, 'item', tr('itens', 'items'))}</h2><label class="filter">${icon('search', 15)}<input type="search" aria-label="${tr("Filtrar itens", "Filter items")}" placeholder="${tr("Filtrar…", "Filter…")}" id="filter"></label></div>
+  return `<section class="panel" data-key="list"><div class="panel-head"><h2 id="listCount">${plural(items.length, 'item', tr('itens', 'items'))}</h2><label class="filter">${icon('search', 15)}<input type="search" aria-label="${tr("Filtrar itens", "Filter items")}" placeholder="${key === 'import' ? tr('Skill ou agente', 'Skill or agent') : tr('Buscar em ', 'Search ') + esc(names[key].toLowerCase())}" id="filter"></label></div>
+      ${key === 'import' ? local.importControls : ''}
       <div id="list">${items.map(row).join('')}</div><div id="noMatches" class="empty" hidden><h2>${tr("Nenhum resultado", "No results")}</h2>${button('clear', tr('Limpar filtro', 'Clear filter'), 'x')}</div></section>`
 }
+// The item snapshot is replaced on edits, so cached text cannot survive a library change.
+const searches = new WeakMap()
+function searchable(item) {
+  if (!searches.has(item))
+    searches.set(item, normalize([item.id, item.title, item.body, item.description, item.source, JSON.stringify(item.config)].join(' ')))
+  return searches.get(item)
+}
+let filteredRows
 function filterList() {
   const field = $('#filter')
   if (!field) return
-  const q = normalize(field.value)
+  const terms = normalize(field.value).split(/\s+/).filter(Boolean)
+  const key = page()
+  if (filteredRows?.field !== field || filteredRows.data !== data) {
+    const items = key === 'import' ? data.available : data[key]
+    const byId = new Map(items.map((item) => [item.key ? item.key + ':' + item.id : item.id, item]))
+    const rows = [...document.querySelectorAll('#list > .row, #list > .memory-row')].map((row) => {
+      const id = key === 'import' ? row.dataset.key : row.dataset.key.split(':').at(-1)
+      return { row, item: byId.get(id), label: normalize(row.textContent) }
+    })
+    filteredRows = { data, field, rows }
+  }
   let count = 0
-  for (const row of document.querySelectorAll('#list > .row, #list > .memory-row')) {
-    row.hidden = !normalize(row.textContent).includes(q)
-    if (!row.hidden) count++
+  for (const { row, item, label } of filteredRows.rows) {
+    const match = terms.every((term) => label.includes(term) || (item && searchable(item).includes(term)))
+    if (row.hidden === match) row.hidden = !match
+    if (match) count++
   }
   $('#noMatches').hidden = !!count
+  if (key === 'import') local.filterImports()
   $('#listCount').textContent = plural(count, 'item', tr('itens', 'items'))
 }
 let shown
@@ -591,6 +609,7 @@ function render() {
   const key = page()
   const main = $('#workspace main')
   const arriving = shown !== key || !main.dataset.page
+  if (arriving) filteredRows = undefined
   const lazy = key === 'gateway' || key === 'graph'
   if (arriving || lazy) {
     // The gateway keeps itself up to date and only needs the new state.
@@ -870,7 +889,7 @@ function searchDialog() {
     title: normalize((item.title ?? '') + ' ' + item.id),
     // A skill opens with settings that say nothing to a reader. Its description does.
     text: plain((item.body ?? [summary(item), item.source?.replace(/^---[\s\S]*?\n---/, '')].join(' ')).slice(0, 20000)),
-    all: normalize([item.id, item.title, item.body, item.description, item.source, JSON.stringify(item.config)].join(' ')),
+    all: searchable(data[item.kind][item.index]),
   }))
   const every = commands().map((command) => ({ ...command, words: normalize(command.label).split(/\s+/) }))
   let options = []
@@ -898,7 +917,7 @@ function searchDialog() {
       : every.slice(0, 4)
     options = [
       ...found.map(({ item, text }) => ({
-        html: `<span class="tile ${item.kind}">${icon(icons[item.kind], 18)}</span><div class="details"><strong>${highlight(item.title || item.id, terms)}</strong><small>${excerpt(text, terms)}</small></div><span class="category">${singular[item.kind]}</span>`,
+        html: `${itemMark(item)}<div class="details"><strong>${highlight(item.title || item.id, terms)}</strong><small>${excerpt(text, terms)}</small></div><span class="category">${singular[item.kind]}</span>`,
         run: () => handle(item.kind === 'mcps' && !online ? 'server:' + item.id : `edit:${item.kind}:${item.id}`),
       })),
       ...runs.map(({ label, glyph, run }) => ({
@@ -1112,6 +1131,14 @@ document.addEventListener('keydown', (event) => {
     options[
       index === -1 ? (step === 1 ? 0 : options.length - 1) : (index + step + options.length) % options.length
     ].focus()
+  }
+  if (data && !question.open && (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'f') {
+    const search = modal.open ? modal.querySelector('input[type=search]:not([disabled])') : $('#filter')
+    if (search && search.getClientRects().length) {
+      event.preventDefault()
+      search.focus()
+      search.select()
+    }
   }
   if (data && (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
     event.preventDefault()

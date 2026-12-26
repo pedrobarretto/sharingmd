@@ -1,13 +1,14 @@
 import Foundation
 
-public enum AuthenticationStatus: Equatable {
-    case pending, signedOut, oauth, connected, unknown, unavailable, failed, unreachable
+public enum AuthenticationStatus: Equatable, Sendable {
+    case pending, signedOut, oauth, token, connected, unknown, unavailable, failed, unreachable
 
     public var label: String {
         switch self {
         case .pending: tr("Aplique em Agentes", "Apply under Agents")
         case .signedOut: tr("Login necessário", "Sign-in required")
         case .oauth: tr("OAuth configurado", "OAuth configured")
+        case .token: tr("Token configurado", "Token configured")
         case .connected: tr("Conectado", "Connected")
         case .unknown: tr("OAuth não informado", "OAuth not specified")
         case .unavailable: tr("CLI não encontrada", "CLI not found")
@@ -16,11 +17,15 @@ public enum AuthenticationStatus: Equatable {
         }
     }
 
-    public var isAuthenticated: Bool { self == .oauth || self == .connected }
+    public var isAuthenticated: Bool { self == .oauth || self == .token || self == .connected }
     public var canLogin: Bool { self != .pending && self != .unavailable && self != .failed }
 }
 
 extension Item {
+    public var startsProcess: Bool {
+        kind == .mcps && (try? serverConfig(body)["type"] as? String) == "stdio"
+    }
+
     public var oauthEndpoint: String? {
         guard kind == .mcps, let config = try? serverConfig(body), config["tokenEnv"] == nil else { return nil }
         return config["url"] as? String
@@ -28,7 +33,7 @@ extension Item {
 }
 
 // Direct connections use the agent’s own OAuth flow. Never return CLI output (which may contain secrets) to the UI.
-public struct AgentAuthentication {
+public struct AgentAuthentication: Sendable {
     public let agent: Agent
     private let executable: URL?
     private let directory: URL
@@ -101,16 +106,16 @@ public struct AgentAuthentication {
         switch servers.first(where: { $0["name"] as? String == name })?["auth_status"] as? String {
         case "not_logged_in": return .signedOut
         case "o_auth", "oauth": return .oauth
-        case "bearer_token": return .connected
+        case "bearer_token": return .token
         default: return .unknown
         }
     }
 
     public func statuses(_ servers: [InstalledServer]) -> [String: AuthenticationStatus] {
-        let remote = servers.filter { $0.agent == agent && $0.remote && !$0.managed }
+        let remote = servers.filter { $0.agent == agent && $0.remote && $0.enabled }
         guard !remote.isEmpty else { return [:] }
         guard executable != nil else { return Dictionary(uniqueKeysWithValues: remote.map { ($0.id, .unavailable) }) }
-        let list = agent == .codex ? try? run(["list", "--json"], timeout: 20) : nil
+        let list = agent == .codex ? try? run(["list", "--json"], timeout: 12) : nil
         var results: [String: AuthenticationStatus] = [:]
         for server in remote {
             if agent == .codex {
@@ -118,10 +123,13 @@ public struct AgentAuthentication {
                 continue
             }
             var folder: URL?
-            if let project = server.project, (try? fileType(URL(fileURLWithPath: project))) == .typeDirectory {
-                folder = URL(fileURLWithPath: project)
+            if let project = server.project {
+                let path = URL(fileURLWithPath: project)
+                guard (try? fileType(path)) == .typeDirectory else { results[server.id] = .unknown; continue }
+                folder = path
             }
-            results[server.id] = (try? run(["get", server.name], timeout: 20, in: folder)).map(Self.claudeLoginStatus) ?? .failed
+            guard !server.name.hasPrefix("-") else { results[server.id] = .unknown; continue }
+            results[server.id] = (try? run(["get", server.name], timeout: 12, in: folder)).map(Self.claudeLoginStatus) ?? .failed
         }
         return results
     }

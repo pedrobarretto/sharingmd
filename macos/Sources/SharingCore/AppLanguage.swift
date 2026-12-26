@@ -4,6 +4,8 @@ public enum AppLanguage: String {
     case english = "en"
     case portuguese = "pt-BR"
 
+    public var locale: Locale { Locale(identifier: rawValue) }
+
     public static let key = "sharingmd.language"
 
     public static func resolve(saved: String?, preferred: String?) -> AppLanguage {

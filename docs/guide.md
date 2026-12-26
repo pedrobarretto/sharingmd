@@ -24,7 +24,7 @@ ssh -N -L 4317:127.0.0.1:4317 usuario@servidor
 ```
 
 1. Em **Memórias → Nova memória**, escreva uma preferência ou importe um arquivo Markdown. Por exemplo, registre o comando de testes de um projeto.
-2. Em **Skills → Importar**, selecione uma pasta pessoal. Confira todos os scripts e recursos antes de compartilhá-los.
+2. Em **Skills → Importar**, selecione as pastas pessoais dos agentes. Se uma skill aparecer em duas fontes, escolha qual quer copiar. Confira todos os scripts e recursos antes de compartilhá-los.
 3. Em **Servidores MCP**, revise as definições pessoais compatíveis ou crie uma nova.
 4. Em **Agentes**, abra cada agente, revise os caminhos e clique em **Conectar**. Feche os agentes antes de aplicar para evitar alterações simultâneas nas configurações.
 5. Reinicie os agentes. Peça ao Claude Code para “salvar no SharingMD que o projeto X usa npm test”. Peça ao Codex para “buscar no SharingMD o comando de testes do projeto X”.
@@ -33,7 +33,7 @@ O painel pode ser fechado. Os agentes iniciam o MCP sob demanda. Só as memória
 
 ## Importar memórias existentes
 
-No Mac, abra **Memórias → Importar → Memórias existentes de Claude Code e Codex** e clique em **Buscar memórias**. No primeiro uso, o app pode baixar a versão verificada do Node.js que acompanha a CLI. No painel local, abra **Memórias → Importar memórias**. Cada busca consulta o computador onde o app ou painel está rodando. Para trazer notas do Mac e da VPS, repita a busca em cada um e sincronize a biblioteca entre eles.
+No Mac, abra **Memórias → … → Importar de Claude Code e Codex** e clique em **Buscar memórias**. No primeiro uso, o app pode baixar a versão verificada do Node.js que acompanha a CLI. No painel local, abra **Memórias → Importar memórias**. Cada busca consulta o computador onde o app ou painel está rodando. Para trazer notas do Mac e da VPS, repita a busca em cada um e sincronize a biblioteca entre eles.
 
 A seleção começa vazia. Marque projetos inteiros ou notas individuais, revise os textos e confirme a quantidade em **Importar**. A cópia preserva os originais. A prévia identifica corpos iguais, mesmo com títulos diferentes, e bloqueia a substituição de uma nota existente. Se uma fonte mudar, atualize a prévia. O portal online continua aceitando arquivos individuais.
 
@@ -45,11 +45,11 @@ Revise dados privados mesmo quando a prévia não indicar problemas. O filtro re
 
 ## Instalar skills e conectores
 
-No painel local, abra **Skills → GitHub ou URL**. Cole `autor/repositório`, a URL de uma pasta ou de um `SKILL.md` no GitHub, ou um link HTTPS direto. Se houver várias opções, escolha uma. Confira o texto, a origem, os nomes dos arquivos e os executáveis antes de instalar. O app do Mac oferece as abas **GitHub** para repositórios e **URL** para pastas ou links diretos.
+No painel local, abra **Skills → Catálogo e GitHub**. No Mac, abra **Skills → Adicionar**. Selecione várias skills no catálogo ou abra **GitHub ou URL**. Cole `autor/repositório`, a URL de uma pasta ou de um `SKILL.md` no GitHub, ou um link HTTPS direto. Selecione tudo ou filtre os resultados e selecione apenas os que aparecerem. As escolhas anteriores ficam marcadas quando você muda a busca. Itens já presentes na biblioteca ficam identificados. Se houver várias versões com o mesmo nome, escolha uma. Confira o texto, a origem e os arquivos de apoio antes de instalar.
 
-O instalador por URL usa HTTPS público via IPv4, sem credenciais, parâmetros ou redirecionamentos. Um link direto traz apenas o Markdown. Uma pasta pública do GitHub inclui arquivos de apoio da mesma revisão. O limite é de 64 arquivos e 4 MiB por pasta, com até 512 KiB em `SKILL.md`. Se qualquer arquivo mudar entre prévia e confirmação, a instalação é interrompida. O instalador não executa scripts nem substitui uma skill existente.
+O instalador por URL usa HTTPS público via IPv4, sem credenciais, parâmetros ou redirecionamentos. Um link direto traz apenas o Markdown. Uma pasta pública do GitHub inclui arquivos de apoio da mesma revisão. No instalador da CLI e do painel local, cada pasta pode conter até 512 arquivos e 4 MiB, com até 512 KiB em `SKILL.md`. Cada lote aceita até 500 skills de três repositórios, 2.048 arquivos e 64 MiB. Se qualquer arquivo mudar entre prévia e confirmação, a instalação é interrompida. O instalador não executa scripts nem substitui uma skill existente.
 
-Em **Servidores MCP → Conectores oficiais**, confira o domínio e adicione a definição à biblioteca. A entrada do GitHub usa a variável local `GITHUB_PERSONAL_ACCESS_TOKEN`. Para provedores com OAuth compatível, aprove a conexão e use **Entrar**. Cada provedor controla a autorização, os escopos e os planos disponíveis.
+No painel local, em **Servidores MCP → Conectores oficiais**, escolha um ou mais serviços. Confira os domínios e adicione as definições à biblioteca. No Mac, abra **Servidores MCP → Adicionar**. A entrada do GitHub usa a variável local `GITHUB_PERSONAL_ACCESS_TOKEN`. Para provedores com OAuth compatível, aprove a conexão e use **Entrar**. Cada provedor controla a autorização, os escopos e os planos disponíveis.
 
 Em um servidor sem interface gráfica, use a mesma CLI. Se a resposta trouxer `choices`, repita o primeiro comando com a URL escolhida. Substitua `VERSAO` pelo campo `version` da prévia que você conferiu.
 
@@ -66,7 +66,7 @@ Revise as permissões em cada máquina antes de executar `sharingmd apply codex`
 
 ## Gateway e permissões
 
-Em **Gateway → Configurar**, escolha as skills e os MCPs de cada agente. Novas conexões usam **Gateway local**. Em conexões antigas, escolha esse modo para centralizar as chamadas, bloquear ferramentas e acompanhar erros, latência e acertos de cache. Clique em **Salvar e revisar**, confira os comandos, aplique e reinicie o agente. Consulte o [guia de configuração](gateway.md) e o [login OAuth](oauth.md).
+No painel local, em **Gateway → Configurar**, ou no Mac, em **Agentes → Acesso**, escolha as skills e os MCPs de cada agente. Novas conexões usam **Gateway local**. Em conexões antigas, escolha esse modo para centralizar as chamadas, bloquear ferramentas e acompanhar erros, latência e acertos de cache. Clique em **Salvar e revisar**, confira os comandos, aplique e reinicie o agente. Consulte o [guia de configuração](gateway.md) e o [login OAuth](oauth.md).
 
 Para compartilhar com uma equipe, crie uma chave do [Cloud](cloud.md) por pessoa ou agente. A chave permite leitura ou edição dos itens selecionados. Os [conectores HTTPS](connectors.md) dependem de aprovação explícita e configuração do administrador.
 
@@ -87,7 +87,9 @@ O índice fica na memória do processo. A cada busca, o SharingMD confere os ite
 
 ## Uso de skills e MCPs
 
-**Uso** abre automaticamente no painel local e no app do Mac. Escolha 7 ou 30 dias e Claude Code, Codex ou ambos. O gráfico mostra o consumo por dia. Aponte para uma data para detalhar entrada, cache e saída. No navegador também é possível usar as setas e abrir a tabela. Os rankings indicam volume, erros registrados e último uso. Selecione um servidor para ver suas ferramentas ou escolha `sharingmd` para acompanhar buscas, leituras e gravações de memórias. A lista de itens sem uso detectado compara nomes da biblioteca com os eventos do período.
+**Uso** abre automaticamente no painel local e no app do Mac. Escolha 7 ou 30 dias e Claude Code, Codex ou ambos. O total do período fica visível enquanto você aponta para um dia e confere entrada, cache, saída e requisições. Clique para fixar a data, use as setas para navegar e pressione Esc para soltar. No navegador, também é possível abrir a tabela.
+
+No Mac, clique nas métricas de chamadas MCP, usos de skills ou taxa de erro para mudar o gráfico. Ordene as listas pelo último uso, número de falhas ou total de usos. Selecione um servidor para ver as ferramentas dele ou escolha `sharingmd` para acompanhar buscas, leituras e gravações de memórias. A lista **Sem uso** compara nomes da biblioteca com os eventos do período.
 
 No checkout, a CLI retorna JSON. Os exemplos mostram os últimos sete dias, os últimos 30 dias do Codex e o uso do MCP de memórias no Claude Code.
 
@@ -97,12 +99,12 @@ node src/cli.js usage 30 codex
 node src/cli.js usage 7 claude sharingmd
 ```
 
-- **Tokens** — O total soma entrada nova, leituras de cache e saída. A criação de cache do Claude conta como entrada nova. O Codex já inclui o cache na entrada, por isso ele é descontado antes da soma. O percentual central representa a parte do total lida do cache. Os agentes registram tokens por requisição. Ao filtrar por servidor MCP, o gráfico de tokens fica oculto. O contexto inicial, quando exibido, é uma estimativa separada.
-- **Origem** — Ao abrir Uso ou mudar período ou agente, o processo local lê arquivos JSONL em `~/.claude/projects` e `~/.codex/sessions`, respeitando `CLAUDE_CONFIG_DIR` e `CODEX_HOME`. A análise inclui outros projetos e itens de fora da biblioteca. `--home` muda apenas a biblioteca. Em um túnel SSH, o histórico e os dias do gráfico são os do servidor.
+- **Tokens** — O total soma entrada nova, leituras de cache e saída. A criação de cache do Claude conta como entrada nova. O Codex já inclui o cache na entrada, por isso ele é descontado antes da soma. O percentual de cache mostra a fração do total lida do cache. Os agentes registram tokens por requisição. Ao filtrar por servidor MCP, o gráfico de tokens fica oculto. O contexto inicial, quando exibido, é uma estimativa separada.
+- **Origem** — O app e o painel local reaproveitam as leituras recentes ao trocar filtros. **Atualizar** força uma nova leitura dos arquivos JSONL em `~/.claude/projects` e `~/.codex/sessions`, respeitando `CLAUDE_CONFIG_DIR` e `CODEX_HOME`. A análise inclui outros projetos e itens de fora da biblioteca. `--home` muda apenas a biblioteca. Em um túnel SSH, o histórico e os dias do gráfico são os do servidor.
 - **Privacidade** — Esses arquivos podem conter conversas e dados sensíveis. O SharingMD processa os registros em memória. O relatório inclui nomes de ferramentas, servidores e skills, horários, agente, contagens e resultados de sucesso ou erro. Não inclui comandos, argumentos, conteúdo de mensagens, respostas ou IDs de sessão. O app não salva o relatório, não o sincroniza por Git e não o envia ao portal. Quem tiver o link privado do painel local também pode solicitar essa análise.
 - **Skills** — O total inclui chamadas da ferramenta `Skill` no Claude Code, blocos de skill selecionada no Codex e pedidos simples de leitura de `skills/<nome>/SKILL.md` no Codex. A primeira página de uma leitura bem-sucedida de `SKILL.md` via `read_skill` conta como leitura de skill e chamada MCP. As leituras são identificadas separadamente. Podem ser repetidas e não comprovam que o agente seguiu as instruções.
-- **MCP** — Cada ID de chamada conta uma vez por agente. A taxa de erro divide as falhas pelas chamadas com resultado conhecido. Em sessões com o gateway local, nomes no formato `servidor__ferramenta` são atribuídos ao servidor de origem. Nomes transformados por limite de tamanho ou caracteres incompatíveis permanecem em `sharingmd`. A atividade recente mostra até 30 registros. Configuração, instalação e sincronização não contam como uso.
-- **Cobertura** — A leitura prioriza arquivos modificados mais recentemente, até 512 MiB por agente. A interface avisa quando atinge o limite ou encontra registros relevantes inválidos ou grandes demais. Logs apagados, sessões arquivadas, formatos desconhecidos e chamadas sem registro podem ficar de fora. Use **Atualizar** após novas sessões.
+- **MCP** — Cada ID de chamada conta uma vez por agente. A taxa de erro divide as falhas pelas chamadas com resultado conhecido. Em sessões com o gateway local, nomes no formato `servidor__ferramenta` são atribuídos ao servidor de origem. Nomes transformados por limite de tamanho ou caracteres incompatíveis permanecem em `sharingmd`. A atividade recente mostra até 30 registros no painel local. No Mac, a busca cobre o período inteiro e exibe até 300 ocorrências que atendem aos filtros. Configuração, instalação e sincronização não contam como uso.
+- **Cobertura** — A leitura prioriza arquivos modificados mais recentemente, até 512 MiB por agente. A interface avisa quando atinge o limite ou encontra registros relevantes inválidos ou grandes demais. Logs apagados, sessões arquivadas, formatos desconhecidos e chamadas sem registro podem ficar de fora. Abra **Dados parciais** para conferir as contagens. Use **Atualizar** após novas sessões.
 
 ## Download e instalação
 
@@ -140,7 +142,7 @@ sharingmd apply all --dry-run
 sharingmd apply all
 ```
 
-Também é possível informar esses endereços em **Sincronização**. O primeiro sucesso salva o endereço nesta máquina. Um Git HTTPS privado com autenticação local do Git também funciona. Nunca inclua credenciais na URL.
+Também é possível informar esses endereços em **Sincronização**. No Mac, **Testar acesso** permite conferir um endereço antes de sincronizar. No painel local, **Testar remoto** consulta o repositório configurado. A verificação consulta as branches sem baixar nem enviar a biblioteca. A primeira sincronização bem-sucedida salva o endereço nesta máquina. Um Git HTTPS privado com autenticação local do Git também funciona. Nunca inclua credenciais na URL.
 
 - A sincronização pela CLI e pelo painel local é **manual e bidirecional**. No app para Mac, você também pode ativar a sincronização automática. Execute `sharingmd sync` na origem e depois no destino. É possível trabalhar offline e sincronizar mais tarde.
 - Em um servidor, `sharingmd sync --watch` repete a sincronização a cada minuto.
@@ -201,11 +203,17 @@ sharingmd disconnect claude --dry-run
 sharingmd disconnect claude
 ```
 
+### Conferir conexões
+
+No Mac, abra **Conexões** para distinguir a configuração local do resultado dos testes. **Verificar conexões** atualiza a lista, consulta as CLIs dos agentes, testa logins salvos do gateway e verifica a leitura do Git configurado. O app mostra o horário de cada resposta. **Configurado** indica que o vínculo está presente nos arquivos do agente. **Ferramentas verificadas** indica que o servidor respondeu à consulta de ferramentas. As permissões podem ser diferentes entre agentes.
+
+Servidores com comando local ou token exigem um teste manual no detalhe do MCP. Revise a configuração antes de confirmar. O teste pode baixar e iniciar código da origem escolhida. O SharingMD solicita a lista de ferramentas sem chamar nenhuma delas. Em **Dispositivos**, a data da última publicação indica quando o inventário foi produzido. A máquina pode estar offline agora.
+
 ### MCPs instalados nos agentes
 
-Veja todos os servidores que Claude Code e Codex carregam neste dispositivo e nos outros que sincronizam a mesma biblioteca, como o Mac e uma VPS. A lista inclui servidores adicionados fora do SharingMD com `claude mcp add` ou `codex mcp add`, os de todos os projetos e os do escopo local de cada projeto do Claude Code. **Local** indica um comando executado no dispositivo. **Remoto** indica uma conexão HTTP ou SSE. A lista mostra o comando ou a URL sem consultas, cabeçalhos, valores de variáveis ou argumentos com aparência de segredo.
+Veja todos os servidores que Claude Code e Codex carregam neste dispositivo e nos outros que sincronizam a mesma biblioteca, como o Mac e uma VPS. A lista inclui servidores adicionados fora do SharingMD com `claude mcp add` ou `codex mcp add`, os de todos os projetos e os do escopo local de cada projeto do Claude Code. **Local** indica um comando executado no dispositivo. **HTTP** no Mac ou **Remoto** no painel indica uma conexão HTTP ou SSE. A lista mostra o comando ou a URL sem consultas, cabeçalhos, valores de variáveis ou argumentos com aparência de segredo.
 
-No Mac, abra **MCPs instalados** e escolha **Este Mac** ou outro dispositivo. No painel local, as seções ficam em **Servidores MCP**. **Verificar logins** consulta a CLI de cada agente deste dispositivo e indica, por exemplo, **Login necessário** para um servidor remoto ainda não autorizado. **Remover** apaga apenas aquela entrada do arquivo do agente e salva um backup em `~/.sharingmd/backups`. Reinicie o agente depois. Um login já feito continua guardado pelo agente. Revogue-o no serviço se não for mais usá-lo. As entradas criadas pelo SharingMD aparecem como gerenciadas. Para retirá-las, desative o servidor em **Agentes → Acesso** do dispositivo ou desconecte o agente.
+No Mac, abra **MCPs instalados** e escolha **Este Mac** ou outro dispositivo. Use **Atualizar** para consultar novamente as configurações e os logins locais. No painel local, as seções ficam em **Servidores MCP**. **Verificar logins** consulta a CLI de cada agente deste dispositivo e indica, por exemplo, **Login necessário** para um servidor remoto ainda não autorizado. **Remover** apaga apenas aquela entrada do arquivo do agente e salva um backup em `~/.sharingmd/backups`. Reinicie o agente depois. Um login já feito continua guardado pelo agente. Revogue-o no serviço se não for mais usá-lo. As entradas criadas pelo SharingMD aparecem como gerenciadas. Para retirá-las, desative o servidor em **Agentes → Acesso** do dispositivo ou desconecte o agente.
 
 ```sh
 sharingmd installed

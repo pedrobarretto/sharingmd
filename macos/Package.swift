@@ -29,7 +29,6 @@ var targets: [Target] = [
 targets.append(.executableTarget(
     name: "SharingMD",
     dependencies: ["SharingCore", .product(name: "Sparkle", package: "Sparkle")],
-    resources: [.copy("ProviderIcons")],
     linkerSettings: [.unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"])]
 ))
 targets.append(.testTarget(name: "SharingMDTests", dependencies: ["SharingMD", "SharingCore"]))

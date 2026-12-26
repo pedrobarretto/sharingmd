@@ -11,7 +11,7 @@ public struct Failure: LocalizedError {
     public init(_ message: String) { errorDescription = message }
 }
 
-public enum Kind: String, CaseIterable, Identifiable {
+public enum Kind: String, CaseIterable, Identifiable, Sendable {
     case memories, skills, mcps
     public var id: String { rawValue }
     public var title: String {
@@ -30,7 +30,7 @@ public enum Kind: String, CaseIterable, Identifiable {
     }
 }
 
-public struct Item: Identifiable {
+public struct Item: Identifiable, Sendable {
     public let kind: Kind
     public let name: String
     public let title: String
@@ -90,17 +90,27 @@ func matches(_ string: String, _ pattern: String) -> Bool {
 }
 
 func validateName(_ name: String, kind: Kind) throws {
-    guard name.utf8.count <= 64, matches(name, "^[a-z0-9]+([-_][a-z0-9]+)*$"), name != "constructor",
-          !(kind == .skills && (name.contains("_") || ["synced", "anthropic-skills"].contains(name))),
+    guard !trim(name).isEmpty else {
+        throw Failure(tr("Informe um identificador, como guia-de-estilo.", "Enter an identifier, such as style-guide."))
+    }
+    guard name != "constructor", !(kind == .skills && ["synced", "anthropic-skills"].contains(name)),
           !(kind == .mcps && name == "sharingmd") else {
-        throw Failure(tr("Use até 64 letras minúsculas, números e hífens. Verifique nomes reservados.", "Use up to 64 lowercase letters, numbers, and hyphens. Check for reserved names."))
+        throw Failure(tr("Este identificador é reservado. Escolha outro.", "This identifier is reserved. Choose another one."))
+    }
+    guard name.utf8.count <= 64, matches(name, "^[a-z0-9]+([-_][a-z0-9]+)*$"),
+          kind != .skills || !name.contains("_") else {
+        throw Failure(tr("Use até 64 letras minúsculas sem acentos ou números. Separe as palavras com hífens.",
+                         "Use up to 64 lowercase letters or numbers. Separate words with hyphens."))
     }
 }
 
 func serverConfig(_ source: String) throws -> Object {
     let invalid = Failure(tr("Confira o JSON do MCP. Use stdio ou http, sem credenciais, e apenas nomes de variáveis.", "Check the MCP JSON. Use stdio or http, omit credentials, and use only variable names."))
-    guard var data = try JSONSerialization.jsonObject(with: Data(source.utf8)) as? Object,
-          let type = data["type"] as? String else { throw invalid }
+    guard var data = try? JSONSerialization.jsonObject(with: Data(source.utf8)) as? Object else {
+        throw Failure(tr("O JSON está incompleto ou inválido. Confira as aspas, as vírgulas e as chaves.",
+                         "This JSON is incomplete or invalid. Check the quotes, commas, and braces."))
+    }
+    guard let type = data["type"] as? String else { throw invalid }
     func variable(_ s: String) -> Bool { matches(s, "^[A-Za-z_][A-Za-z_0-9]*$") }
     if type == "stdio" {
         guard Set(data.keys).isSubset(of: ["type", "command", "args", "env"]),
@@ -121,7 +131,7 @@ func serverConfig(_ source: String) throws -> Object {
     return data
 }
 
-public struct SkillDocument {
+public struct SkillDocument: Sendable {
     public let name: String
     public let description: String
     public let markdown: String
@@ -174,7 +184,14 @@ func treeDigest(_ root: URL) throws -> String {
     return hash.finalize().map { String(format: "%02x", $0) }.joined()
 }
 
-public struct Library {
+public struct LibraryBusy: LocalizedError {
+    public var errorDescription: String? {
+        tr("A biblioteca ainda está sendo atualizada. Tente de novo quando a operação terminar.",
+           "The library is still updating. Try again when the current operation finishes.")
+    }
+}
+
+public struct Library: Sendable, Equatable {
     public let home: URL
     public let user: URL
     public var root: URL { home.appendingPathComponent("library") }
@@ -185,13 +202,28 @@ public struct Library {
             ?? user.appendingPathComponent(".sharingmd")
     }
 
+    // Only retry contention at lock acquisition. Callers pass one transaction or a read.
+    // A suspended wait leaves the main thread free and never removes another process's lock.
+    public func perform<T>(_ operation: @Sendable (Library) throws -> T) async throws -> T {
+        let deadline = ContinuousClock.now.advanced(by: .seconds(3))
+        var delay = 35
+        while true {
+            try Task.checkCancellation()
+            do { return try operation(self) }
+            catch is LibraryBusy where ContinuousClock.now < deadline {
+                try await Task.sleep(for: .milliseconds(delay))
+                delay = min(delay * 2, 250)
+            }
+        }
+    }
+
     // Same cross-process exclusion as the CLI. Keep the lock across reads and mutations.
     func locked<T>(_ action: () throws -> T) throws -> T {
         try directory(home)
         let lock = home.appendingPathComponent(".lock")
         let fd = open(lock.path, O_WRONLY | O_CREAT | O_EXCL, 0o600)
         guard fd >= 0 else {
-            if errno == EEXIST { throw Failure(tr("Biblioteca ocupada. Aguarde a outra operação e tente de novo.", "Library busy. Wait for the other operation and try again.")) }
+            if errno == EEXIST { throw LibraryBusy() }
             throw Failure(tr("Sem acesso de gravação em ", "No write access to ") + home.path)
         }
         let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
@@ -254,7 +286,11 @@ public struct Library {
                 guard kind.suffix.isEmpty || filename.hasSuffix(kind.suffix) else {
                     throw Failure(tr("Arquivo inesperado: ", "Unexpected file: ") + filename)
                 }
-                if let item = try load(kind, String(filename.dropLast(kind.suffix.count))) { items.append(item) }
+                do {
+                    if let item = try load(kind, String(filename.dropLast(kind.suffix.count))) { items.append(item) }
+                } catch {
+                    throw Failure(kind.rawValue + "/" + filename + " · " + error.localizedDescription)
+                }
             }
         }
         return items.sorted { $0.modified > $1.modified }
@@ -267,7 +303,14 @@ public struct Library {
     public func save(_ kind: Kind, name: String, title: String = "", body: String, version: String? = nil) throws -> Item {
         try locked {
             let path = try location(kind, name)
-            guard try load(kind, name)?.version == version else { throw Failure(tr("O item já existe ou mudou em outra sessão. Reabra-o antes de editar.", "This item already exists or changed in another session. Reopen it before editing.")) }
+            guard try load(kind, name)?.version == version else {
+                if version == nil {
+                    throw Failure(tr("Este identificador já está em uso. Escolha outro ou edite o item existente.",
+                                     "This identifier is already in use. Choose another one or edit the existing item."))
+                }
+                throw Failure(tr("Este item mudou em outra sessão. Copie suas edições e reabra a versão mais recente.",
+                                 "This item changed in another session. Copy your edits and reopen the latest version."))
+            }
             var content = body
             switch kind {
             case .memories:
@@ -290,20 +333,46 @@ public struct Library {
 
     @discardableResult
     public func importSkill(_ source: URL) throws -> String {
-        let skill = try SkillFolder(source)
-        try install([.skill(skill)])
-        return skill.document.name
+        try importSkills([source])[0]
     }
 
-    public func remove(_ item: Item) throws {
+    @discardableResult
+    public func importSkills(_ sources: [URL]) throws -> [String] {
+        let choices = try sources.map { ImportChoice.skill(try SkillFolder($0)) }
+        try install(choices)
+        return choices.map(\.name)
+    }
+
+    public func remove(_ item: Item) throws { try remove([item]) }
+
+    public func remove(_ items: [Item]) throws {
+        guard let first = items.first else { return }
         try locked {
-            let path = try location(item.kind, item.name)
-            guard try load(item.kind, item.name)?.version == item.version else {
-                throw Failure(tr("O item mudou em outra sessão. Atualize antes de excluir.", "The item changed in another session. Refresh before deleting."))
+            guard items.allSatisfy({ $0.kind == first.kind }), Set(items.map(\.id)).count == items.count else {
+                throw Failure(tr("Confira os itens selecionados.", "Check your selection."))
             }
             let trash = home.appendingPathComponent("trash").appendingPathComponent(UUID().uuidString)
+            let paths = try items.map { item in
+                let path = try location(item.kind, item.name)
+                guard try load(item.kind, item.name)?.version == item.version else {
+                    throw Failure(tr("“\(item.title)” mudou em outra sessão. Atualize a lista antes de excluir.",
+                                     "“\(item.title)” changed in another session. Refresh the list before deleting."))
+                }
+                return (path, trash.appendingPathComponent(path.lastPathComponent))
+            }
             try directory(trash)
-            try fm.moveItem(at: path, to: trash.appendingPathComponent(path.lastPathComponent))
+            var moved = 0
+            do {
+                for (source, destination) in paths {
+                    try fm.moveItem(at: source, to: destination)
+                    moved += 1
+                }
+            } catch {
+                for (source, destination) in paths.prefix(moved).reversed() {
+                    try fm.moveItem(at: destination, to: source)
+                }
+                throw error
+            }
         }
     }
 }

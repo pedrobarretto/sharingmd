@@ -1,3 +1,4 @@
+import { serverMark } from './providers.js'
 import { errorMessage, tr } from './language.js'
 
 export const agentNames = { claude: 'Claude Code', codex: 'Codex' }
@@ -61,26 +62,54 @@ export function createServers(ui) {
   const address = ({ url, command, args = [] }) => url ?? [command, ...args].join(' ')
   const users = (id) => ui.data.agents.filter((agent) => agent.connected && agent.review?.servers.includes(id))
 
+  const checks = new Map()
+  const checking = new Set()
+  const fingerprint = ({ id, version }) => JSON.stringify([
+    version, loginOf(id), ui.data.agents.map((agent) => [agent.revision, agent.connected, ui.data.access[agent.id]]),
+  ])
+  function previous(item) {
+    const result = checks.get(item.id)
+    return result && result.key === fingerprint(item) && Date.now() - result.at < 300000 ? result : null
+  }
+  function route(id) {
+    return users(id).find(({ review }) => review.activeGateway && review.gateway &&
+      !review.changes.servers.some((entry) => entry.id === id))
+  }
+  function status(item) {
+    const result = previous(item)
+    if (checking.has(item.id)) return { label: tr('Verificando…', 'Checking…') }
+    if (result) return result
+    return health(item)
+  }
   function serverRow(item) {
     const { id, config } = item
     const size = Math.max(0, ...listings(id).map((entry) => entry?.size ?? 0))
-    return `<button class="row item server" data-key="mcps:${esc(id)}" data-action="server:${esc(id)}"><span class="tile mcps">${icon(config.type === 'http' ? 'globe' : 'square-terminal', 19)}</span><div class="details"><strong>${esc(id)}</strong><small>${esc(address(config))}</small></div><span class="health">${chip(health(item))}</span><span class="users">${users(id).map((agent) => `<span title="${agent.name}">${logo(agent.id)}<span class="hidden">${agent.name}</span></span>`).join('')}</span><span class="tokens" title="${tr('Estimativa do espaço que as ferramentas ocupam no início de cada sessão', 'Estimated space its tools take at the start of each session')}">${size ? `${tokens(size)} tokens` : ''}</span>${arrow}</button>`
+    return `<button class="row item server" data-key="mcps:${esc(id)}" data-action="server:${esc(id)}">${serverMark(item)}<div class="details"><strong>${esc(id)}</strong><small>${esc(address(config))}</small></div><span class="health">${chip(status(item))}</span><span class="users">${users(id).map((agent) => `<span title="${agent.name}">${logo(agent.id)}<span class="hidden">${agent.name}</span></span>`).join('')}</span><span class="tokens" title="${tr('Estimativa do espaço que as ferramentas ocupam no início de cada sessão', 'Estimated space its tools take at the start of each session')}">${size ? `${tokens(size)} tokens` : ''}</span>${arrow}</button>`
   }
 
   // Details of one server. It stays in step with the library while it is open.
-  let current, checked, listed
+  let current, listed
   function details(id) {
     const item = serverOf(id)
     if (!item) return `<p>${tr('Este servidor não está mais na biblioteca.', 'This server is no longer in the library.')}</p>`
     const { config } = item
     const state = health(item)
+    const checked = previous(item)
+    const active = checking.has(id)
     const login = loginOf(id)
     const saved = login && login.state !== 'none'
+    const approved = route(id)
+    const canTest = saved ? ['ready', 'renews'].includes(login.state) : approved
+    const test = canTest
+      ? `<button type="button" class="secondary" data-action="checkLogin:${esc(id)}" ${active ? 'disabled aria-busy="true"' : ''}>${icon('radio', 16)}<span>${active ? tr('Verificando…', 'Checking…') : tr('Testar conexão', 'Test connection')}</span></button>`
+      : ''
     const agents = ui.data.agents.map((agent) => {
       const used = users(id).includes(agent)
       const entry = ui.data.context[agent.id]?.servers[id]
-      const text = !used
-        ? tr('Não usa este servidor', 'Doesn’t use this server')
+      const pending = agent.review?.changes.servers.some((entry) => entry.id === id)
+      const text = agent.error ? tr('Revise a configuração do agente', 'Review the agent configuration')
+        : !used ? tr('Não usa este servidor', 'Doesn’t use this server')
+        : pending ? tr('Aguardando aprovação das mudanças', 'Waiting for change approval')
         : ui.data.context[agent.id]?.direct
           ? tr('Conexão direta', 'Direct connection')
           : entry
@@ -95,8 +124,8 @@ export function createServers(ui) {
     const lines = config.type === 'http' ? [['URL', config.url], config.tokenEnv && [tr('Variável do token', 'Token variable'), config.tokenEnv]] : [[tr('Comando', 'Command'), address(config)], config.env?.length && [tr('Variáveis', 'Variables'), config.env.join(', ')]]
     return `<section class="state ${state.tone ?? ''}" data-key="login"><div class="state-line">${icon(state.tone === 'good' ? 'circle-check' : state.tone ? 'triangle-alert' : 'info', 18)}<div><strong>${state.label}</strong><p>${state.text}</p></div></div>
       ${login?.shared ? `<p class="aside">${icon('share-2', 15)}${tr('Compartilhamento ativado. O acesso criptografado é enviado quando você sincroniza.', 'Sharing is on. Encrypted access goes out when you sync.')}</p>` : ''}
-      ${checked?.id === id ? `<p class="aside ${checked.tone}" role="status">${icon(checked.tone === 'good' ? 'circle-check' : 'triangle-alert', 15)}${checked.text}</p>` : ''}
-      <div class="actions">${state.act ? button('signIn:' + id, state.act, 'log-in', 'primary') : ''}${state.wait ? button('sync', tr('Sincronizar', 'Sync'), 'refresh-cw', 'primary') : ''}${state.outside ? `<a class="secondary" href="#gateway">${tr('Abrir o Gateway', 'Open Gateway')}${arrow}</a>` : ''}${saved && !['signin', 'inactive'].includes(login.state) ? button('checkLogin:' + id, tr('Verificar conexão', 'Check connection'), 'plug-zap') : ''}
+      ${checked ? `<p class="aside ${checked.tone}" role="status">${icon(checked.tone === 'good' ? 'circle-check' : 'triangle-alert', 15)}${checked.text} · ${checked.ms} ms · ${ago(checked.at)}</p>` : ''}
+      <div class="actions">${state.act ? button('signIn:' + id, state.act, 'log-in', 'primary') : ''}${state.wait ? button('sync', tr('Sincronizar', 'Sync'), 'refresh-cw', 'primary') : ''}${state.outside ? `<a class="secondary" href="#gateway">${tr('Abrir o Gateway', 'Open Gateway')}${arrow}</a>` : ''}${test}
       ${['ready', 'renews'].includes(login?.state) && !login.paired && !login.shared ? button('shareLogin:' + id, tr('Compartilhar login', 'Share login'), 'share-2') : ''}${login?.shared ? button('shareLogin:' + id, tr('Conectar outro dispositivo', 'Connect another device'), 'share-2') + button('unshareLogin:' + id, tr('Parar de compartilhar', 'Stop sharing')) : ''}${login?.state === 'none' ? button('pairLogin:' + id, tr('Usar login de outro dispositivo', 'Use a login from another device'), 'key-round') : ''}${saved ? button('logout:' + id, tr('Sair', 'Sign out'), 'log-out') : ''}</div></section>
     <section data-key="agents"><h3>${tr('Agentes', 'Agents')}</h3>${agents.join('')}</section>
     ${tools.length ? `<details class="tools" data-key="tools"><summary>${icon('chevron-right', 15)}${tr('Ferramentas', 'Tools')} <span class="count">${tools.length}</span></summary><small>${tr('Tamanho estimado de cada definição, em tokens. Bloqueie no Gateway as que você não usa.', 'Estimated size of each definition, in tokens. Block the ones you don’t use in Gateway.')}</small><ul>${tools.map(([name, size]) => `<li><code>${esc(name)}</code><i class="meter" data-size="${size / largest}"></i><span>${tokens(size)}</span></li>`).join('')}</ul></details>` : ''}
@@ -105,12 +134,13 @@ export function createServers(ui) {
   }
   async function sheet(id) {
     current = id
-    listed = checked = null
+    listed = null
     dialog(id, `<div id="server">${details(id)}</div>`, {
       sheet: true,
-      label: `<span class="tile mcps">${icon(serverOf(id)?.config.type === 'http' ? 'globe' : 'square-terminal', 18)}</span>${esc(id)}`,
+      label: `${serverMark(serverOf(id))}${esc(id)}`,
     })
     const known = await Promise.all(Object.keys(agentNames).map((key) => api('toolSizes', { key })))
+    if (current !== id) return
     listed = Object.assign({}, ...known.map((sizes) => sizes[id]))
     update()
   }
@@ -127,12 +157,49 @@ export function createServers(ui) {
   }
 
   async function check(id) {
-    const { status } = await api('checkLogin', { id, url: serverOf(id).config.url })
-    checked =
-      status === 'verified'
-        ? { id, tone: 'good', text: tr('Conectado. O servidor listou as ferramentas.', 'Connected. The server listed its tools.') }
-        : { id, tone: 'warn', text: tr('O servidor não listou ferramentas. Confira se ele está no ar ou entre de novo.', 'The server didn’t list any tools. Check that it’s online, or sign in again.') }
-    await reload()
+    const item = serverOf(id)
+    if (!item || checking.has(id)) return
+    const saved = ['ready', 'renews'].includes(loginOf(id)?.state)
+    const agent = route(id)
+    if (!saved) {
+      if (!agent) return
+      const destination = address(item.config)
+      const scope = item.config.type === 'stdio'
+        ? tr(`O teste inicia este comando local. Continue apenas se confiar nele.\n\n${destination}`, `This starts a local command. Continue only if you trust it.\n\n${destination}`)
+        : tr(`O teste conecta ao servidor com as credenciais configuradas.\n\n${destination}`, `This connects to the server using the configured credentials.\n\n${destination}`)
+      if (!(await ask({ title: tr(`Testar ${id} no ${agent.name}?`, `Test ${id} in ${agent.name}?`),
+        text: scope + tr('\n\nO SharingMD lista as ferramentas sem chamar nenhuma.', '\n\nSharingMD lists tools without calling any.'),
+        confirm: tr('Testar conexão', 'Test connection') }))) return
+    }
+    const start = performance.now()
+    const key = fingerprint(item)
+    checking.add(id)
+    checks.delete(id)
+    update()
+    try {
+      const result = saved ? await api('checkLogin', { id, url: item.config.url, details: true })
+        : await api('probe', { agent: agent.id, id, version: item.version })
+      const ok = result.status === 'verified'
+      const message = {
+        approval: tr('Revise e aplique a conexão em Agentes.', 'Review and apply this connection under Agents.'),
+        environment: tr('Falta uma variável de ambiente neste dispositivo.', 'An environment variable is missing on this device.'),
+        empty: tr('O servidor respondeu sem ferramentas disponíveis.', 'The server replied with no available tools.'),
+      }
+      const allowed = saved
+        ? Object.entries(agentNames).filter(([key]) => result[key] != null).map(([key, name]) => `${name} · ${Number(result[key])}`)
+        : [agent.name]
+      const total = plural(Number(result.tools), tr('ferramenta', 'tool'), tr('ferramentas', 'tools'))
+      const text = ok ? [total, ...allowed].join('  /  ')
+        : message[result.error ?? result.status] ?? tr('O servidor não listou ferramentas. Confira a configuração e o acesso.', 'No tools returned. Check the settings and access.')
+      checks.set(id, { key, at: Date.now(), ms: Math.round(performance.now() - start), text,
+        tone: ok ? 'good' : 'warn', label: ok ? tr('Verificado', 'Verified') : tr('Revisar', 'Needs review') })
+    } finally {
+      checking.delete(id)
+      if (ui.data) {
+        ui.render()
+        update()
+      }
+    }
   }
 
   const problems = (id, host) => ({
@@ -165,7 +232,7 @@ export function createServers(ui) {
     const show = (state, title, text, actions = '') =>
       patch(
         root,
-        `<div class="handshake" data-state="${state}" aria-hidden="true"><img src="/icon.svg" width="34" height="34" alt=""><i></i><span class="seal">${icon(state === 'failed' ? 'x' : 'check', 15)}</span><i></i><span class="tile mcps">${icon('globe', 20)}</span></div>
+        `<div class="handshake" data-state="${state}" aria-hidden="true"><img src="/icon.svg" width="34" height="34" alt=""><i></i><span class="seal">${icon(state === 'failed' ? 'x' : 'check', 15)}</span><i></i>${serverMark(serverOf(id))}</div>
         <div role="status"><h3>${title}</h3><p>${text}</p></div><div class="actions">${actions}</div>`,
       )
     const failed = (code) => show('failed', tr('O login não foi concluído', 'The sign-in didn’t finish'), problems(id, host)[code] ?? problems(id, host).oauth, button('signIn:' + id, tr('Tentar de novo', 'Try again'), 'refresh-cw', 'primary'))
@@ -259,14 +326,14 @@ export function createServers(ui) {
   let tab
   const statusLabels = {
     'signed-out': [tr('Login necessário', 'Sign-in needed'), 'warn'],
-    connected: [tr('Conectado', 'Connected'), 'good'],
+    connected: [tr('Login informado', 'Login detected'), 'good'],
     failed: [tr('Falha ao conectar', 'Connection failed'), 'warn'],
     unknown: [tr('Login não informado', 'Login unknown'), ''],
     unavailable: [tr('CLI não encontrada', 'CLI not found'), ''],
   }
   function installedRow(server, actions, extra = '') {
     const where = server.project ? tr(`Projeto ${server.project}`, `Project ${server.project}`) : tr('Todos os projetos', 'All projects')
-    return `<div class="row installed" data-key="${esc([server.agent, server.project, server.name].join('/'))}">${logo(server.agent)}<div class="details"><strong>${esc(server.name)}</strong><small>${agentNames[server.agent]} · ${esc(where)}${server.enabled ? '' : tr(' · Desativado', ' · Disabled')}</small><small class="address" title="${esc(server.summary)}">${esc(server.summary)}</small></div>${extra}${actions}</div>`
+    return `<div class="row installed" data-key="${esc([server.agent, server.project, server.name].join('/'))}">${serverMark({ id: server.name, config: { url: server.summary } })}<div class="details"><strong>${esc(server.name)}</strong><small>${agentNames[server.agent]} · ${esc(where)}${server.enabled ? '' : tr(' · Desativado', ' · Disabled')}</small><small class="address" title="${esc(server.summary)}">${esc(server.summary)}</small></div>${extra}${actions}</div>`
   }
   function installed() {
     const { data } = ui
@@ -278,22 +345,22 @@ export function createServers(ui) {
     const rows = chosen.servers.map((server, index) => {
       if (server.managed) return { managed: true, html: installedRow(server, `<span class="badge">${tr('Gerenciado pelo SharingMD', 'Managed by SharingMD')}</span>`) }
       if (!chosen.here)
-        return { html: installedRow(server, server.pending ? `<span class="badge warn">${tr('Remoção pendente', 'Removal pending')}</span>` : button(`requestRemoval:${position}:${index}`, tr('Remover', 'Remove'), 'trash-2')) }
+        return { html: installedRow(server, server.pending ? `<span class="badge warn">${tr('Remoção pendente', 'Removal pending')}</span>` : button(`requestRemoval:${position}:${index}`, tr('Remover', 'Remove'), 'trash-2', 'danger')) }
       const [label, tone] = (server.remote && statusLabels[statuses?.[[server.agent, server.project ?? '', server.name].join('/')]]) || []
       const review = !server.project && importable.has(server.agent + '/' + server.name) ? button(`preview:${server.agent}:${server.name}`, tr('Adicionar à biblioteca', 'Add to library'), 'plus') : ''
-      return { html: installedRow(server, review + button('uninstall:' + index, tr('Remover', 'Remove'), 'trash-2'), label ? `<span class="badge ${tone}">${label}</span>` : '') }
+      return { html: installedRow(server, review + button('uninstall:' + index, tr('Remover', 'Remove'), 'trash-2', 'danger'), label ? `<span class="badge ${tone}">${label}</span>` : '') }
     })
     const own = rows.filter((row) => !row.managed)
     const managed = rows.filter((row) => row.managed)
     const refused = (chosen.results ?? []).filter((result) => result.status === 'failed').slice(0, 3)
     const count = ({ servers }) => servers.filter((server) => !server.managed).length
-    return `<section class="panel installed-panel" data-key="installed"><div class="panel-head"><div><h2>${tr('Instalados nos agentes', 'Installed in your agents')}</h2><small>${tr('Tudo o que o Claude Code e o Codex carregam, inclusive o que você adicionou fora do SharingMD.', 'Everything Claude Code and Codex load, including what you added outside SharingMD.')}</small></div>${chosen.here ? button('checkInstalled', tr('Verificar logins', 'Check logins'), 'refresh-cw') : ''}</div>
+    return `<section class="panel installed-panel" data-key="installed"><div class="panel-head"><div><h2>${tr('Instalados nos agentes', 'Installed in your agents')}</h2><small>${tr('Tudo o que o Claude Code e o Codex carregam, inclusive o que você adicionou fora do SharingMD.', 'Everything Claude Code and Codex load, including what you added outside SharingMD.')}</small></div>${chosen.here && servers.some((server) => server.remote && !server.managed) ? button('checkInstalled', tr('Verificar logins', 'Check logins'), 'refresh-cw') : ''}</div>
       ${devices.length > 1 ? `<div class="tabs" role="tablist" aria-label="${tr('Dispositivos', 'Devices')}">${devices.map((device) => `<button role="tab" aria-selected="${device === chosen}" tabindex="${device === chosen ? 0 : -1}" data-action="deviceTab:${esc(device.id)}">${icon(device.os === 'darwin' ? 'laptop' : 'monitor', 15)}<span>${esc(device.name)}</span><span class="count">${count(device)}</span></button>`).join('')}</div>` : ''}
       <div data-key="${esc('device:' + chosen.id)}" class="installed-list">${errors.length && chosen.here ? errors.map((e) => `<div class="row"><small>${esc(errorMessage(e.error))}</small></div>`).join('') : ''}
       ${refused.map((result) => `<div class="row alert">${icon('triangle-alert', 17)}<div class="details"><strong>${tr(`${esc(result.name)} não foi removido`, `${esc(result.name)} wasn’t removed`)}</strong><small>${esc(errorMessage(result.reason ?? ''))}</small></div></div>`).join('')}
       ${own.map((row) => row.html).join('') || `<div class="row"><small>${tr('Nenhum MCP além do SharingMD.', 'No MCP servers besides SharingMD.')}</small></div>`}
       ${managed.length ? `<details class="managed"><summary>${icon('chevron-right', 15)}${plural(managed.length, tr('conexão gerenciada pelo SharingMD', 'connection managed by SharingMD'), tr('conexões gerenciadas pelo SharingMD', 'connections managed by SharingMD'))}</summary>${managed.map((row) => row.html).join('')}</details>` : ''}
-      ${chosen.here ? '' : `<p class="foot-note">${tr(`Lista de ${ago(chosen.updated)}. Remoções valem quando ${esc(chosen.name)} sincronizar.`, `List from ${ago(chosen.updated)}. Removals apply when ${esc(chosen.name)} syncs.`)}</p>`}</div></section>`
+      ${chosen.here ? '' : `<p class="foot-note">${tr(`Último inventário de ${esc(chosen.name)} · ${ago(chosen.updated)}. As remoções dependem da próxima sincronização.`, `Last inventory from ${esc(chosen.name)} · ${ago(chosen.updated)}. Removals take effect on its next sync.`)}</p>`}</div></section>`
   }
 
   async function handle(action, key, id) {

@@ -33,3 +33,9 @@ export function artwork(kind) {
     <path d="M12 47h8m-4-4v8m91 14h8m-4-4v8M92 16h5m-2.5-2.5v5" stroke="var(--brand)"/>
     ${layers.map((layer) => `<g class="layer">${layer}</g>`).join('')}</svg>`
 }
+
+// Mirrors the native connection indicator. The bars stay still with reduced motion.
+export const signal = () => `<svg class="signal" aria-hidden="true" viewBox="0 0 44 32" fill="currentColor">
+  ${[10, 18, 12, 30, 21, 10, 16].map((h, i) =>
+    `<rect x="${i * 6 + 2}" y="${16 - h / 2}" width="3.5" height="${h}" rx="1.75"/>`,
+  ).join('')}</svg>`

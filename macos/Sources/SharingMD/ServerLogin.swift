@@ -2,219 +2,287 @@ import AppKit
 import SwiftUI
 import SharingCore
 
-// Remote checks are slow. Reuse a recent result while moving between servers.
-@MainActor private enum VerifiedLogins {
-    static var results: [String: (status: GatewayLoginStatus, at: Date)] = [:]
-
-    static func key(_ item: Item) -> String { item.name + "@" + item.version }
-
-    static func recent(_ item: Item) -> GatewayLoginStatus? {
-        guard let entry = results[key(item)], entry.at.timeIntervalSinceNow > -300 else { return nil }
-        return entry.status
-    }
-}
-
-// The login for one HTTP server without a token, shown with the server itself.
-// The gateway holds one login per server for every agent that routes through it.
-// Without the gateway, each agent keeps its own login (/mcp in Claude Code).
 struct ServerLogin: View {
     let library: Library
     let item: Item
     @Binding var working: Bool
     let configure: (Agent) -> Void
+    let checks: ConnectionChecks
+    let libraryRevision: Int
     @State private var routes = LoginRoutes()
-    @State private var status: GatewayLoginStatus?
-    @State private var saved: GatewayLoginStatus?
-    @State private var failure: String?
     @State private var loaded = false
-    @State private var verifying = false
     @State private var signingIn = false
     @State private var problem: String?
     @State private var message: String?
-    @State private var revision = UUID()
+    @State private var revision = 0
     @State private var duplicate: Agent?
     @State private var sharing = false
+    @State private var endingSharing = false
+    @State private var confirmProbe = false
 
     private var client: GatewayAuthentication? { routes.clients[item.name] }
     private var agents: [Agent] { routes.shared[item.name] ?? [] }
     private var direct: [Agent] {
         Agent.allCases.filter { agent in routes.direct[agent]?.contains { $0.name == item.name } == true }
     }
-    private var verified: Bool { status == .verified || status == .merged }
-    private var active: Bool {
-        let local = saved ?? status
-        return verified || status == .connected || status == .unverified || local == .sharing || local == .paired
-    }
+    private var manual: GatewayAuthentication? { routes.manual[item.name] }
+    private var result: GatewayCheck? { checks.previous(item, client: client ?? manual) }
+    private var local: GatewayLoginStatus? { result?.report?.local }
+    private var checking: Bool { checks.checking(item) }
+    private var active: Bool { [.connected, .sharing, .paired].contains(local) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 10) {
-                Label("Login", systemImage: "person.badge.key").font(.headline)
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                Text(tr("Conexão", "Connection")).font(.system(size: 15, weight: .semibold))
                 Spacer(minLength: 0)
-                actions
+                if signingIn || !loaded || checking { BusyMark() }
+                if client != nil { menu.disabled(working || checking) }
             }
             if !loaded {
-                progress("Verificando…")
+                Text(tr("Lendo o acesso dos agentes…", "Reading agent access…")).foregroundStyle(Color.muted)
             } else if agents.isEmpty {
                 outsideGateway
+            } else if let manual {
+                inspect(manual)
+            } else if let client {
+                gateway(client)
             } else {
-                gateway
+                Notice(text: tr("Reaplique o acesso em Agentes para confirmar a CLI do gateway.",
+                                "Apply access again under Agents to confirm the gateway CLI."), tone: .warning)
+                agentLinks
             }
-            if let problem { Notice(text: problem) }
-            if let message { Notice(text: message, success: true) }
+            if let problem { Notice(text: problem, close: { self.problem = nil }) }
+            if let message { Notice(text: message, success: true, close: { self.message = nil }) }
         }
-        .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .raisedSurface()
         .textSelection(.disabled)
-        .task(id: revision) { await refresh() }
-        .alert("É a mesma conta?", isPresented: Binding(
-            get: { duplicate != nil }, set: { if !$0 { duplicate = nil } }
-        ), presenting: duplicate) { agent in
-            Button("Sim, mesclar") { pairing(.merge(agent)) }
-            Button("Manter separadas", role: .cancel) {}
-        } message: { agent in
-            Text("Confirme que " + agent.title + " e o gateway usam a mesma conta em " + item.name + ". Após testar o acesso, o app salva um backup e remove a configuração direta desse agente.")
+        .task(id: [libraryRevision, revision]) { await refresh() }
+        .sheet(isPresented: Binding(get: { duplicate != nil }, set: { if !$0 { duplicate = nil } })) {
+            if let agent = duplicate {
+                ConfirmAction(title: tr("É a mesma conta?", "Is this the same account?"),
+                              message: tr("Confirme que \(agent.title) e o gateway usam a mesma conta em \(item.name). Após verificar o acesso, o app salva uma cópia e remove a configuração direta do agente.",
+                                          "Confirm that \(agent.title) and the gateway use the same \(item.name) account. After checking access, SharingMD backs up and removes the direct configuration."),
+                              button: tr("Mesclar", "Merge"), cancel: tr("Manter separadas", "Keep separate"),
+                              onCancel: { duplicate = nil }, onConfirm: { duplicate = nil; pairing(.merge(agent)) })
+            }
         }
-        .alert("Compartilhar este login?", isPresented: $sharing) {
-            Button("Compartilhar") { pairing(.share) }
-            Button("Cancelar", role: .cancel) {}
-        } message: {
-            Text("O Git guardará o acesso criptografado de " + item.name + " no histórico. Envie apenas o arquivo .key por um canal privado ao outro dispositivo. Quem tiver a chave e a biblioteca poderá usar esta conta.")
+        .sheet(isPresented: $confirmProbe) {
+            if let route = manual ?? client {
+                VStack(alignment: .leading, spacing: 14) {
+                    Text(tr("Testar ", "Test ") + item.title + "?")
+                        .font(.system(size: 18, weight: .semibold)).tracking(-0.3)
+                    Text(item.startsProcess
+                         ? tr("O teste inicia este comando local. Ele pode baixar e executar código. Continue apenas se confiar na origem.", "Testing starts this local command. It may download and run code. Continue only if you trust the source.")
+                         : tr("O teste conecta ao servidor pelo gateway aprovado.", "This test connects to the server using the approved gateway."))
+                        .foregroundStyle(Color.muted).fixedSize(horizontal: false, vertical: true)
+                    ScrollView {
+                        Text(verbatim: item.body).font(.callout.monospaced()).textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }.frame(height: 142).padding(12).background(Color.well, in: RoundedRectangle(cornerRadius: 10))
+                    Text(tr("O SharingMD só solicita a lista de ferramentas permitidas para ", "SharingMD only requests the tools available to ") + route.agent.title + ".")
+                        .foregroundStyle(Color.muted).fixedSize(horizontal: false, vertical: true)
+                    HStack(spacing: 8) {
+                        Spacer()
+                        Button(tr("Cancelar", "Cancel")) { confirmProbe = false }.buttonStyle(ActionStyle()).keyboardShortcut(.cancelAction)
+                        Button(item.startsProcess ? tr("Iniciar e testar", "Start and test") : tr("Testar conexão", "Test connection")) {
+                            confirmProbe = false
+                            Task { await checks.check(item, client: route, force: true, probe: true) }
+                        }.primaryActionStyle()
+                    }
+                }.padding(24).frame(width: 470).background(Color.surface).foregroundStyle(Color.ink)
+            }
+        }
+        .sheet(isPresented: $sharing) {
+            ConfirmAction(title: tr("Compartilhar este login?", "Share this sign-in?"),
+                          message: tr("O Git manterá o acesso criptografado de \(item.name) no histórico. Envie apenas o arquivo .key por um canal privado. Quem tiver a chave e a biblioteca poderá usar esta conta.",
+                                      "Git history will contain the encrypted sign-in for \(item.name). Send only the .key file over a private channel. Anyone with the key and the library can use this account."),
+                          button: tr("Compartilhar", "Share"), destructive: false, onCancel: { sharing = false },
+                          onConfirm: { sharing = false; pairing(.share) })
+        }
+        .sheet(isPresented: $endingSharing) {
+            ConfirmAction(title: tr("Parar de compartilhar?", "Stop sharing?"),
+                          message: tr("Sincronize os dispositivos para remover a cópia atual. Para invalidar acessos anteriores, revogue o login no provedor.",
+                                      "Sync your devices to remove the current copy. To invalidate past access, revoke the sign-in with the provider."),
+                          button: tr("Parar de compartilhar", "Stop sharing"), onCancel: { endingSharing = false },
+                          onConfirm: { endingSharing = false; pairing(.stop) })
         }
     }
 
-    @ViewBuilder private var gateway: some View {
-        if let failure {
-            Text(failure).font(.callout).foregroundStyle(Color.muted)
-                .fixedSize(horizontal: false, vertical: true)
-        } else if verifying {
-            progress("Login salvo · verificando conexão…")
-        } else if let status {
-            Label {
-                Text(status.label).fixedSize(horizontal: false, vertical: true)
-            } icon: {
-                Image(systemName: verified ? "checkmark.circle.fill" : active ? "exclamationmark.circle" : "circle.dashed")
+    @ViewBuilder private func inspect(_ route: GatewayAuthentication) -> some View {
+        if let result {
+            if let issue = result.issue { Notice(text: issue) }
+            else {
+                Badge(result.title, result.verified ? .success : .warning, dot: true)
             }
-            .font(.callout).foregroundStyle(verified ? Color.connected : Color.muted)
+            HStack(spacing: 6) {
+                Text(route.agent.title)
+                Text(result.date, format: .dateTime.hour().minute().second())
+                Text("· " + result.duration.latency)
+            }.font(.callout.monospacedDigit()).foregroundStyle(Color.muted)
+        } else {
+            Text(tr("Configuração aplicada ao gateway. Teste o servidor para conferir as ferramentas disponíveis.",
+                    "Gateway settings applied. Test this server to check which tools are available."))
+                .foregroundStyle(Color.muted).fixedSize(horizontal: false, vertical: true)
         }
-        Text("Gateway local · " + agents.map(\.title).joined(separator: " · ")).font(.callout).foregroundStyle(Color.muted)
+        HStack {
+            Button(tr("Testar servidor", "Test server"), systemImage: "waveform.path.ecg") { confirmProbe = true }
+                .buttonStyle(ActionStyle())
+            Button(tr("Acesso", "Access")) { configure(route.agent) }.buttonStyle(ActionStyle(.quiet))
+        }.disabled(working || checking)
+        Divider()
+    }
+
+    @ViewBuilder private func gateway(_ client: GatewayAuthentication) -> some View {
+        if let result {
+            if let issue = result.issue {
+                Notice(text: issue)
+            } else {
+                let tone: Severity = result.verified ? .success : local == .disconnected ? .neutral : .warning
+                Label(result.title, systemImage: tone.symbol)
+                    .foregroundStyle(tone.color).fontWeight(.medium)
+                    .fixedSize(horizontal: false, vertical: true)
+                if local == .sharing || local == .paired {
+                    Text(local?.label ?? "").foregroundStyle(Color.muted).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            HStack(spacing: 6) {
+                Text(tr("Verificado", "Checked"))
+                Text(result.date, format: .dateTime.hour().minute().second())
+                Text("·")
+                Text(result.duration.latency).monospacedDigit()
+            }
+            .font(.callout).foregroundStyle(Color.muted)
+            .help(result.date.formatted(.dateTime.day().month(.abbreviated).year().hour().minute().second().locale(AppLanguage.preferred.locale)))
+        } else if checking {
+            Text(tr("Conferindo o login e a lista de ferramentas…", "Checking sign-in and tool availability…")).foregroundStyle(Color.muted)
+        }
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 12) { agentCounts }.fixedSize()
+            VStack(alignment: .leading, spacing: 6) { agentCounts }
+        }.font(.callout).foregroundStyle(Color.muted)
+        if signingIn {
+            Text(tr("Conclua o login no navegador.", "Complete sign-in in your browser.")).foregroundStyle(Color.muted)
+        } else {
+            HStack(spacing: 8) {
+                if result?.report != nil {
+                    Button(action: { login(client) }) {
+                        Label(active || local == .expired ? tr("Renovar login", "Sign in again") : tr("Entrar", "Sign in"),
+                              systemImage: "arrow.up.right")
+                    }
+                    .buttonStyle(ActionStyle(active ? .secondary : .primary))
+                }
+                Button { revision += 1 } label: {
+                    Label(tr("Verificar", "Check now"), systemImage: "arrow.clockwise")
+                }.buttonStyle(ActionStyle(.secondary))
+            }.disabled(working || checking)
+        }
+        if local == .disconnected {
+            Button(tr("Testar sem login", "Test without signing in"), systemImage: "waveform.path.ecg") { confirmProbe = true }
+                .buttonStyle(ActionStyle(.quiet, compact: true)).disabled(working || checking)
+        }
         if !direct.isEmpty {
-            Text("Também direto em " + direct.map(\.title).joined(separator: ", ") + ". A sincronização mescla apenas conexões sem login após testar o gateway. Outras contas ficam separadas.")
+            let names = direct.map(\.title).joined(separator: ", ")
+            Text(tr("Também há uma conexão direta em \(names). O app só mescla conexões sem login após testar o gateway. Outras contas ficam separadas.",
+                    "There’s also a direct connection in \(names). SharingMD only merges signed-out connections after testing the gateway. Other accounts stay separate."))
                 .font(.callout).foregroundStyle(Color.muted).fixedSize(horizontal: false, vertical: true)
-            Button("Mesclar conexões sem login") { pairing(.merge(nil)) }
-                .buttonStyle(.link).disabled(!active || working)
+            Button(tr("Mesclar conexões sem login", "Merge signed-out connections")) { pairing(.merge(nil)) }
+                .buttonStyle(ActionStyle(.secondary, compact: true)).disabled(!active || working || checking)
         }
+        Divider()
     }
 
     private var outsideGateway: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(direct.isEmpty
-                 ? "Nenhum agente usa este servidor pelo gateway. Ative o gateway em Agentes para entrar uma vez e usar o mesmo login em todos os agentes."
-                 : "Conexão direta em " + direct.map(\.title).joined(separator: ", ") + ". O próprio agente guarda esse login, por exemplo com /mcp no Claude Code. Ative o gateway em Agentes para entrar uma vez e compartilhar o acesso.")
-                .font(.callout).foregroundStyle(Color.muted).fixedSize(horizontal: false, vertical: true)
-            Menu("Configurar em Agentes") {
-                ForEach(Agent.allCases) { agent in Button(agent.title) { configure(agent) } }
+        VStack(alignment: .leading, spacing: 10) {
+            if direct.isEmpty {
+                Text(tr("Para testar este servidor pelo gateway, revise o acesso de um agente e aplique as mudanças.",
+                        "To test this server via the gateway, review an agent’s access and apply changes."))
+            } else {
+                let names = direct.map(\.title).joined(separator: ", ")
+                Text(tr("Conexão direta em \(names). Cada agente gerencia seu login. Ative o gateway para compartilhar um login.",
+                        "Direct connection in \(names). Each agent manages its own sign-in. Enable the gateway to share one sign-in."))
             }
-            .menuStyle(.button).fixedSize().disabled(working)
-        }
+            agentLinks
+            Divider()
+        }.foregroundStyle(Color.muted).fixedSize(horizontal: false, vertical: true)
     }
 
-    @ViewBuilder private var actions: some View {
-        if signingIn {
-            ProgressView().controlSize(.small)
-            Text("Conclua o login no navegador…").font(.callout).foregroundStyle(Color.muted)
-        } else if let client, status != nil, loaded {
-            if active {
-                Button("Verificar conexão", systemImage: "arrow.clockwise") { reload(force: true) }
-                    .labelStyle(.iconOnly).buttonStyle(.borderless)
-                    .help("Verificar conexão").disabled(working || verifying)
-            }
-            Button(active || status == .expired ? "Renovar login" : "Entrar", systemImage: "arrow.up.right") {
-                login(client)
-            }
-            .buttonStyle(ActionStyle(prominent: !active)).disabled(working || verifying)
-            Menu {
-                ForEach(direct) { agent in
-                    Button("Confirmar mesma conta em " + agent.title + "…") { duplicate = agent }.disabled(!active)
-                }
-                let local = saved ?? status
-                if local == .sharing {
-                    Button("Mostrar chave no Finder") {
-                        NSWorkspace.shared.activateFileViewerSelecting([library.home.appendingPathComponent("oauth/" + item.name + ".key")])
-                    }
-                    Button("Parar de compartilhar") { pairing(.stop) }
-                } else if local == .connected {
-                    Button("Compartilhar login…") { sharing = true }
-                } else if local == .disconnected {
-                    Button("Usar chave de outro dispositivo…") {
-                        let panel = NSOpenPanel()
-                        panel.allowsMultipleSelection = false
-                        if panel.runModal() == .OK, let url = panel.url { pairing(.pair(url)) }
-                    }
-                }
-                Divider()
-                ForEach(Agent.allCases) { agent in
-                    Button("Ajustar acesso em " + agent.title + "…") { configure(agent) }
-                }
-            } label: { Label("Mais opções de login", systemImage: "ellipsis.circle") }
-            .labelStyle(.iconOnly).menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-            .help("Compartilhar o login ou ajustar o acesso por agente").disabled(working || verifying)
-        }
-    }
-
-    private func progress(_ text: String) -> some View {
+    private var agentLinks: some View {
         HStack(spacing: 8) {
-            ProgressView().controlSize(.small)
-            Text(text).font(.callout).foregroundStyle(Color.muted)
+            ForEach(Agent.allCases) { agent in
+                Button { configure(agent) } label: {
+                    HStack(spacing: 6) {
+                        ProviderIcon(agent: agent, size: 21)
+                        Text(agent.title)
+                        Image(systemName: "chevron.right").font(.caption2)
+                    }
+                }.buttonStyle(ActionStyle(.secondary, compact: true))
+            }
+        }.disabled(working)
+    }
+
+    @ViewBuilder private var agentCounts: some View {
+        ForEach(agents) { agent in
+            Button { configure(agent) } label: {
+                HStack(spacing: 5) {
+                    ProviderIcon(agent: agent, size: 18)
+                    Text(agent.title)
+                    if let count = result?.report?.allowed[agent] {
+                        Text(count == 1 ? tr("1 permitida", "1 allowed") : tr("\(count) permitidas", "\(count) allowed"))
+                            .foregroundStyle(count == 0 ? Color.caution : Color.muted)
+                    }
+                    Image(systemName: "chevron.right").font(.caption2)
+                }
+            }
+            .buttonStyle(ActionStyle(.quiet, compact: true))
+            .help(tr("Revisar ferramentas no gateway de ", "Review gateway tools for ") + agent.title)
+            .disabled(working)
         }
     }
 
-    private func reload(force: Bool = false) {
-        if force { VerifiedLogins.results[VerifiedLogins.key(item)] = nil }
-        revision = UUID()
+    private var menu: some View {
+        PillMenu(title: tr("Login e acesso", "Sign-in and access"), symbol: "ellipsis", iconOnly: true) {
+            ForEach(direct) { agent in
+                Button(tr("Confirmar mesma conta em ", "Confirm same account in ") + agent.title + "…") {
+                    duplicate = agent
+                }.disabled(!active)
+            }
+            if local == .sharing {
+                Button(tr("Mostrar chave no Finder", "Show key in Finder")) {
+                    NSWorkspace.shared.activateFileViewerSelecting([library.home.appendingPathComponent("oauth/" + item.name + ".key")])
+                }
+                Button(tr("Parar de compartilhar…", "Stop sharing…")) { endingSharing = true }
+            } else if local == .connected {
+                Button(tr("Compartilhar login…", "Share sign-in…")) { sharing = true }
+            } else if local == .disconnected {
+                Button(tr("Usar chave de outro dispositivo…", "Use a key from another device…")) {
+                    let panel = NSOpenPanel()
+                    panel.allowsMultipleSelection = false
+                    if panel.runModal() == .OK, let url = panel.url { pairing(.pair(url)) }
+                }
+            }
+            Divider()
+            ForEach(Agent.allCases) { agent in
+                Button(tr("Ajustar acesso em ", "Review access in ") + agent.title + "…") { configure(agent) }
+            }
+        }
     }
 
-    // Read the local state, then test the connection right away so a saved
-    // login never stays unverified until someone asks for it.
     private func refresh() async {
-        failure = nil
-        status = nil
-        saved = nil
-        loaded = false
-        let paths = Dictionary(uniqueKeysWithValues: Agent.allCases.compactMap { agent in
-            UserDefaults.standard.string(forKey: "gatewayCLI." + agent.id).map { (agent, $0) }
-        })
-        let store = library, server = item
+        problem = nil
+        let paths = ConnectionChecks.paths, server = item
         do {
-            let updated = try await Task.detached { try store.loginRoutes([server], paths: paths) }.value
+            let updated = try await library.perform { try $0.loginRoutes([server], paths: paths) }
             guard !Task.isCancelled else { return }
             routes = updated
-            guard updated.shared[server.name] != nil else { loaded = true; return }
-            guard let client = updated.clients[server.name] else {
-                failure = "Revise e reaplique o acesso em Agentes para confirmar a CLI."
-                loaded = true
-                return
-            }
-            let local = try await Task.detached { try client.status(server) }.value
-            guard !Task.isCancelled else { return }
-            saved = local
-            status = local
             loaded = true
-            guard [.connected, .sharing, .paired, .expired].contains(local) else { return }
-            if let recent = VerifiedLogins.recent(server) {
-                status = recent
-                return
+            if let client = updated.clients[item.name] {
+                await checks.check(item, client: client, force: revision > 0)
             }
-            verifying = true
-            defer { verifying = false }
-            let checked = try await Task.detached { try client.verify(server) }.value
-            guard !Task.isCancelled else { return }
-            status = checked
-            VerifiedLogins.results[VerifiedLogins.key(server)] = (checked, Date())
         } catch {
             guard !Task.isCancelled else { return }
-            failure = error.localizedDescription
+            routes = LoginRoutes()
+            problem = error.localizedDescription
             loaded = true
         }
     }
@@ -234,20 +302,22 @@ struct ServerLogin: View {
                 case .share:
                     let key = try await Task.detached { try client.share(server) }.value
                     NSWorkspace.shared.activateFileViewerSelecting([key])
-                    message = "Sincronize nos dois dispositivos e transfira somente a chave selecionada no Finder, fora do Git."
+                    message = tr("Sincronize nos dois dispositivos. Transfira somente a chave selecionada no Finder, fora do Git.",
+                                 "Sync both devices. Transfer only the key selected in Finder, outside Git.")
                 case .stop:
                     try await Task.detached { try client.unshare(server) }.value
-                    message = "Sincronize para remover a cópia atual. Para invalidar acessos anteriores, revogue o login no provedor."
+                    message = tr("Sincronize para remover a cópia atual. Revogue o login no provedor para invalidar acessos anteriores.",
+                                 "Sync to remove the current copy. Revoke the sign-in with the provider to invalidate past access.")
                 case .pair(let key):
                     try await Task.detached { try client.pair(server, key: key) }.value
-                    message = "Login pareado. Reinicie os agentes."
+                    message = tr("Login pareado. Reinicie os agentes.", "Sign-in paired. Restart your agents.")
                 case .merge(let confirmed):
                     let result = try await Task.detached { try client.reconcile(server, confirmed: confirmed) }.value
-                    VerifiedLogins.results[VerifiedLogins.key(server)] = (result, Date())
-                    if result != .merged { message = "Conexões mantidas. Confira o gateway e o login direto do agente." }
+                    message = result == .merged ? result.label :
+                        tr("Conexões mantidas. Confira o gateway e o login direto do agente.",
+                           "Connections kept separate. Check the gateway and the agent’s direct sign-in.")
                 }
-                // A merge already verified the connection. Other changes need a new check.
-                if case .merge = action { reload() } else { reload(force: true) }
+                revision += 1
             } catch { problem = error.localizedDescription }
         }
     }
@@ -267,13 +337,13 @@ struct ServerLogin: View {
                     }
                 }.value
                 if result == .connected {
-                    message = "Login salvo em " + server.name + ". Reinicie os agentes já abertos."
-                    reload(force: true)
+                    message = tr("Login salvo em \(server.name). Reinicie os agentes já abertos.",
+                                 "Signed in to \(server.name). Restart any agents that are already open.")
                 } else {
-                    saved = result
-                    status = result
-                    problem = "O gateway não confirmou o login. Verifique a configuração do servidor."
+                    problem = tr("O gateway não confirmou o login. Confira a configuração do servidor.",
+                                 "The gateway couldn’t confirm sign-in. Check the server settings.")
                 }
+                revision += 1
             } catch { problem = error.localizedDescription }
         }
     }

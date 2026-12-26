@@ -2,9 +2,9 @@ name: SharingMD native macOS
 on:
   push:
     branches: [native/macos-swiftui, main]
-    paths: ['src/**', 'scripts/*cli.js', 'scripts/build-mac-gateway.js', 'package*.json', 'macos/**', '!macos/**.md', 'assets/sharingmd-avatar.png', 'assets/sharingmd-dark.png', '.github/workflows/native-macos.yml']
+    paths: ['src/**', 'scripts/*cli.js', 'scripts/build-mac-gateway.js', 'package*.json', 'macos/**', '!macos/**.md', 'assets/sharingmd-avatar.png', 'assets/sharingmd-dark.png', 'assets/providers/**', '.github/workflows/native-macos.yml']
   pull_request:
-    paths: ['src/**', 'scripts/*cli.js', 'scripts/build-mac-gateway.js', 'package*.json', 'macos/**', '!macos/**.md', 'assets/sharingmd-avatar.png', 'assets/sharingmd-dark.png', 'LICENSE', '.github/workflows/native-macos.yml']
+    paths: ['src/**', 'scripts/*cli.js', 'scripts/build-mac-gateway.js', 'package*.json', 'macos/**', '!macos/**.md', 'assets/sharingmd-avatar.png', 'assets/sharingmd-dark.png', 'assets/providers/**', 'LICENSE', '.github/workflows/native-macos.yml']
   workflow_dispatch:
 permissions:
   contents: read

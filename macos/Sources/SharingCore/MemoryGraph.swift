@@ -2,8 +2,8 @@ import Foundation
 
 /// The memory map shared with the web library (`public/memory-graph.js`):
 /// each `[[id]]` is an edge, and an id without a file is a missing memory.
-public struct MemoryGraph {
-    public enum Status: String, CaseIterable {
+public struct MemoryGraph: Sendable {
+    public enum Status: String, CaseIterable, Sendable {
         case linked, alone, missing
 
         public var title: String {
@@ -23,14 +23,14 @@ public struct MemoryGraph {
         }
     }
 
-    public enum Direction { case outgoing, incoming }
+    public enum Direction: Sendable { case outgoing, incoming }
 
-    public struct Node: Identifiable {
+    public struct Node: Identifiable, Sendable {
         public let id: String
         public fileprivate(set) var item: Item?
         public fileprivate(set) var outgoing: [String] = []
         public fileprivate(set) var incoming: [String] = []
-        fileprivate var searchText = ""
+        fileprivate var searchText = Data()
 
         public var title: String { item?.title ?? id }
         public var degree: Int { incoming.count + outgoing.count }
@@ -58,7 +58,7 @@ public struct MemoryGraph {
             guard nodes[item.name]?.item == nil else { continue }
             nodes[item.name]?.item = item
             nodes[item.name]?.outgoing = item.links
-            nodes[item.name]?.searchText = MemoryGraph.normalize(item.body)
+            nodes[item.name]?.searchText = Data(MemoryGraph.normalize(item.title + "\n" + item.body).utf8)
             for id in item.links {
                 touch(id)
                 nodes[id]?.incoming.append(item.name)
@@ -96,10 +96,11 @@ public struct MemoryGraph {
     /// Filters by status and by title, identifier or text, ignoring case and accents.
     public func search(_ query: String, status: Status? = nil) -> [Node] {
         let query = MemoryGraph.normalize(query.trimmingCharacters(in: .whitespacesAndNewlines))
+        if query.isEmpty && status == nil { return overview }
+        let bytes = Data(query.utf8)
         return overview.filter { node in
             if let status, node.status != status { return false }
-            return query.isEmpty || node.id.contains(query) || MemoryGraph.normalize(node.title).contains(query)
-                || node.searchText.contains(query)
+            return query.isEmpty || node.id.contains(query) || node.searchText.range(of: bytes) != nil
         }
     }
 

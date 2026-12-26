@@ -150,15 +150,15 @@ extension Library {
                       let agent = Agent(rawValue: data["agent"] as? String ?? ""),
                       let name = text(data["name"], 200),
                       let fingerprint = data["fingerprint"] as? String, matches(fingerprint, "^[a-f0-9]{64}$")
-                else { throw Failure("Pedido inválido.") }
+                else { throw Failure(tr("Pedido inválido.", "Invalid request.")) }
                 let project = text(data["project"], 4096)
                 guard let target = try entries(agent).first(where: { $0.name == name && $0.project == project }) else {
-                    throw Failure("MCP não encontrado em " + agent.title + ".")
+                    throw Failure(tr("MCP não encontrado em \(agent.title).", "MCP not found in \(agent.title)."))
                 }
                 guard target.fingerprint == fingerprint else {
-                    throw Failure("A configuração mudou. Atualize a lista antes de remover.")
+                    throw Failure(tr("A configuração mudou. Atualize a lista antes de remover.", "The configuration changed. Refresh the list before removing this server."))
                 }
-                try removeEntry(target)
+                _ = try removeEntry(target)
                 entry["status"] = "removed"
             } catch {
                 entry["status"] = "failed"
@@ -174,10 +174,10 @@ extension Library {
     /// The other devices that published their list through the library.
     public func devices() throws -> [DeviceInventory] {
         try locked {
-            let me = try device()
+            let ownID = readObject(home.appendingPathComponent("device.json"), limit: 4096)?["id"] as? String
             guard let ids = try? fm.contentsOfDirectory(atPath: devicesFolder.path) else { return [] }
             var list: [DeviceInventory] = []
-            for id in ids.sorted() where id != me.id && matches(id, "^[a-f0-9]{32}$") {
+            for id in ids.sorted() where id != ownID && matches(id, "^[a-f0-9]{32}$") {
                 guard let data = readObject(inventoryFile(id), limit: 1 << 20),
                       let entries = data["servers"] as? [Any] else { continue }
                 let servers = entries.prefix(1000).compactMap(server)
@@ -204,22 +204,22 @@ extension Library {
     public func requestRemoval(_ server: InstalledServer, on target: DeviceInventory) throws {
         try locked {
             guard try target.id != device().id, matches(target.id, "^[a-f0-9]{32}$") else {
-                throw Failure("Escolha outro dispositivo.")
+                throw Failure(tr("Escolha outro dispositivo.", "Choose a different device."))
             }
             guard let data = readObject(inventoryFile(target.id), limit: 1 << 20),
                   let current = (data["servers"] as? [Any] ?? []).compactMap(self.server).first(where: { $0.id == server.id }),
                   current.fingerprint == server.fingerprint else {
-                throw Failure("A lista de " + target.name + " mudou. Atualize e tente de novo.")
+                throw Failure(tr("A lista de \(target.name) mudou. Atualize e tente de novo.", "The list on \(target.name) changed. Refresh and try again."))
             }
             guard !current.managed else {
-                throw Failure("Este MCP é gerenciado pelo SharingMD em " + target.name + ". Ajuste o acesso naquele dispositivo.")
+                throw Failure(tr("O SharingMD gerencia este MCP em \(target.name). Ajuste o acesso naquele dispositivo.", "SharingMD manages this MCP on \(target.name). Edit access on that device."))
             }
             let pending = requestFiles(target.id).contains { request in
                 guard let data = request.data else { return false }
                 return data["agent"] as? String == server.agent.id && data["name"] as? String == server.name
                     && data["project"] as? String == server.project
             }
-            guard !pending else { throw Failure("Já existe um pedido de remoção pendente para " + server.name + ".") }
+            guard !pending else { throw Failure(tr("Já existe um pedido de remoção para \(server.name).", "A removal request for \(server.name) is already pending.")) }
             let request: Object = ["agent": server.agent.id, "name": server.name, "project": server.project ?? NSNull(),
                                    "fingerprint": server.fingerprint, "from": try device().name,
                                    "created": isoDate.string(from: Date())]

@@ -3,12 +3,12 @@ import { join, resolve, dirname } from 'node:path'
 import { homedir } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { isDeepStrictEqual } from 'node:util'
-import { randomUUID } from 'node:crypto'
 import { access, accessChange } from './access.js'
 import { bundled } from './bundled.js'
 import { parse, stringify } from 'smol-toml'
 import {
   catalog,
+  commitSkills,
   directory,
   getItem,
   hash,
@@ -432,19 +432,12 @@ export function discoverSkills() {
   return results
 }
 
-export function importSkill(key, id) {
-  const file = location('skills', id)
-  if (stat(file)) throw Error('Esta skill já está na biblioteca.')
-  const source = join(target(key).skills, id)
-  const digest = treeDigest(source)
-  skillInfo(read(join(source, 'SKILL.md')) || '', id)
-  const temp = join(home, randomUUID())
-  try {
-    fs.cpSync(source, temp, { recursive: true })
-    if (treeDigest(temp) !== digest) throw Error('A skill mudou durante a importação.')
-    fs.renameSync(temp, file)
-  } finally {
-    fs.rmSync(temp, { force: true, recursive: true })
-  }
-  return getItem('skills', id)
+export function importSkills(items) {
+  return commitSkills(items, ({ key, id }, path) => {
+    const source = join(target(key).skills, id)
+    const digest = treeDigest(source)
+    skillInfo(read(join(source, 'SKILL.md')) || '', id)
+    fs.cpSync(source, path, { recursive: true, force: false, errorOnExist: true })
+    return digest
+  })
 }

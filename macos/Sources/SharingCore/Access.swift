@@ -72,3 +72,34 @@ extension Library {
         return digest(data)
     }
 }
+
+/// What SharingMD last applied locally. This does not establish that a client is running.
+public struct AgentRecord: Identifiable, Sendable {
+    public let agent: Agent
+    public let gateway: Bool
+    public let skills: [String: String]
+    public let disabledSkills: Set<String>
+    public let servers: Set<String>
+    public var id: Agent { agent }
+}
+
+extension Library {
+    public func agentRecords() throws -> [AgentRecord] {
+        try locked {
+            let settings = try profiles(readFile(accessFile))
+            return try Agent.allCases.compactMap { agent in
+                guard let data = try readFile(home.appendingPathComponent(agent.id + ".json")) else { return nil }
+                guard let manifest = try JSONSerialization.jsonObject(with: data) as? Object else {
+                    throw Failure(tr("Confira o manifesto de ", "Check the manifest for ") + agent.title)
+                }
+                let gateway = manifest["gatewayServers"] != nil
+                let managed = manifest["managed"] as? [String] ?? []
+                let approved = manifest["gatewayServers"] as? Object ?? [:]
+                return AgentRecord(agent: agent, gateway: gateway,
+                                   skills: manifest[gateway ? "gatewaySkills" : "skills"] as? [String: String] ?? [:],
+                                   disabledSkills: Set(settings[agent.id]?.disabledSkills ?? []),
+                                   servers: gateway ? Set(approved.keys) : Set(managed).subtracting(["sharingmd"]))
+            }
+        }
+    }
+}

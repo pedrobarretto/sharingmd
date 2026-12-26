@@ -7,7 +7,7 @@ public enum Agent: String, CaseIterable, Identifiable, Sendable {
     public var title: String { self == .claude ? "Claude Code" : "Codex" }
 }
 
-private struct Change {
+private struct Change: Sendable {
     let path: URL
     let before: String?
     let after: String?
@@ -20,11 +20,18 @@ private struct Change {
     }
 }
 
-public struct AgentPlan: Identifiable {
+public struct AgentPlan: Identifiable, Sendable {
+    public struct FileChange: Identifiable, Sendable {
+        public enum Action: Sendable { case create, update, remove }
+        public let path: String
+        public let action: Action
+        public var id: String { path }
+    }
+
     public let agent: Agent
     public let disconnect: Bool
     public let connected: Bool
-    public let servers: [String]
+    public let servers: [Item]
     public let skills: [String]
     public let preserved: [String]
     public let access: AgentAccess
@@ -35,6 +42,11 @@ public struct AgentPlan: Identifiable {
     fileprivate let versions: [String: String]
     fileprivate let changes: [Change]
     public var paths: [String] { changes.map { $0.path.path } }
+    public var fileChanges: [FileChange] {
+        changes.map { change in
+            FileChange(path: change.path.path, action: change.after == nil ? .remove : change.before == nil ? .create : .update)
+        }
+    }
     public var id: String { agent.id + (disconnect ? "-remove" : "-connect") }
 }
 
@@ -307,7 +319,7 @@ extension Library {
             if !disconnect { inputs.updateValue(accessBytes.map(digest), forKey: accessFile) }
             let servers = items.filter { $0.kind == .mcps && approved[$0.name] != nil }
             return AgentPlan(agent: agent, disconnect: disconnect, connected: previous != nil,
-                             servers: servers.map { $0.name + " · " + $0.body }, skills: versions.keys.sorted(),
+                             servers: servers, skills: versions.keys.sorted(),
                              preserved: preserved.sorted(),
                              access: access, previousGateway: previousGateway, command: command,
                              commandDigest: commandDigest, inputs: inputs,

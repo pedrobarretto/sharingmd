@@ -43,7 +43,7 @@ after(() => {
 })
 
 test('the browser keeps the dashboard files and only asks if they changed', async () => {
-  for (const path of ['/', '/app.js', '/style.css', '/icons.js', '/inter.woff2']) {
+  for (const path of ['/', '/app.js', '/style.css', '/icons.js', '/inter.woff2', '/providers.js', '/providers/registry.json', '/providers/figma.png']) {
     const first = await fetch(url + path)
     assert.equal(first.status, 200)
     assert.equal(first.headers.get('cache-control'), 'no-cache')
@@ -94,4 +94,24 @@ test('agents reach the library while the dashboard waits for Git', async () => {
     rmSync(join(home, 'hold'))
   }
   assert.equal((await (await state).json()).sync.remote, 'git@example:library.git')
+})
+
+test('local skill selection keeps existing files and imports a batch only after every folder has passed review', async () => {
+  const first = { key: 'claude', id: 'first' }
+  const other = { key: 'codex', id: 'other' }
+  for (const { key, id } of [first, other]) {
+    const folder = join(home, key === 'claude' ? 'claude' : '.agents', 'skills', id)
+    mkdirSync(folder, { recursive: true })
+    writeFileSync(join(folder, 'SKILL.md'), `---\nname: ${id}\ndescription: Sample\n---\nKeep notes.md`)
+    writeFileSync(join(folder, 'notes.md'), id)
+  }
+  const run = (items) => post('import', { items })
+  const ready = (id) => existsSync(join(home, 'data/library/skills', id, 'notes.md'))
+  assert.equal((await run([first, { key: 'codex', id: 'missing' }])).status, 400)
+  assert.equal((await run([first, first])).status, 400)
+  assert.equal(ready('first'), false)
+  const result = await (await run([first, other])).json()
+  assert.deepEqual(result.items.map(({ id }) => id), ['first', 'other'])
+  assert.ok(ready('first') && ready('other'))
+  assert.equal((await run([first, other])).status, 400)
 })

@@ -1,6 +1,6 @@
 import Foundation
 
-public struct ServerDefinition {
+public struct ServerDefinition: Sendable {
     public let name: String
     public let json: String
     public let summary: String

@@ -1,3 +1,4 @@
+import { serverMark, skillMark } from './providers.js'
 import { connectors, install } from './catalog.js'
 import { errorMessage, tr } from './language.js'
 import { artwork } from './artwork.js'
@@ -55,7 +56,7 @@ export function createLocal(ui) {
       const state = servers.health(item)
       if (state.tone !== 'warn') continue
       const action = state.act ? button('signIn:' + item.id, state.act, 'log-in') : button('server:' + item.id, tr('Detalhes', 'Details'))
-      list.push({ key: 'mcps:' + item.id, glyph: state.act ? 'key-round' : 'unplug', title: esc(item.id), label: state.label, text: state.text, action })
+      list.push({ key: 'mcps:' + item.id, mark: serverMark(item), title: esc(item.id), label: state.label, text: state.text, action })
     }
     return list
   }
@@ -232,9 +233,84 @@ export function createLocal(ui) {
   }
   Object.assign(ui, { agentName, badge, review, configure })
 
-  const importRow = (skill) =>
-    `<div class="row" data-key="${skill.key}:${esc(skill.id)}"><span class="tile skills">${icon('layers', 18)}</span><div class="details"><strong>${esc(skill.id)}</strong><small>${esc(skill.error ? errorMessage(skill.error) : skill.description)}</small></div><span class="origin">${logo(skill.key)}${agentName(skill.key)}</span>
-    ${skill.error ? `<span class="badge">${tr('Não pode ser importada', 'Can’t be imported')}</span>` : button('import:' + skill.key + ':' + skill.id, tr('Importar', 'Import'), 'download')}</div>`
+  const selection = new Map()
+  const importControls = `<div class="local-selection" data-key="selection">
+    <button type="button" class="secondary" id="localAll"></button>
+    <button type="button" class="text" id="localClear">${tr('Limpar', 'Clear')}</button>
+    <small id="localDuplicates" role="status"></small>
+    ${button('import', tr('Importar', 'Import'), 'download', 'primary')}
+  </div>`
+  const importRow = ({ id, key, description, error }) =>
+    `<label class="row local-folder" data-key="${key}:${esc(id)}">
+      ${error ? icon('triangle-alert', 18) : `<input type="checkbox" data-agent="${key}" value="${esc(id)}">`}
+      ${skillMark(id)}<span class="details"><strong>${esc(id)}</strong>
+        <small>${esc(error ? errorMessage(error) : description)}</small></span>
+      <span class="folder-origin">${logo(key)}${agentName(key)}</span>
+    </label>`
+
+  function filterImports() {
+    const all = $('#localAll')
+    if (!all) return
+    const inputs = [...document.querySelectorAll('.local-folder input')]
+    const seen = new Set()
+    const ambiguous = new Set()
+    for (const input of inputs) {
+      if (seen.has(input.value)) ambiguous.add(input.value)
+      seen.add(input.value)
+      input.checked = selection.get(input.value) === input.dataset.agent
+    }
+    const eligible = inputs.filter((input) => !input.closest('[hidden]') && !ambiguous.has(input.value))
+    const checked = eligible.length && eligible.every((input) => input.checked)
+    const select = $('#filter').value.trim() ? tr('Selecionar resultados', 'Select matches') : tr('Selecionar todas', 'Select all')
+    all.textContent = checked ? tr('Desmarcar', 'Deselect') : select + ' (' + eligible.length + ')'
+    all.disabled = !eligible.length
+    all.onclick = () => {
+      for (const input of eligible) {
+        if (checked) selection.delete(input.value)
+        else selection.set(input.value, input.dataset.agent)
+      }
+      filterImports()
+    }
+    $('#localClear').hidden = !selection.size || (checked && selection.size === eligible.length)
+    const hint = $('#localDuplicates')
+    hint.hidden = !ambiguous.size && selection.size <= 500
+    hint.textContent = selection.size > 500 ? tr('Limite de 500 skills por lote.', 'Limit of 500 skills per batch.')
+      : tr('Para nomes repetidos, escolha a origem.', 'Choose a source for duplicate names.')
+    const submit = $('.local-selection .primary')
+    submit.disabled = !selection.size || selection.size > 500
+    $('span', submit).textContent = tr('Importar', 'Import') + (selection.size ? ' (' + selection.size + ')' : '')
+  }
+
+  function chooseFolders() {
+    const list = $('#list')
+    if (!list) return selection.clear()
+    const available = new Set(ui.data.available.filter((item) => !item.error).map(({ key, id }) => key + ':' + id))
+    for (const [id, key] of selection) if (!available.has(key + ':' + id)) selection.delete(id)
+    list.onchange = ({ target }) => {
+      if (target.checked) selection.set(target.value, target.dataset.agent)
+      else selection.delete(target.value)
+      filterImports()
+    }
+    $('#localClear').onclick = () => {
+      selection.clear()
+      filterImports()
+    }
+    filterImports()
+  }
+
+  async function importSelected() {
+    const items = [...selection].map(([id, key]) => ({ id, key }))
+    if (!items.length) return
+    const names = items.map(({ id, key }) => id + ' · ' + agentName(key)).join('\n')
+    const count = plural(items.length, 'skill', 'skills')
+    if (!(await ask({
+      title: tr('Importar ', 'Import ') + count + '?',
+      text: tr('As pastas incluem scripts e arquivos de apoio. Confira se podem ser compartilhados.',
+               'Folders include scripts and supporting files. Check that they can be shared.') + '\n\n' + names,
+      confirm: tr('Importar', 'Import'), danger: false,
+    }))) return
+    await change('import', { items }, tr('Adicionadas à biblioteca · ', 'Added to library · ') + count)
+  }
 
   async function memoryImport() {
     const title = tr('Importar memórias dos agentes', 'Import memories from your agents')
@@ -304,8 +380,8 @@ export function createLocal(ui) {
     if (count) return plural(count, tr('item precisa da sua atenção.', 'thing needs your attention.'), tr('itens precisam da sua atenção.', 'things need your attention.'))
     const { remote, lastSync, pending } = ui.data.sync
     if (!ui.data.agents.some((agent) => agent.connected)) return tr('Uma biblioteca para todos os seus agentes e dispositivos.', 'One library for all your agents and devices.')
-    if (!remote) return tr('Tudo em dia neste dispositivo.', 'Everything is up to date on this device.')
-    return pending ? tr('Há mudanças locais para enviar aos outros dispositivos.', 'You have local changes to send to your other devices.') : `${tr('Tudo em dia. Última sincronização', 'Everything is up to date. Last sync')} ${ago(lastSync)}.`
+    if (!remote) return tr('Biblioteca local e conexões dos agentes neste dispositivo.', 'Local library and agent connections on this device.')
+    return pending ? tr('Há mudanças locais para enviar aos outros dispositivos.', 'You have local changes to send to your other devices.') : `${tr('Última sincronização', 'Last sync')} ${ago(lastSync)}.`
   }
   function marks() {
     const { data } = ui
@@ -343,6 +419,8 @@ export function createLocal(ui) {
       }
       draw(arriving)
     }
+    if (key === 'import') chooseFolders()
+    else if (arriving) selection.clear()
     if (key === 'sync') sync.mounted()
     if (key === 'usage') usage.mounted(arriving)
   }
@@ -351,6 +429,8 @@ export function createLocal(ui) {
     switch (action) {
       case 'sync':
         return sync.run()
+      case 'checkRemote':
+        return sync.check()
       case 'keepAll':
         return sync.keepAll(key)
       case 'catalog':
@@ -388,16 +468,7 @@ export function createLocal(ui) {
       case 'memoryImport':
         return memoryImport()
       case 'import':
-        if (
-          !(await ask({
-            title: tr(`Importar ${id}?`, `Import ${id}?`),
-            text: tr('A pasta inteira da skill vai para a biblioteca, inclusive scripts. Confira se não há dados privados nos arquivos.', 'The whole skill folder goes to your library, scripts included. Check that the files have no private data.'),
-            confirm: tr('Importar', 'Import'),
-            danger: false,
-          }))
-        )
-          return
-        return change('import', { key, id }, tr(`${id} importada. Revise em Agentes para usá-la.`, `${id} imported. Review it under Agents to use it.`))
+        return importSelected()
       case 'quit':
         if (!(await ask({ title: tr('Encerrar o SharingMD neste dispositivo?', 'Quit SharingMD on this device?'), text: tr('O painel fecha. Os agentes continuam com acesso às memórias.', 'The dashboard closes. Your agents keep their access to memories.'), confirm: tr('Encerrar', 'Quit') })))
           return
@@ -416,13 +487,15 @@ export function createLocal(ui) {
     subtitle,
     buttons: (key) => {
       if (key === 'mcps') return button('catalog', tr('Conectores oficiais', 'Official connectors'), 'plug-zap')
-      if (key === 'skills' || key === 'import') return button('install', tr('GitHub ou URL', 'GitHub or URL'), 'folder-git-2')
+      if (key === 'skills' || key === 'import') return button('install', tr('Catálogo e GitHub', 'Catalog & GitHub'), 'layout-grid')
       return ''
     },
     marks,
     device,
     commands,
     importRow,
+    importControls,
+    filterImports,
     serverRow: servers.serverRow,
     installed: servers.installed,
     mounted,

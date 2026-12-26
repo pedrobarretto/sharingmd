@@ -12,17 +12,19 @@
 }
 :root {
   color-scheme: light;
+  --button: linear-gradient(#35373e, #202126);
+  --button-label: #fff;
   --sharing-accent: var(--accent);
-  --paper: #faf9f6;
+  --paper: #fbfbfc;
   --surface: #fff;
-  --rail: #f5f4ef;
-  --hover: #f7f6f2;
-  --well: #edece6;
-  --line: #e4e2db;
-  --edge: #d7d5cc;
-  --ink: #23231f;
-  --text: #4a4942;
-  --muted: #696860;
+  --rail: #f3f4f6;
+  --hover: #f5f6f8;
+  --well: #e9eaee;
+  --line: #e5e6e9;
+  --edge: #d9dbe0;
+  --ink: #1d1e22;
+  --text: #44464e;
+  --muted: #686b75;
   --brand: #e65327;
   --accent: #c54018;
   --peach: #fce7dc;
@@ -34,7 +36,7 @@
   --honey: #fdf0cf;
   --blue: #1f659a;
   --sky: #e3eef7;
-  --shadow: 0 1px 2px #30240f09, 0 3px 8px #30240f03;
+  --shadow: 0 1px 2px #1115260a, 0 3px 8px #11152604;
   --lift: 0 18px 50px #1f1c1424, 0 3px 10px #1f1c140f;
   --sidebar: 246px;
   --in: 21px;
@@ -45,16 +47,18 @@
 }
 html[data-theme='dark'] {
   color-scheme: dark;
-  --paper: #191a18;
-  --surface: #232421;
-  --rail: #1e1f1c;
-  --hover: #2a2b27;
-  --well: #30312d;
-  --line: #373833;
-  --edge: #484944;
-  --ink: #f5f4ee;
-  --text: #d5d4cb;
-  --muted: #adada2;
+  --button: linear-gradient(#fff, #e6e8ee);
+  --button-label: #1d1e22;
+  --paper: #161719;
+  --surface: #1e2024;
+  --rail: #191a1d;
+  --hover: #282a30;
+  --well: #303239;
+  --line: #363840;
+  --edge: #454851;
+  --ink: #f4f5f6;
+  --text: #d1d3d9;
+  --muted: #a9acb8;
   --accent: #ff9068;
   --peach: #462e23;
   --green: #77dcac;
@@ -187,26 +191,26 @@ body {
   .primary,
   .secondary,
   button.danger {
-    padding: 0 14px;
-    min-height: 37px;
-    font-size: 13px;
+    padding: 0 16px;
+    min-height: 40px;
+    border-radius: 999px;
+    font-size: 13.5px;
     font-weight: 560;
     border: 1px solid var(--edge);
     background: var(--surface);
     box-shadow: var(--shadow);
   }
   .primary {
-    background: #c54018;
-    color: white;
-    border-color: #9c2e0d70;
-    box-shadow:
-      inset 0 1px #ffffff38,
-      0 1px 2px #70280022;
+    background: var(--button);
+    color: var(--button-label);
+    border-color: color-mix(in srgb, var(--ink) 80%, transparent);
+    box-shadow: inset 0 1px #ffffff26, 0 1px 3px #0c10252a;
   }
   .danger {
     color: var(--red);
   }
   .destructive {
+    color: white;
     background: #b12c2e;
     border-color: #7d1c1e70;
   }
@@ -320,17 +324,18 @@ body:has(header .icon-button:focus-visible) #sidebar {
   color: var(--muted);
 }
 #sidebar .active {
-  color: var(--accent);
+  color: var(--ink);
   font-weight: 610;
 }
-.nav.active :is(svg, .count) {
-  color: inherit;
+.nav.active svg {
+  color: var(--accent);
 }
 /* The highlight is one element that moves between the links. */
 .nav-mark {
   position: absolute;
   inset: 0 0 auto;
-  background: var(--peach);
+  background: var(--surface);
+  box-shadow: var(--shadow), inset 0 0 0 1px var(--line);
   border-radius: 8px;
 }
 .nav-mark.settled {
@@ -505,8 +510,9 @@ body:has(header .icon-button:focus-visible) #sidebar {
 header .search {
   margin-left: auto;
   justify-content: flex-start;
-  width: min(28vw, 292px);
-  height: 35px;
+  width: min(36vw, 368px);
+  height: 40px;
+  border-radius: 12px;
   padding: 0 7px 0 11px;
   background: var(--surface);
   border: 1px solid var(--line);
@@ -732,6 +738,34 @@ header .search {
   gap: 6px;
   margin-right: 8px;
 }
+.tile.provider,
+img.logo {
+  background: white;
+  border: 1px solid #1719231a;
+  border-radius: 27%;
+  box-shadow: 0 1px 2px #00000008;
+}
+.tile.provider img {
+  width: 68%;
+  height: 68%;
+  object-fit: contain;
+}
+img.logo.claude {
+  padding: 0.2em;
+}
+.tile.initials {
+  color: white;
+  background: linear-gradient(155deg, var(--tone), color-mix(in srgb, var(--tone) 68%, black));
+  font-size: 13px;
+  font-weight: 680;
+  letter-spacing: -0.035em;
+}
+.tone-0 { --tone: #6757ce }
+.tone-1 { --tone: #188c89 }
+.tone-2 { --tone: #4383d9 }
+.tone-3 { --tone: #ac5194 }
+.tone-4 { --tone: #d35e37 }
+.tone-5 { --tone: #3e8661 }
 .logo {
   width: 35px;
   height: 35px;
@@ -908,7 +942,7 @@ mark {
     grid-template-columns: minmax(0, 1fr);
     gap: 16px;
   }
-  label {
+  label:not(:where(.local-folder)) {
     display: grid;
     gap: 7px;
     color: var(--text);
@@ -933,6 +967,11 @@ mark {
       border-color 120ms ease,
       box-shadow 120ms ease;
   }
+  input:not([type=checkbox], [type=radio], [type=file]),
+  select {
+    min-height: 40px;
+    border-radius: 11px;
+  }
   input:focus,
   textarea:focus,
   select:focus,
@@ -947,9 +986,6 @@ mark {
   input[readonly] {
     background: var(--hover);
     color: var(--muted);
-  }
-  input[type='search']::-webkit-search-cancel-button {
-    appearance: none;
   }
   input[name='id'],
   input[name='remote'],
@@ -1002,20 +1038,30 @@ mark {
     color: var(--muted);
     pointer-events: none;
   }
-  #filter {
-    padding-left: 34px;
+  .filter input[type='search'] {
+    min-height: 42px;
+    padding: 10px 12px 10px 37px;
+    border-radius: 12px;
+    background-color: var(--hover);
+    border-color: var(--line);
+    font-size: 14px;
+    box-shadow: none;
+  }
+  .filter input[type='search']:focus {
+    border-color: var(--accent);
+    background: var(--surface);
+    box-shadow: 0 0 0 3px var(--peach);
   }
   #filter {
-    width: min(41vw, 232px);
-    font-size: 13px;
-    padding-block: 7px;
+    width: min(54vw, 360px);
   }
 }
 /* One chevron for every select: a wedge with a lighter one over it. The security policy refuses images inside CSS. */
 :is(#workspace main, #modal, #sidebar) select {
   appearance: none;
   cursor: pointer;
-  padding-right: 31px;
+  border-radius: 999px;
+  padding-inline: 14px 34px;
   text-overflow: ellipsis;
   background-image:
     conic-gradient(from -45deg at 50% 100%, var(--surface) 90deg, transparent 0),
@@ -1040,7 +1086,8 @@ mark {
   margin-right: auto;
   box-shadow: none;
   border-color: transparent;
-  padding: 0 6px;
+  background: color-mix(in srgb, var(--blush) 52%, var(--surface));
+  padding: 0 14px;
 }
 .form-actions kbd {
   color: white;
@@ -1162,6 +1209,9 @@ body:has(:is(#modal, #ask, #cloud)[open]) {
   color: var(--text);
 }
 .modal-body .error-text {
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--blush) 55%, var(--surface));
   font-size: 13px;
   color: var(--red);
   overflow-wrap: anywhere;
@@ -1190,6 +1240,9 @@ body:has(:is(#modal, #ask, #cloud)[open]) {
   padding: 24px;
 }
 #ask p {
+  max-height: 48vh;
+  overflow-y: auto;
+  white-space: pre-line;
   margin-top: 9px;
   overflow-wrap: anywhere;
 }
@@ -1492,7 +1545,9 @@ button[aria-busy='true']::after {
   font-size: 13px;
   margin-top: 8px;
 }
-.foot .language-picker {
+#sidebar .foot .language-picker {
+  padding-inline: 9px 23px;
+  font-size: 12.5px;
   width: 100%;
   height: 34px;
   margin: 0;
@@ -1528,7 +1583,7 @@ button[aria-busy='true']::after {
     transform: translateX(2px);
   }
   .primary:not(:disabled):hover {
-    background: #b73915;
+    filter: brightness(1.16);
   }
   .primary.destructive:hover {
     background: #9d2426;
@@ -1657,7 +1712,7 @@ button[aria-busy='true']::after {
     height: 36px;
     width: 36px;
   }
-  .foot .language-picker {
+  #sidebar .foot .language-picker {
     height: 42px;
   }
   header .search {
@@ -1708,6 +1763,15 @@ button[aria-busy='true']::after {
   }
   .title p {
     font-size: 13px;
+  }
+  .title .buttons {
+    max-width: 100%;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .title .buttons > :is(.primary, .secondary) {
+    flex: 1 0 auto;
+    padding-inline: 12px;
   }
   .title:has(.new) {
     position: relative;

@@ -165,7 +165,7 @@ async function files(dir, start, report, depth = 0) {
   try {
     const info = await lstat(dir)
     if (!info.isDirectory() || depth > 8) {
-      report.partial = true
+      report.unreadable++
       return list
     }
     for (const entry of await readdir(dir, { withFileTypes: true })) {
@@ -178,7 +178,7 @@ async function files(dir, start, report, depth = 0) {
       }
     }
   } catch (e) {
-    if (depth || e.code !== 'ENOENT') report.partial = true
+    if (depth || e.code !== 'ENOENT') report.unreadable++
   }
   return list
 }
@@ -191,7 +191,7 @@ async function scan(agent, root, found, report) {
   for (const { path, size } of list.sort((a, b) => b.mtime - a.mtime)) {
     // Prefer the end of the newest sessions. Never parse a truncated first line.
     const offset = Math.max(0, size - remaining)
-    if (offset) report.partial = true
+    if (offset) report.limited = true
     if (!remaining) break
     remaining -= size - offset
     let skip = offset > 0
@@ -209,14 +209,15 @@ async function scan(agent, root, found, report) {
         for (const [i, part] of parts.entries()) {
           if (!skip) pending += part
           if (pending.length > maxLine) {
-            report.partial = skip = true
+            report.oversized++
+            skip = true
             pending = ''
           }
           if (i === parts.length - 1) break
           if (pending && relevant.test(pending)) {
             const row = parse(pending)
             if (row) collect(found, agent, row, session)
-            else report.partial = true
+            else report.invalid++
           }
           skip = false
           pending = ''
@@ -225,11 +226,11 @@ async function scan(agent, root, found, report) {
       if (pending) {
         const row = parse(pending)
         if (row) collect(found, agent, row, session)
-        else report.partial = true
+        else report.invalid++
       }
       report.files++
     } catch {
-      report.partial = true
+      report.unreadable++
     }
   }
 }
@@ -239,7 +240,38 @@ function day(time) {
   return [date.getFullYear(), date.getMonth() + 1, date.getDate()].join('-')
 }
 
-export async function usage({ days = 7, agent = 'all', server = '' } = {}) {
+async function readSessions(key, start, now) {
+  const root = join(dirname(agents[key].instructions), key === 'codex' ? 'sessions' : 'projects')
+  const found = { events: new Map(), tokens: new Map(), start, now }
+  const report = { files: 0, unreadable: 0, oversized: 0, invalid: 0, limited: false }
+  await scan(key, root, found, report)
+  // Drop deduplication keys. Keep only projected metadata, never session IDs or content.
+  return { events: [...found.events.values()], tokens: [...found.tokens.values()], report }
+}
+
+// Each dashboard gets its own short-lived scans. Agent and server filters can reuse them,
+// including while a scan is running. Refresh always reads again after a scan completes.
+export function createUsageReader() {
+  const scans = new Map()
+  function snapshot(agent, start, now, refresh) {
+    const key = agent + ':' + start
+    const saved = scans.get(key)
+    if (saved && (!saved.done || !refresh)) return saved.result
+    const entry = { result: readSessions(agent, start, now) }
+    scans.set(key, entry)
+    const expire = () => {
+      if (scans.get(key) === entry) scans.delete(key)
+    }
+    entry.result.then(() => {
+      entry.done = true
+      setTimeout(expire, 60_000).unref()
+    }, expire)
+    return entry.result
+  }
+  return (filters) => usage(filters, snapshot)
+}
+
+export async function usage({ days = 7, agent = 'all', server = '', refresh = false } = {}, read = readSessions) {
   if (
     ![7, 30].includes(days) ||
     !['all', 'codex', 'claude'].includes(agent) ||
@@ -254,17 +286,18 @@ export async function usage({ days = 7, agent = 'all', server = '' } = {}) {
   const start = date.getTime()
   const daily = new Map()
   for (let i = 0; i < days; i++, date.setDate(date.getDate() + 1))
-    daily.set(day(date), { at: date.getTime(), skills: 0, mcps: 0, input: 0, cached: 0, output: 0 })
+    daily.set(day(date), { at: date.getTime(), skills: 0, mcps: 0, requests: 0, input: 0, cached: 0, output: 0 })
 
-  const events = new Map()
-  const found = { events, tokens: new Map(), start, now }
-  const report = { files: 0, partial: false }
-  for (const [key, config] of Object.entries(agents)) {
-    if (agent !== 'all' && agent !== key) continue
-    const root = join(dirname(config.instructions), key === 'codex' ? 'sessions' : 'projects')
-    await scan(key, root, found, report)
+  const keys = agent === 'all' ? Object.keys(agents) : [agent]
+  const sessions = await Promise.all(keys.map((key) => read(key, start, now, refresh === true)))
+  const total = (key) => sessions.reduce((sum, { report }) => sum + report[key], 0)
+  const issues = {
+    oversized: total('oversized'),
+    invalid: total('invalid'),
+    unreadable: total('unreadable'),
+    limited: sessions.some(({ report }) => report.limited),
   }
-
+  const report = { files: total('files'), partial: Object.values(issues).some(Boolean), issues }
   const skills = new Map(),
     mcps = new Map(),
     tools = new Map(),
@@ -302,19 +335,21 @@ export async function usage({ days = 7, agent = 'all', server = '' } = {}) {
     const { size, skill, ...shown } = e
     recent.push(shown)
   }
-  for (const event of events.values()) {
+  for (const { events } of sessions) for (const event of events) {
     record(event)
     if (event.skill && event.status === 'ok')
       record({ at: event.at, agent: event.agent, kind: 'read', name: event.skill, status: 'ok', size: 0 })
   }
   // Agents record tokens per request, not per server.
   const tokens = server ? null : {}
-  for (const { at, agent: name, ...used } of server ? [] : found.tokens.values()) {
+  for (const session of server ? [] : sessions) for (const { at, agent: name, ...used } of session.tokens) {
     const row = (tokens[name] ??= { requests: 0, input: 0, cached: 0, output: 0 })
     row.requests++
+    const bucket = daily.get(day(at))
+    bucket.requests++
     for (const [kind, count] of Object.entries(used)) {
       row[kind] += count
-      daily.get(day(at))[kind] += count
+      bucket[kind] += count
     }
   }
   const rank = (map) => [...map.values()].sort((a, b) => b.count - a.count || b.last - a.last)

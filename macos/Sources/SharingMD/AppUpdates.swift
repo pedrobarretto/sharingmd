@@ -3,7 +3,7 @@ import Sparkle
 
 /// Keep one Sparkle session alive even when the library window is closed.
 @MainActor
-final class AppUpdates: NSObject, ObservableObject, SPUStandardUserDriverDelegate {
+final class AppUpdates: NSObject, ObservableObject, @preconcurrency SPUStandardUserDriverDelegate {
     private var controller: SPUStandardUpdaterController?
     @Published private(set) var availableVersion: String?
     @Published private(set) var canCheck = false

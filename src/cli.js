@@ -3,6 +3,7 @@ import { parseArgs } from 'node:util'
 import { tmpdir } from 'node:os'
 import { resolve } from 'node:path'
 import { execFile } from 'node:child_process'
+import { json as readJSON } from 'node:stream/consumers'
 import { readFileSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs'
 import { setTimeout as delay } from 'node:timers/promises'
 
@@ -26,7 +27,7 @@ const {
 })
 if (values.home) process.env.SHARINGMD_HOME = resolve(values.home)
 const { catalog, getItem, library, locked, save, search } = await import('./store.js')
-const { agents, apply, discoverSkills, discoverServers, previewServer, importSkill, status } =
+const { agents, apply, discoverSkills, discoverServers, previewServer, importSkills, status } =
   await import('./agents.js')
 const { sync, syncInfo } = await import('./sync.js')
 const { bundled } = await import('./bundled.js')
@@ -42,6 +43,7 @@ ${bundled ? '' : dashboard}  sharingmd usage [7|30] [all|claude|codex] [MCP]  An
   sharingmd activity [7|30] [all|claude|codex] [MCP]  Ver chamadas do gateway
   sharingmd access claude|codex [direct|gateway]  Ver ou escolher o modo de conexão
   sharingmd gateway claude|codex      Servir MCPs aprovados por stdio
+  sharingmd probe AGENTE ID VERSÃO   Listar ferramentas de um MCP aprovado sem chamá-las
   sharingmd oauth list                Ver o estado e a validade de cada login
   sharingmd oauth login|logout|status ID [ORIGEM]  Autorizar um MCP HTTP
   sharingmd oauth share|unshare ID    Iniciar ou parar o compartilhamento criptografado
@@ -103,13 +105,18 @@ Biblioteca: ${library}`
     if (command === 'connectors') return connectors
     return locked(() => addConnector(arg, values['dry-run']))
   }
+  if (command === 'import') {
+    await importSkills([{ key: arg, id }])
+    return id
+  }
   if (command === 'import-memories') {
     const { discoverMemories, importMemories } = await import('./memory-import.js')
     if (values['dry-run']) return locked(discoverMemories)
     if (process.stdin.isTTY) throw Error('Use --dry-run para revisar e envie as chaves selecionadas via stdin.')
-    const keys = JSON.parse(readFileSync(0, 'utf8'))
+    const keys = await readJSON(process.stdin)
     return locked(() => importMemories(keys))
   }
+  if (command === 'probe') return (await import('./reconcile.js')).probe(arg, id, file)
   if (command === 'gateway') {
     const { gatewayAccess } = await import('./access.js')
     gatewayAccess(arg)
@@ -139,7 +146,7 @@ Biblioteca: ${library}`
   }
   if (command === 'reconcile') return { logins: await (await import('./reconcile.js')).reconcileAll() }
   if (command === 'oauth' && ['verify', 'reconcile', 'confirm-codex', 'confirm-claude'].includes(arg))
-    return (await import('./reconcile.js')).reconcile(id, file, arg)
+    return (await import('./reconcile.js')).reconcile(id, file, arg, { details: arg === 'verify' })
   if (command === 'oauth' && arg === 'login-app')
     return (await import('./oauth.js')).appLogin(id, file, (event) => console.log(JSON.stringify(event)))
   if (command === 'oauth') {
@@ -190,8 +197,6 @@ Biblioteca: ${library}`
         const data = previewServer(arg, id)
         return values['dry-run'] ? data : save({ kind: 'mcps', id, data }).id
       }
-      case 'import':
-        return importSkill(arg, id).id
       case 'remove-mcp':
         if (values.device) {
           const { findDevice, requestRemoval } = await import('./devices.js')

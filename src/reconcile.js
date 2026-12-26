@@ -6,7 +6,7 @@ import { isDeepStrictEqual, promisify } from 'node:util'
 import { parse } from 'smol-toml'
 import { gatewayAccess } from './access.js'
 import { agents } from './agents.js'
-import { verifyLogin } from './gateway.js'
+import { probeTools, verifyLogin } from './gateway.js'
 import { oauthCommand } from './oauth.js'
 import { pairingFile } from './login-sync.js'
 import { getItem, home, json, locked, read, stat, write } from './store.js'
@@ -39,8 +39,9 @@ export function withoutDirect(agent, raw, id, url) {
   if (isDeepStrictEqual(document, parse(next))) return next
 }
 
-function candidate(agent, id, config) {
-  if (!gatewayAccess(agent).servers.some((s) => s.id === id && isDeepStrictEqual(s.config, config))) return
+function appliedGateway(agent, id, config) {
+  const { servers, denied } = gatewayAccess(agent)
+  if (!servers.some((s) => s.id === id && isDeepStrictEqual(s.config, config))) return
   const state = JSON.parse(read(join(home, agent + '.json')))
   const path = agents[agent].config
   const raw = read(path)
@@ -57,6 +58,33 @@ function candidate(agent, id, config) {
     !isDeepStrictEqual(parse(state.toml).mcp_servers?.sharingmd, route)
   )
     return
+  return { path, raw, denied: denied[id] ?? [] }
+}
+
+// Only an explicit check can start a local server. Match the reviewed file, applied
+// manifest and actual agent route before connecting, then recheck before reporting.
+export async function probe(agent, id, version) {
+  const refused = { id, error: 'approval' }
+  try {
+    const item = getItem('mcps', id)
+    if (!item || item.version !== version || !appliedGateway(agent, id, item.config)) return refused
+    const variables = item.config.type === 'stdio' ? item.config.env : [item.config.tokenEnv].filter(Boolean)
+    if (variables.some((name) => !process.env[name])) return { id, error: 'environment' }
+    const names = await probeTools(id, item.config)
+    const current = appliedGateway(agent, id, item.config)
+    if (!current || getItem('mcps', id)?.version !== version) return refused
+    if (!names) return { id, error: 'discovery' }
+    const count = new Set(names.filter((name) => !current.denied.includes(name))).size
+    return { id, status: count ? 'verified' : 'empty', tools: String(count) }
+  } catch {
+    return refused
+  }
+}
+
+function candidate(agent, id, config) {
+  const applied = appliedGateway(agent, id, config)
+  if (!applied) return
+  const { path, raw } = applied
   const next = withoutDirect(agent, raw, id, config.url)
   if (next) return { path, raw, next }
 }
@@ -90,7 +118,7 @@ async function eligible(agent, id, url, confirmed) {
   )
 }
 
-export async function reconcile(id, endpoint, action = 'reconcile') {
+export async function reconcile(id, endpoint, action = 'reconcile', { details = false } = {}) {
   const verifyOnly = action === 'verify'
   const confirmed = action.startsWith('confirm-')
   const config = getItem('mcps', id)?.config
@@ -112,8 +140,28 @@ export async function reconcile(id, endpoint, action = 'reconcile') {
     if (!pending.length) return saved
   }
   const tools = await verifyLogin(id, config)
+  if (verifyOnly) {
+    const status = tools?.length ? 'verified' : 'unverified'
+    // The app also needs the local sharing mode. Avoid launching a second CLI just for status.
+    if (details) {
+      const names = [...new Set(tools || [])]
+      const report = { id, status, saved: saved.status, tools: String(names.length) }
+      // A successful provider login does not mean both agents have the same permissions.
+      if (names.length) {
+        for (const agent of Object.keys(agents)) {
+          try {
+            const route = appliedGateway(agent, id, config)
+            if (route) report[agent] = String(names.filter((name) => !route.denied.includes(name)).length)
+          } catch {
+            // No count for an agent whose applied route cannot be confirmed.
+          }
+        }
+      }
+      return report
+    }
+    return { id, status }
+  }
   if (!tools?.length) return { id, status: 'unverified' }
-  if (verifyOnly) return { id, status: 'verified' }
   return locked(async () => {
     if (!active.includes((await oauthCommand('status', id)).status)) return saved
     const merged = []

@@ -91,7 +91,7 @@ struct Editor: View {
                     Text(formatName).font(.headline)
                     Spacer()
                     if draft.kind == .mcps && isNew {
-                        Menu(tr("Modelo", "Template")) {
+                        PillMenu(title: tr("Modelo", "Template"), symbol: "doc.text") {
                             Button("HTTP") { draft.body = Draft.http }
                             Button(tr("Comando local (stdio)", "Local command (stdio)")) { draft.body = Draft.stdio }
                         }
@@ -115,20 +115,22 @@ struct Editor: View {
                     }
                 guidance.font(.callout).foregroundStyle(Color.muted)
             }
-            if let errorText { Notice(text: errorText) }
+            if let errorText { Notice(text: errorText, close: { self.errorText = nil }) }
             HStack(spacing: 10) {
-                if saving { ProgressView().controlSize(.small) }
+                if saving { BusyMark() }
                 Spacer()
                 Button(tr("Cancelar", "Cancel")) {
                     if draft == original { dismiss() } else { confirmDiscard = true }
                 }
                 .buttonStyle(ActionStyle()).keyboardShortcut(.cancelAction)
-                .confirmationDialog(tr("Descartar alterações?", "Discard changes?"), isPresented: $confirmDiscard, titleVisibility: .visible) {
-                    Button(tr("Descartar", "Discard"), role: .destructive) { dismiss() }
-                    Button(tr("Continuar editando", "Keep editing"), role: .cancel) {}
+                .sheet(isPresented: $confirmDiscard) {
+                    ConfirmAction(title: tr("Descartar alterações?", "Discard changes?"),
+                                  message: tr("Você perderá as edições que ainda não salvou.", "You’ll lose the edits you haven’t saved."),
+                                  button: tr("Descartar", "Discard"), cancel: tr("Continuar editando", "Keep editing"),
+                                  onCancel: { confirmDiscard = false }, onConfirm: { confirmDiscard = false; dismiss() })
                 }
                 Button(tr("Salvar", "Save"), action: save)
-                    .keyboardShortcut("s").buttonStyle(ActionStyle(prominent: true))
+                    .keyboardShortcut("s").primaryActionStyle()
                     .help(tr("Salvar (⌘S)", "Save (⌘S)"))
             }
         }
@@ -137,6 +139,7 @@ struct Editor: View {
         .frame(minWidth: 560, idealWidth: 680, minHeight: 500, idealHeight: 600)
         .background(Color.paper).foregroundStyle(Color.ink)
         .interactiveDismissDisabled()
+        .onChange(of: draft) { errorText = nil }
         .onAppear { focus = !isNew ? .body : draft.kind == .memories ? .title : .name }
     }
 
@@ -144,7 +147,8 @@ struct Editor: View {
         VStack(alignment: .leading, spacing: 12) {
             if draft.kind == .memories {
                 TextField(tr("Título da memória", "Memory title"), text: $draft.title)
-                    .font(.system(size: 22, weight: .semibold, design: .serif))
+                    .font(.system(size: 20, weight: .semibold)).tracking(-0.4)
+                    .fieldSurface(focused: focus == .title)
                     .focused($focus, equals: .title)
                     .onSubmit { focus = .body }
                     .onChange(of: draft.title) { old, value in
@@ -152,14 +156,14 @@ struct Editor: View {
                             draft.name = Draft.slug(value)
                         }
                     }
-                Divider()
             }
             HStack(spacing: 12) {
                 Text(tr("Identificador", "Identifier")).foregroundStyle(Color.muted)
                 if isNew {
-                    TextField("nome-do-item", text: $draft.name)
+                    TextField(tr("nome-do-item", "item-name"), text: $draft.name)
                         .font(.system(.body, design: .monospaced))
                         .autocorrectionDisabled()
+                        .fieldSurface(focused: focus == .name)
                         .focused($focus, equals: .name)
                         .onSubmit { focus = .body }
                         .onChange(of: draft.name) { old, value in
@@ -176,8 +180,6 @@ struct Editor: View {
                 }
             }
         }
-        .textFieldStyle(.plain)
-        .padding(16).raisedSurface()
     }
 
     @ViewBuilder private var guidance: some View {
@@ -185,7 +187,7 @@ struct Editor: View {
         case .memories:
             HStack {
                 Spacer()
-                Text(tr("\(draft.body.utf16.count.formatted()) / 200.000 caracteres", "\(draft.body.utf16.count.formatted()) / 200,000 characters")).monospacedDigit()
+                Text(tr("\(draft.body.utf16.count.formatted(.number.locale(AppLanguage.preferred.locale))) / 200.000 caracteres", "\(draft.body.utf16.count.formatted(.number.locale(AppLanguage.preferred.locale))) / 200,000 characters")).monospacedDigit()
             }
         case .skills:
             Text(tr("Preencha description e mantenha name igual ao identificador. Os arquivos auxiliares serão preservados.", "Fill in description and keep name identical to the identifier. Supporting files will be preserved."))
@@ -196,15 +198,25 @@ struct Editor: View {
 
     private func save() {
         let store = library, value = draft
+        if draft.kind == .memories && draft.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            focus = .title
+            errorText = tr("Dê um título à memória antes de salvar.", "Give your memory a title before saving.")
+            return
+        }
+        if draft.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            errorText = tr("Informe um identificador, como guia-de-estilo.", "Enter an identifier, such as style-guide.")
+            focus = .name
+            return
+        }
         saving = true
         errorText = nil
         Task {
             defer { saving = false }
             do {
-                let item = try await Task.detached {
+                let item = try await store.perform { store in
                     try store.save(value.kind, name: value.name, title: value.title,
                                    body: value.body, version: value.version)
-                }.value
+                }
                 didSave(item)
                 dismiss()
             } catch { errorText = error.localizedDescription }

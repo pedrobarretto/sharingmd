@@ -16,7 +16,8 @@ const allowed = new RegExp(
 )
 const run = promisify(execFile)
 
-async function git(...args) {
+const git = (...args) => runGit(args)
+async function runGit(args, timeout = 90000) {
   const env = { ...process.env }
   for (const key of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR', 'GIT_OBJECT_DIRECTORY'])
     delete env[key]
@@ -36,7 +37,7 @@ async function git(...args) {
       ],
       {
         cwd: library,
-        timeout: 90000,
+        timeout,
         maxBuffer: 8 * 1024 * 1024,
         env: {
           ...env,
@@ -197,8 +198,16 @@ async function ready() {
   return state
 }
 
-async function remoteHead(url) {
-  const heads = await git('ls-remote', '--heads', url)
+// Testing the saved destination never publishes a device or touches the working tree.
+export async function checkRemote() {
+  const { remote, revision } = JSON.parse(read(settings) || '{}')
+  validateRemote(remote)
+  const head = await remoteHead(remote, 10000)
+  return { remote, status: !head ? 'empty' : revision === head ? 'same' : 'different' }
+}
+
+async function remoteHead(url, timeout) {
+  const heads = await runGit(['ls-remote', '--heads', url], timeout)
   if (!heads) return null
   const main = heads.split('\n').find((line) => line.endsWith('\trefs/heads/main'))
   if (!main) throw Error('O remoto precisa estar vazio ou conter uma branch main do SharingMD.')
