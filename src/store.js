@@ -63,7 +63,7 @@ export function location(kind, id) {
 }
 
 // Fingerprint the complete skill, including scripts, executable bits and assets.
-export function treeDigest(dir) {
+export function treeDigest(dir, onFile) {
   if (!stat(dir)?.isDirectory()) throw Error('Pasta inválida em ' + dir)
   const digest = createHash('sha256')
   function visit(base) {
@@ -77,7 +77,9 @@ export function treeDigest(dir) {
       const info = stat(file)
       if (info.isDirectory()) visit(relative)
       else if (info.isFile()) {
-        digest.update(JSON.stringify([relative, !!(info.mode & 0o100), hash(fs.readFileSync(file))]))
+        const bytes = fs.readFileSync(file)
+        digest.update(JSON.stringify([relative, !!(info.mode & 0o100), hash(bytes)]))
+        onFile?.(relative, bytes)
       } else throw Error('Link ou arquivo especial em ' + file)
     }
   }

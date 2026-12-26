@@ -11,7 +11,33 @@ public struct UsageEvent: Sendable {
     public var title: String { name + (tool.map { " / " + $0 } ?? "") }
 }
 
+/// Input excludes cache reads. Claude cache creation is part of new input.
+public struct TokenUsage: Sendable, Equatable {
+    public private(set) var input = 0
+    public private(set) var cached = 0
+    public private(set) var output = 0
+    public private(set) var requests = 0
+    public var total: Int { input + cached + output }
+
+    public init() {}
+
+    fileprivate init(input: Int, cached: Int, output: Int) {
+        self.input = input
+        self.cached = cached
+        self.output = output
+        requests = 1
+    }
+
+    public static func += (sum: inout TokenUsage, value: TokenUsage) {
+        sum.input += value.input
+        sum.cached += value.cached
+        sum.output += value.output
+        sum.requests += value.requests
+    }
+}
+
 public struct UsageReport: Sendable {
+    public fileprivate(set) var tokens: [Agent: [Date: TokenUsage]] = [:]
     public fileprivate(set) var events: [UsageEvent] = []
     public fileprivate(set) var files = 0
     public fileprivate(set) var partial = false
@@ -20,7 +46,9 @@ public struct UsageReport: Sendable {
 
 extension Library {
     public func usage(days: Int = 7, agent: Agent? = nil) -> UsageReport {
-        usage(days: days, agent: agent, now: Date(), environment: ProcessInfo.processInfo.environment)
+        // Explicit user roots (e.g. the screenshot library) must stay self-contained.
+        let environment = user == fm.homeDirectoryForCurrentUser ? ProcessInfo.processInfo.environment : [:]
+        return usage(days: days, agent: agent, now: Date(), environment: environment)
     }
 
     func usage(days: Int = 7, agent: Agent? = nil, now: Date, environment: [String: String] = [:]) -> UsageReport {
@@ -36,18 +64,28 @@ extension Library {
             report.files += scan.files
             report.partial = report.partial || scan.partial
             report.events.append(contentsOf: scan.calls.values)
+            for (id, skill) in scan.skillReads {
+                guard let call = scan.calls[id], call.failed == false else { continue }
+                report.events.append(UsageEvent(agent: key, date: call.date, kind: .read, name: skill, tool: nil))
+            }
+            for (date, tokens) in scan.requests.values {
+                report.tokens[key, default: [:]][calendar.startOfDay(for: date), default: TokenUsage()] += tokens
+            }
         }
         report.events.sort { $0.date > $1.date }
         return report
     }
 }
 
-// Read only on request, off the UI thread. Call IDs never leave this scanner.
+// Session data stays off the UI thread. Neither request nor call IDs leave the scanner.
 private final class SessionScan {
     let agent: Agent
     let start: Date
     let now: Date
     var calls: [String: UsageEvent] = [:]
+    var skillReads: [String: String] = [:]
+    var requests: [String: (Date, TokenUsage)] = [:]
+    private var previousTotal: Int?
     var partial = false
     var files = 0
     private let iso = ISO8601DateFormatter()
@@ -66,6 +104,7 @@ private final class SessionScan {
             guard let type = try fileType(dir) else { return }
             guard type == .typeDirectory, depth <= 8 else { partial = true; return }
             for path in try fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil) {
+                guard !Task.isCancelled else { return }
                 guard let attr = try? fm.attributesOfItem(atPath: path.path) else { partial = true; continue }
                 if attr[.type] as? FileAttributeType == .typeDirectory {
                     discover(path, depth: depth + 1)
@@ -93,6 +132,7 @@ private final class SessionScan {
     }
 
     private func readLines(_ url: URL, offset: Int, count: Int) throws {
+        previousTotal = nil
         let fd = open(url.path, O_RDONLY | O_NOFOLLOW)
         guard fd >= 0 else { throw Failure(tr("Arquivo de sessão indisponível.", "Session file unavailable.")) }
         let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
@@ -123,12 +163,15 @@ private final class SessionScan {
         if remaining > 0 { partial = true }
     }
 
-    private static let signals = ["tool_use", "tool_result", "mcp__", "mcp_tool_call_end", "McpToolCall", "SKILL.md"].map { Data($0.utf8) }
+    private static let signals = ["tool_use", "tool_result", "mcp__", "mcp_tool_call_end", "McpToolCall", "SKILL.md", #""usage""#, #""token_count""#].map { Data($0.utf8) }
     private func parse(_ line: Data) {
         guard Self.signals.contains(where: { line.range(of: $0) != nil }) else { return }
         guard let row = try? JSONSerialization.jsonObject(with: line) as? Object else { partial = true; return }
         guard let stamp = row["timestamp"] as? String, let date = fractional.date(from: stamp) ?? iso.date(from: stamp),
-              date >= start, date <= now, let type = row["type"] as? String else { return }
+              date <= now, let type = row["type"] as? String else { return }
+        // A limit refresh shortly after midnight can repeat yesterday's counters.
+        recordTokens(row, type: type, date: date)
+        guard date >= start else { return }
 
         func add(_ id: Any?, _ kind: UsageEvent.Kind, _ name: Any?, _ tool: Any? = nil, failed: Bool? = nil) {
             func valid(_ value: String) -> Bool {
@@ -147,16 +190,30 @@ private final class SessionScan {
             calls[id] = UsageEvent(agent: agent, date: calls[id]?.date ?? date, kind: kind, name: server,
                                    tool: action, failed: failed)
         }
-        func mcp(_ id: Any?, _ name: String) {
+        // A gateway read is both an MCP call and a skill read. Ignore assets and continuation pages.
+        func readSkill(_ id: Any?, _ arguments: Any?) {
+            guard let id = id as? String, let call = calls[id], call.name == "sharingmd", call.tool == "read_skill" else { return }
+            var input = arguments as? Object
+            if let raw = arguments as? String {
+                input = try? JSONSerialization.jsonObject(with: Data(raw.utf8)) as? Object
+            }
+            guard let input, let skill = input["id"] as? String, skill.utf8.count <= 64,
+                  matches(skill, "^[a-z0-9]+(-[a-z0-9]+)*$"),
+                  input["path"] == nil || input["path"] as? String == "SKILL.md",
+                  input["offset"] == nil || input["offset"] as? Int == 0 else { return }
+            skillReads[id] = skill
+        }
+        func mcp(_ id: Any?, _ name: String, _ arguments: Any?) {
             guard name.hasPrefix("mcp__"), let split = name.dropFirst(5).range(of: "__") else { return }
             add(id, .mcp, String(name[..<split.lowerBound].dropFirst(5)), String(name[split.upperBound...]))
+            readSkill(id, arguments)
         }
         if agent == .claude {
             guard let blocks = (row["message"] as? Object)?["content"] as? [Object] else { return }
             for block in blocks {
                 if type == "assistant", block["type"] as? String == "tool_use", let name = block["name"] as? String {
                     if name == "Skill" { add(block["id"], .skill, (block["input"] as? Object)?["skill"]) }
-                    else { mcp(block["id"], name) }
+                    else { mcp(block["id"], name, block["input"]) }
                 }
                 if type == "user", block["type"] as? String == "tool_result", let id = block["tool_use_id"] as? String {
                     calls[id]?.failed = block["is_error"] as? Bool ?? false
@@ -173,16 +230,18 @@ private final class SessionScan {
             let ok = result?["Ok"] as? Object
             let failed: Bool? = result?["Err"] != nil || isError(ok) ? true : (ok == nil ? nil : false)
             add(p["call_id"], .mcp, invocation["server"], invocation["tool"], failed: failed)
+            readSkill(p["call_id"], invocation["arguments"])
         }
         if type == "event_msg", event == "item_completed", let item = p["item"] as? Object, item["type"] as? String == "McpToolCall" {
             let status = item["status"] as? String
             let failed: Bool? = status == "failed" || isError(item["result"] as? Object) ? true : (status == "completed" ? false : nil)
             add(item["id"], .mcp, item["server"], item["tool"], failed: failed)
+            readSkill(item["id"], item["arguments"])
         }
         guard type == "response_item" else { return }
         if event == "function_call", let name = p["name"] as? String {
-            if let ns = p["namespace"] as? String, ns.hasPrefix("mcp__") { mcp(p["call_id"], ns + "__" + name) }
-            else { mcp(p["call_id"], name) }
+            if let ns = p["namespace"] as? String, ns.hasPrefix("mcp__") { mcp(p["call_id"], ns + "__" + name, p["arguments"]) }
+            else { mcp(p["call_id"], name, p["arguments"]) }
             guard ["exec_command", "shell_command", "read_file"].contains(name), let raw = p["arguments"] as? String, raw.contains("SKILL.md"),
                   let args = try? JSONSerialization.jsonObject(with: Data(raw.utf8)) as? Object else { return }
             let command = (args["cmd"] ?? args["command"]) as? String ?? ""
@@ -199,6 +258,43 @@ private final class SessionScan {
                 }
             }
         }
+    }
+
+    private func recordTokens(_ row: Object, type: String, date: Date) {
+        let key: String, usage: Object
+        if agent == .claude {
+            // Each content block repeats its message usage. Later blocks may update the output count.
+            guard date >= start, type == "assistant", let message = row["message"] as? Object,
+                  let counts = message["usage"] as? Object, let id = message["id"] as? String,
+                  !id.isEmpty, id.utf8.count <= 256 else { return }
+            let request = row["requestId"] as? String ?? ""
+            guard request.utf8.count <= 256 else { return }
+            key = id + ":" + request
+            usage = counts
+        } else {
+            // Dedupe consecutive limit updates within a file, then copied rows across resumed sessions.
+            guard type == "event_msg", let payload = row["payload"] as? Object,
+                  payload["type"] as? String == "token_count", let info = payload["info"] as? Object,
+                  let counts = info["last_token_usage"] as? Object,
+                  let total = (info["total_token_usage"] as? Object)?["total_tokens"] as? Int,
+                  total >= 0, total != previousTotal else { return }
+            previousTotal = total
+            guard date >= start else { return }
+            key = "\(date.timeIntervalSince1970):\(total)"
+            usage = counts
+        }
+        // Bound untrusted per-request counts so even the maximum scan cannot overflow Int.
+        func count(_ field: String) -> Int? {
+            guard let raw = usage[field] else { return 0 }
+            guard let value = raw as? Int, (0...1_000_000_000).contains(value) else { return nil }
+            return value
+        }
+        guard let input = count("input_tokens"), let output = count("output_tokens"),
+              let creation = count("cache_creation_input_tokens"),
+              let cached = count(agent == .claude ? "cache_read_input_tokens" : "cached_input_tokens"),
+              agent == .claude || cached <= input else { partial = true; return }
+        let fresh = agent == .claude ? input + creation : input - cached
+        requests[key] = (date, TokenUsage(input: fresh, cached: cached, output: output))
     }
 
     private func capture(_ pattern: String, in text: String) -> String? {

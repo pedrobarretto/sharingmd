@@ -25,12 +25,15 @@ function textSize(content) {
 
 // Tokens as each agent recorded them. Claude Code repeats a message's usage on every row of that
 // message. Codex repeats its last request whenever limits change, and the session total stays put.
-function spend(tokens, agent, row, at, session) {
+function spend(tokens, agent, row, at, session, start) {
   let id, input, cached, output
   if (agent === 'claude') {
     const used = row.type === 'assistant' && row.message?.usage
-    if (!used) return
-    id = row.message.id + ':' + row.requestId
+    if (!used || at < start) return
+    const message = row.message.id
+    const request = row.requestId ?? ''
+    if (!message || typeof message !== 'string' || message.length > 256 || typeof request !== 'string' || request.length > 256) return
+    id = message + ':' + request
     input = (used.input_tokens ?? 0) + (used.cache_creation_input_tokens ?? 0)
     cached = used.cache_read_input_tokens ?? 0
     output = used.output_tokens ?? 0
@@ -38,14 +41,16 @@ function spend(tokens, agent, row, at, session) {
     const info = row.type === 'event_msg' && row.payload?.type === 'token_count' && row.payload.info
     const used = info?.last_token_usage
     const total = info?.total_token_usage?.total_tokens
-    if (!used || total === session.total) return
+    if (!used || !Number.isSafeInteger(total) || total < 0 || total === session.total) return
+    // A limits refresh after midnight can repeat a request from outside the date range.
     session.total = total
+    if (at < start) return
     id = at + ':' + total
     cached = used.cached_input_tokens ?? 0
     input = (used.input_tokens ?? 0) - cached
     output = used.output_tokens ?? 0
   }
-  if (![input, cached, output].every((count) => Number.isSafeInteger(count) && count >= 0)) return
+  if (![input, cached, output].every((count) => Number.isSafeInteger(count) && count >= 0 && count <= 2_000_000_000)) return
   tokens.set(agent + ':' + id, { at, agent, input, cached, output })
 }
 
@@ -53,10 +58,11 @@ function spend(tokens, agent, row, at, session) {
 function collect({ events, tokens, start, now }, agent, row, session) {
   if (typeof row.timestamp !== 'string') return
   const at = Date.parse(row.timestamp)
-  if (!Number.isFinite(at) || at < start || at > now) return
-  spend(tokens, agent, row, at, session)
+  if (!Number.isFinite(at) || at > now) return
+  spend(tokens, agent, row, at, session, start)
+  if (at < start) return
   const key = (id) => typeof id === 'string' && id.length > 0 && id.length <= 256 && agent + ':' + id
-  function add(id, kind, name, tool, status = null, size = 0) {
+  function add(id, kind, name, tool, status = null, size = 0, args) {
     const k = key(id)
     if (!k || typeof name !== 'string' || !identifier.test(name)) return
     if (kind === 'mcp' && (typeof tool !== 'string' || !identifier.test(tool))) return
@@ -66,13 +72,24 @@ function collect({ events, tokens, start, now }, agent, row, session) {
       if (viaGateway) [, name, tool] = viaGateway
     }
     const old = events.get(k)
-    if (old && status === null) return
-    events.set(k, { at: old?.at ?? at, agent, kind, name, tool, status, size })
+    // A read through the gateway is both an MCP call and a SKILL.md read. Keep only the
+    // skill name, even if the result and the arguments arrived in different records.
+    let skill = old?.skill
+    if (name === 'sharingmd' && tool === 'read_skill') {
+      const input = typeof args === 'string' ? parse(args) : args
+      if (typeof input?.id === 'string' && identifier.test(input.id) && !input.offset && (!input.path || input.path === 'SKILL.md'))
+        skill = input.id
+    }
+    if (old && status === null) {
+      old.skill = skill
+      return
+    }
+    events.set(k, { at: old?.at ?? at, agent, kind, name, tool, status, size: size || old?.size || 0, skill })
   }
   function call(id, name, input) {
     if (typeof name !== 'string' || name.length > 263) return
     const match = qualified.exec(name)
-    if (match) add(id, 'mcp', match[1], match[2])
+    if (match) add(id, 'mcp', match[1], match[2], null, 0, input)
     if (name === 'Skill') add(id, 'skill', input?.skill)
   }
 
@@ -97,7 +114,7 @@ function collect({ events, tokens, start, now }, agent, row, session) {
     const result = p.result
     const status =
       result?.Err != null || result?.Ok?.isError || result?.Ok?.is_error ? 'error' : result?.Ok ? 'ok' : null
-    add(p.call_id, 'mcp', p.invocation?.server, p.invocation?.tool, status, textSize(result?.Ok?.content))
+    add(p.call_id, 'mcp', p.invocation?.server, p.invocation?.tool, status, textSize(result?.Ok?.content), p.invocation?.arguments)
   }
   if (row.type === 'event_msg' && p?.type === 'item_completed' && p.item?.type === 'McpToolCall') {
     const item = p.item
@@ -107,7 +124,7 @@ function collect({ events, tokens, start, now }, agent, row, session) {
         : item.status === 'completed'
           ? 'ok'
           : null
-    add(item.id, 'mcp', item.server, item.tool, status, textSize(item.result?.content))
+    add(item.id, 'mcp', item.server, item.tool, status, textSize(item.result?.content), item.arguments)
   }
   if (row.type !== 'response_item') return
   if (p?.type === 'function_call') {
@@ -116,7 +133,7 @@ function collect({ events, tokens, start, now }, agent, row, session) {
       typeof p.namespace === 'string' && p.namespace.startsWith('mcp__')
         ? p.namespace + '__' + p.name
         : p.name
-    call(p.call_id, name)
+    call(p.call_id, name, p.arguments)
     // Plain reads are a weaker signal than a skill invocation. Exclude mentions, writes and pipelines.
     if (['exec_command', 'shell_command', 'read_file'].includes(name)) {
       if (typeof p.arguments !== 'string' || !p.arguments.includes('SKILL.md')) return
@@ -264,9 +281,9 @@ export async function usage({ days = 7, agent = 'all', server = '' } = {}) {
   }
   const recent = []
   const servers = new Set()
-  for (const e of events.values()) {
+  function record(e) {
     if (e.kind === 'mcp') servers.add(e.name)
-    if (server && (e.kind !== 'mcp' || server !== e.name)) continue
+    if (server && (e.kind !== 'mcp' || server !== e.name)) return
     const bucket = daily.get(day(e.at))
     if (e.kind === 'mcp') {
       totals.mcps++
@@ -282,8 +299,13 @@ export async function usage({ days = 7, agent = 'all', server = '' } = {}) {
       count(skills, e.name, e)
     }
     count(byAgent, e.agent, e)
-    const { size, ...shown } = e
+    const { size, skill, ...shown } = e
     recent.push(shown)
+  }
+  for (const event of events.values()) {
+    record(event)
+    if (event.skill && event.status === 'ok')
+      record({ at: event.at, agent: event.agent, kind: 'read', name: event.skill, status: 'ok', size: 0 })
   }
   // Agents record tokens per request, not per server.
   const tokens = server ? null : {}

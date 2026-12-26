@@ -7,7 +7,7 @@ const number = (value) => value.toLocaleString(locale)
 const ms = (value) => number(value) + ' ms'
 const percent = (value) => value.toLocaleString(locale, { style: 'percent', maximumFractionDigits: 1 })
 const total = (values) => values.reduce((sum, value) => sum + value, 0)
-const builtins = ['search_memories', 'search_skills', 'read_memory', 'save_memory']
+const builtins = ['search_memories', 'search_skills', 'read_skill', 'read_memory', 'save_memory']
 const split = (text) =>
   text
     .trim()
@@ -72,8 +72,8 @@ export async function configureAgent(key, ui) {
     tr('Configurar ', 'Configure ') + agentName(key),
     `<form id="editForm" class="gw-form">
     <div class="gw-modes" role="radiogroup" aria-label="${tr('Modo de conexão', 'Connection mode')}">
-      ${mode('direct', tr('Direto', 'Direct'), tr('O agente fala com cada servidor por conta própria.', 'The agent talks to each server by itself.'))}
-      ${mode('gateway', tr('Gateway local', 'Local gateway'), tr('Bloqueie ferramentas, veja as chamadas e use um login para todos os agentes.', 'Block tools, see calls and use one login for every agent.'))}
+      ${mode('gateway', tr('Gateway local', 'Local gateway'), tr('Uma conexão para todos os MCPs. As skills ficam na biblioteca e são lidas sob demanda.', 'One connection for all MCP servers. Skills stay in the library and load on demand.'))}
+      ${mode('direct', tr('Direto', 'Direct'), tr('Instale cópias das skills e configure cada servidor no agente.', 'Install skill copies and configure each server in the agent.'))}
     </div>
     <small id="gw-revoke" class="aside warn" hidden>${icon('triangle-alert', 15)}${tr('Ao salvar o modo direto, o gateway para de atender este agente até você aplicar a nova conexão.', 'Saving direct mode stops the gateway for this agent until you apply the new connection.')}</small>
     <section><h3>${tr('Itens da biblioteca', 'Library items')}</h3><small>${tr('Escolha quais itens da biblioteca este agente pode usar. O que foi configurado fora do SharingMD não muda.', 'Choose which library items this agent can use. Items set up outside SharingMD don’t change.')}</small>

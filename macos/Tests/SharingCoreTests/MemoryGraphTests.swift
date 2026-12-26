@@ -57,7 +57,10 @@ final class MemoryGraphTests: XCTestCase {
     func testPositionsMatchWebLayout() {
         XCTAssertTrue(MemoryGraph.positions(0).isEmpty)
         XCTAssertEqual(MemoryGraph.positions(2).map { [$0.x, $0.y] }, [[1, 3], [5, 3]])
-        XCTAssertEqual(MemoryGraph.positions(3).map { [$0.x, $0.y] }, [[3, 3], [5, 3], [1, 3]])
+        let trio = MemoryGraph.positions(3)
+        XCTAssertEqual(trio[0].x, 3)
+        XCTAssertEqual(trio[1].x + trio[2].x, 6, accuracy: 0.01)
+        XCTAssertEqual(trio[1].y, trio[2].y, accuracy: 0.01)
         XCTAssertEqual(Set(MemoryGraph.positions(9).map { "\($0.x),\($0.y)" }).count, 9)
     }
 }

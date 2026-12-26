@@ -53,6 +53,7 @@ test('two independent MCP clients share notes and reject a stale write', async (
 
 test('apply preserves native settings, handles both transports and detaches cleanly', () => {
   const user = join(root, 'agents')
+  for (const key of ['claude', 'codex']) run(user, 'access', key, 'direct')
   const claude = join(user, '.claude.json'),
     codex = join(user, '.codex/config.toml')
   const original = { projects: { '/tmp': { trusted: true } }, mcpServers: { local: { command: 'private' } } }
@@ -94,6 +95,7 @@ test('apply preserves native settings, handles both transports and detaches clea
 
 test('refuses unmanaged name collisions, symlinks, secrets and local skill drift', () => {
   const user = join(root, 'conflict')
+  run(user, 'access', 'codex', 'direct')
   const config = join(user, '.claude.json')
   put(config, '{"mcpServers":{"sharingmd":{"command":"other"}}}')
   assert.throws(() => run(user, 'apply', 'claude'), /Já existe/)
@@ -191,6 +193,7 @@ test('web API requires a session key, checks origin and writes into its own libr
 
 test('existing MCP import shares variable names while retaining native secrets on disconnect', () => {
   const user = join(root, 'native')
+  for (const key of ['claude', 'codex']) run(user, 'access', key, 'direct')
   const config = join(user, '.claude.json')
   const original = {
     mcpServers: {
@@ -221,6 +224,7 @@ test('existing MCP import shares variable names while retaining native secrets o
 
 test('local skill search requires the agent manifest and the current approved version', async (t) => {
   const user = join(root, 'skill-search')
+  run(user, 'access', 'codex', 'direct')
   const file = lib(user, 'skills/build/SKILL.md')
   put(file, skill + 'Intro. '.repeat(500) + '\n## Release\nExecutar verificação final.')
   run(user, 'apply', 'codex')
@@ -251,4 +255,69 @@ test('local skill search requires the agent manifest and the current approved ve
   assert.equal((await search()).total, 1)
   run(user, 'disconnect', 'codex')
   assert.equal((await search()).total, 0)
+})
+
+test('fresh gateways serve approved skill files on demand without copying them to either agent', async (t) => {
+  const user = join(root, 'central')
+  const file = lib(user, 'skills/build/SKILL.md')
+  const reference = lib(user, 'skills/build/docs/check.md')
+  const policy = join(user, '.sharingmd/access.json')
+  const text = 'a'.repeat(15999) + '🌍 done'
+  put(file, skill)
+  put(reference, text)
+  put(lib(user, 'skills/build/asset.bin'), Buffer.from([0, 255]))
+  put(lib(user, 'skills/build/.DS_Store'), 'ignored')
+  run(user, 'apply', 'all', '--dry-run')
+  assert.ok(!existsSync(policy))
+  run(user, 'apply', 'all')
+  assert.ok(!existsSync(join(user, '.agents/skills/build')))
+  assert.ok(!existsSync(join(user, '.claude/skills/build')))
+  assert.match(read(join(user, '.codex/AGENTS.md')), /search_skills.*read_skill/)
+  const config = parse(read(join(user, '.codex/config.toml'))).mcp_servers.sharingmd
+  const client = new Client({ name: 'central', version: '1' })
+  await client.connect(new StdioClientTransport({ ...config, env: { HOME: user } }))
+  t.after(() => client.close())
+  const get = (path, offset) => client.callTool({ name: 'read_skill', arguments: { id: 'build', path, offset } })
+  const body = (result) => JSON.parse(result.content[0].text)
+  const instructions = body(await get())
+  assert.equal(instructions.source, skill)
+  assert.equal(instructions.directory, lib(user, 'skills/build'))
+  const page = body(await get('docs/check.md'))
+  assert.equal(page.source + body(await get('docs/check.md', page.nextOffset)).source, text)
+  for (const path of ['.DS_Store', 'asset.bin', reference, 'docs/../SKILL.md', '../../../access.json'])
+    assert.equal((await get(path)).isError, true)
+  const settings = JSON.parse(read(policy))
+  put(policy, JSON.stringify({ ...settings, codex: { ...settings.codex, disabledSkills: ['build'] } }))
+  assert.equal((await get()).isError, true)
+  put(policy, JSON.stringify(settings))
+  put(reference, 'replaced after approval')
+  assert.equal((await get()).isError, true)
+  assert.equal((await get('docs/check.md')).isError, true)
+  run(user, 'apply', 'codex')
+  assert.equal(body(await get('docs/check.md')).source, 'replaced after approval')
+  symlinkSync(policy, lib(user, 'skills/build/link'))
+  assert.equal((await get('link')).isError, true)
+  rmSync(policy)
+  assert.deepEqual((await client.listTools()).tools, [])
+})
+
+test('switching a legacy installation backs up only managed copies and preserves adopted originals', () => {
+  const user = join(root, 'legacy')
+  const file = join(user, '.agents/skills/build/SKILL.md')
+  const original = join(user, '.claude/skills/build/SKILL.md')
+  put(lib(user, 'skills/build/SKILL.md'), skill)
+  put(original, skill)
+  for (const key of ['claude', 'codex']) run(user, 'access', key, 'direct')
+  run(user, 'apply', 'all')
+  rmSync(join(user, '.sharingmd/access.json'))
+  assert.deepEqual(JSON.parse(run(user, 'apply', 'all', '--dry-run')).codex.changes, [])
+  for (const key of ['claude', 'codex']) run(user, 'access', key, 'gateway')
+  const { codex } = JSON.parse(run(user, 'apply', 'all'))
+  assert.equal(read(original), skill)
+  assert.equal(read(join(codex.backup, file.slice(1))), skill)
+  assert.ok(!existsSync(file))
+  put(file, 'user-owned')
+  run(user, 'disconnect', 'all')
+  assert.equal(read(file), 'user-owned')
+  assert.equal(read(original), skill)
 })

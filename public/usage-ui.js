@@ -1,10 +1,9 @@
 import { locale, tr } from './language.js'
-import { columns, legend, table } from './charts.js'
+import { columns, legend, table, timeline } from './charts.js'
 import { agentNames } from './servers-ui.js'
 
 const total = (values) => values.reduce((sum, value) => sum + value, 0)
 const percent = (value) => value.toLocaleString(locale, { style: 'percent', maximumFractionDigits: 1 })
-const compact = new Intl.NumberFormat(locale, { notation: 'compact', maximumFractionDigits: 1 })
 
 // What the agents carry into each session, and what their history says they really used.
 export function createUsage(ui) {
@@ -12,6 +11,7 @@ export function createUsage(ui) {
   const filters = { days: 7, agent: 'all', server: '' }
   let report
   let scanning = false
+  let failed = false
   let idle = null
 
   const parts = [
@@ -106,22 +106,50 @@ export function createUsage(ui) {
   }
 
   const picker = (key, title, options) =>
-    `<select data-filter="${key}" aria-label="${title}">${options.map(([value, name]) => `<option value="${esc(value)}" ${value === filters[key] ? 'selected' : ''}>${esc(name)}</option>`).join('')}</select>`
+    `<select ${scanning ? 'disabled' : ''} data-filter="${key}" aria-label="${title}">${options.map(([value, name]) => `<option value="${esc(value)}" ${value === filters[key] ? 'selected' : ''}>${esc(name)}</option>`).join('')}</select>`
   function history() {
     const head = `<div class="section-head" data-key="history-head"><div><h2>${tr('Histórico de uso', 'Usage history')}</h2><small role="status">${
       scanning
         ? tr('Lendo as sessões salvas neste dispositivo…', 'Reading the sessions saved on this device…')
         : report
           ? `${plural(report.files, tr('sessão lida', 'session read'), tr('sessões lidas', 'sessions read'))}${report.partial ? tr('. Parte dos registros foi ignorada.', '. Some records were skipped.') : ''}`
-          : tr('Só é lido quando você pede.', 'Read only when you ask.')
+          : tr('Análise indisponível', 'Analysis unavailable')
     }</small></div>
       <div class="filters">${picker('days', tr('Período', 'Period'), [[7, tr('Últimos 7 dias', 'Last 7 days')], [30, tr('Últimos 30 dias', 'Last 30 days')]])}
       ${picker('agent', tr('Agente', 'Agent'), [['all', tr('Todos os agentes', 'All agents')], ...Object.entries(agentNames)])}
       ${report ? picker('server', tr('Servidor MCP', 'MCP server'), [['', tr('Tudo', 'Everything')], ...[...new Set([...report.servers, filters.server])].filter(Boolean).map((name) => [name, name])]) : ''}
       ${report ? button('usage', tr('Atualizar', 'Refresh'), 'refresh-cw') : ''}</div></div>`
-    if (!report)
-      return head + `<section class="panel empty ${scanning ? 'scanning' : ''}" data-key="invite">${emptyMark('chart-column')}<div><h2>${tr('Veja o que seus agentes usaram', 'See what your agents used')}</h2><p>${tr('A análise lê o histórico local do Claude Code e do Codex, inclusive de outros projetos. O relatório fica só na memória e não inclui conversas nem argumentos.', 'The analysis reads the local history of Claude Code and Codex, including other projects. The report stays in memory and leaves out conversations and arguments.')}</p></div>${button('usage', tr('Analisar uso', 'Analyze usage'), 'chart-column', 'primary')}</section>`
-    return head + `<div class="report ${scanning ? 'stale' : ''}" data-key="report" ${scanning ? 'aria-busy="true"' : ''}>${results()}</div>`
+    if (!report) return head + `<section class="panel empty" data-key="invite">
+      ${failed ? button('usage', tr('Tentar de novo', 'Retry'), 'refresh-cw') : '<div class="reading" role="progressbar"></div>'}</section>`
+    return head + `<div class="report ${scanning ? 'stale' : ''}" data-key="report" ${scanning ? 'aria-busy="true"' : 'aria-busy="false"'}>${results()}</div>`
+  }
+  const series = [
+    { key: 'input', name: tr('Entrada nova', 'New input') },
+    { key: 'cached', name: tr('Entrada em cache', 'Cached input') },
+    { key: 'output', name: tr('Saída', 'Output') },
+  ]
+  const sum = ({ input, cached, output }) => input + cached + output
+  function summary(row) {
+    const rate = sum(row) ? percent(row.cached / sum(row)) : '—'
+    const date = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'long', timeZone: report.timeZone })
+    const caption = row.at ? date.format(row.at) : plural(row.requests, tr('requisição', 'request'), tr('requisições', 'requests'))
+    let offset = 0
+    const arcs = series.map(({ key }) => {
+      const size = row[key] * 100 / (sum(row) || 1)
+      const arc = `<circle class="part-${key}" cx="60" cy="60" r="52" pathLength="100" stroke-dasharray="${size} 100" stroke-dashoffset="${-offset}"/>`
+      offset += size
+      return arc
+    })
+    return `<div class="token-total"><h2>${tr('Tokens consumidos', 'Tokens used')}</h2><b>${number(sum(row))}</b><small>${caption}</small></div>
+      <div class="breakdown"><div class="ring"><svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="52"/>${arcs.join('')}</svg>
+      <strong>${rate}</strong><small>${tr('do total em cache', 'of tokens cached')}</small></div>
+      ${series.map(({ key, name }) => `<div><i class="part-${key}"></i>${name}<b>${number(row[key])}</b></div>`).join('')}</div>`
+  }
+  function consumption(spent) {
+    const args = { days: report.daily, series, timeZone: report.timeZone, format: number }
+    return `<section class="panel consumption"><div class="token-grid">${summary(spent)}${timeline(args)}</div>
+      <div class="by-agent">${Object.entries(report.tokens).map(([id, row]) => `<span>${logo(id)} ${agentNames[id]} <b>${number(sum(row))}</b></span>`).join('')}</div>
+      ${table(args)}</section>`
   }
   function results() {
     const { totals, daily, recent, timeZone } = report
@@ -129,17 +157,7 @@ export function createUsage(ui) {
     for (const row of Object.values(report.tokens ?? {})) for (const key of Object.keys(spent)) spent[key] += row[key]
     if (!recent.length && !spent?.requests)
       return `<section class="panel empty">${emptyMark('chart-no-axes-column')}<h2>${tr('Nenhuma atividade encontrada', 'No activity found')}</h2><p>${tr('Confira os filtros e se o agente salva sessões neste dispositivo. Instalar uma skill ou um servidor não conta como uso.', 'Check the filters and whether the agent saves sessions on this device. Installing a skill or a server doesn’t count as usage.')}</p></section>`
-    const used = [
-      { key: 'input', name: tr('Entrada nova', 'New input'), note: tr('Lida pela primeira vez', 'Read for the first time') },
-      { key: 'cached', name: tr('Entrada em cache', 'Cached input'), note: tr('Relida a cada pedido, com desconto', 'Read again on each request, at a discount') },
-      { key: 'output', name: tr('Saída', 'Output'), note: tr('Escrita pelos modelos', 'Written by the models') },
-    ].map((entry) => ({ ...entry, tone: 'ink' }))
-    const short = (value) => compact.format(value)
-    const spending = spent?.requests
-      ? `<section class="panel tokens-used"><div class="panel-head"><h2>${tr('Tokens usados', 'Tokens used')}</h2><small>${plural(spent.requests, tr('pedido aos modelos', 'model request'), tr('pedidos aos modelos', 'model requests'))}</small></div>
-        <div class="trio">${used.map((entry) => `<div><h3>${entry.name}</h3><b class="figure">${short(spent[entry.key])}</b><small>${entry.note}</small>${columns({ days: daily, series: [entry], format: short, timeZone, label: entry.name, small: true })}</div>`).join('')}</div>
-        ${table({ days: daily, series: used, format: number, timeZone })}</section>`
-      : ''
+    const spending = spent?.requests ? consumption(spent) : ''
     const kinds = [
       { key: 'mcps', name: tr('Chamadas MCP', 'MCP calls'), tone: 'mcps' },
       ...(filters.server ? [] : [{ key: 'skills', name: tr('Usos de skills', 'Skill uses'), tone: 'skills' }]),
@@ -189,23 +207,56 @@ export function createUsage(ui) {
   async function analyze() {
     if (scanning) return
     scanning = true
+    failed = false
     ui.render()
     try {
       report = await api('usage', filters)
+    } catch (error) {
+      failed = true
+      report = null
+      throw error
     } finally {
       scanning = false
       if (ui.data) ui.render()
     }
   }
-  const page = () => details() + history()
+  const page = () => history() + details()
   function mounted(arriving) {
     for (const select of document.querySelectorAll('[data-filter]'))
       select.onchange = () => {
         const { filter } = select.dataset
         filters[filter] = filter === 'days' ? Number(select.value) : select.value
-        if (report) analyze().catch(ui.failure)
+        if (filter !== 'server') filters.server = ''
+        analyze().catch(ui.failure)
       }
-    if (arriving) findIdle().catch(() => {})
+    const plot = $('.timeline .plot')
+    if (plot) {
+      const grid = plot.closest('.token-grid')
+      const initial = [grid.firstElementChild, grid.children[1]]
+      function inspect(event) {
+        const column = event.target.closest('[data-day]')
+        if (!column || !report?.daily[column.dataset.day]) return
+        const template = document.createElement('template')
+        template.innerHTML = summary(report.daily[column.dataset.day])
+        const [total, parts] = template.content.children
+        grid.children[0].replaceWith(total)
+        grid.children[1].replaceWith(parts)
+      }
+      function reset() {
+        grid.children[0].replaceWith(initial[0])
+        grid.children[1].replaceWith(initial[1])
+      }
+      plot.onpointerover = inspect
+      plot.onpointerleave = reset
+      for (const column of plot.querySelectorAll('[data-day]')) {
+        column.onfocus = inspect
+        column.onblur = reset
+      }
+    }
+    if (arriving) {
+      findIdle().catch(() => {})
+      analyze().catch(ui.failure)
+    }
   }
   return { page, mounted, analyze, overview, weigh }
 }

@@ -103,34 +103,21 @@ function overview(nodes) {
   return ordered
 }
 
-// The first node sits at the center. Smaller neighborhoods use opposite
-// positions on the same grid so that even a single pair fills the map.
+// Match the native layout. Unit coordinates keep the same center when the inspector resizes.
 function positions(count) {
-  if (count === 2)
-    return [
-      [1, 3],
-      [5, 3],
-    ]
-  const ring = [
-    [5, 3],
-    [5, 5],
-    [3, 5],
-    [1, 5],
-    [1, 3],
-    [1, 1],
-    [3, 1],
-    [5, 1],
-  ]
+  if (count === 2) return [[1, 3], [5, 3]]
   const points = [[3, 3]]
-  for (let i = 0; i < count - 1; i++) points.push(ring[Math.round((i * 8) / (count - 1))])
+  for (let i = 0; i < count - 1; i++) {
+    const angle = (2 * Math.PI * i) / (count - 1)
+    points.push([3 + 2.14 * Math.cos(angle), 3 + 2.03 * Math.sin(angle)])
+  }
   return points
 }
 
-function diagram(visible, current, focused) {
-  const points = positions(visible.length)
+function connections(visible, current, focused, points) {
   const highlighted = []
   const background = []
-  const buttons = visible.map((node, i) => {
+  visible.forEach((node, i) => {
     const [x, y] = points[i]
     for (const [j, target] of visible.entries()) {
       if (!node.outgoing.has(target.id)) continue
@@ -139,7 +126,7 @@ function diagram(visible, current, focused) {
       const missing = !target.item
       // Bow long edges around intermediate nodes. Draw an arrow halfway
       // along each path, clear of the hit area and the label below each dot.
-      const bend = Math.max(Math.abs(x - a), Math.abs(y - b)) === 4 ? 19 : 6
+      const bend = Math.hypot(x - a, y - b) > 3.5 ? 22 : target.outgoing.has(node.id) ? 15 : 7
       const midX = (x + a) * 50 + (y - b) * bend
       const midY = (y + b) * 50 + (a - x) * bend
       const d =
@@ -155,16 +142,22 @@ function diagram(visible, current, focused) {
         `<g class="${active ? 'mg-active' : ''} ${missing ? 'mg-broken' : ''}"><path d="${d}"/>${arrow}</g>`,
       )
     }
-    const label = escape(title(node))
-    return `<button type="button" class="mg-node mg-${kind(node)}" data-x="${x}" data-y="${y}"
-      data-node="${node.id}" aria-pressed="${node === current}" title="${label} · [[${node.id}]]"
-      aria-label="${label}, ${node.id}, ${labels[kind(node)]}">
-      <span class="mg-dot"></span><span class="mg-label">${label}</span></button>`
   })
   // Keep the selected neighborhood legible on densely connected pages.
   const dense = highlighted.length + background.length > 18
-  const edges = focused || dense ? highlighted : background.concat(highlighted)
-  return `<svg aria-hidden="true" viewBox="0 0 600 600" preserveAspectRatio="none">${edges.join('')}</svg>${buttons.join('')}`
+  return (focused || dense ? highlighted : background.concat(highlighted)).join('')
+}
+
+function diagram(visible, current, focused, points) {
+  const buttons = visible.map((node, i) => {
+    const label = escape(title(node))
+    return `<button type="button" class="mg-node mg-${kind(node)}" data-index="${i}"
+      data-node="${node.id}" aria-pressed="${node === current}" title="${label} · [[${node.id}]]"
+      aria-label="${label}, ${node.id}, ${labels[kind(node)]}">
+      <span class="mg-dot">${degree(node) || ''}</span><span class="mg-label">${label}</span></button>`
+  })
+  const edges = connections(visible, current, focused, points)
+  return `<svg aria-hidden="true" viewBox="0 0 600 600" preserveAspectRatio="none">${edges}</svg>${buttons.join('')}`
 }
 
 function references(heading, ids, nodes, group) {
@@ -232,11 +225,12 @@ export function mountGraph(container, { memories, open, refresh }) {
         <div class="mg-nav">
           <button type="button" data-back hidden>${tr("← Visão geral", "← Overview")}</button>
           <span role="status"></span>
+          <button type="button" data-arrange hidden>${tr('Reorganizar', 'Reset layout')}</button>
           <button type="button" aria-label="${tr("Página anterior", "Previous page")}" data-prev>‹</button>
           <button type="button" aria-label="${tr("Próxima página", "Next page")}" data-next>›</button>
         </div>
         <div class="mg-map"></div>
-        <div class="mg-key">${Object.entries(labels)
+        <div class="mg-key"><strong>${tr('Número de links', 'Link count')}</strong>${Object.entries(labels)
           .map(([key, name]) => `<span class="mg-${key}"><span class="mg-dot"></span>${name}</span>`)
           .join('')}</div>
       </div>
@@ -259,6 +253,15 @@ export function mountGraph(container, { memories, open, refresh }) {
   let current = all[0]
   let neighbors
   let direction
+  let layout
+  let points
+  let drag
+  const arrange = get('[data-arrange]')
+  function place(button, [x, y]) {
+    button.style.left = (x / 6) * 100 + '%'
+    button.style.top = (y / 6) * 100 + '%'
+  }
+  arrange.onclick = () => { layout = null; render() }
 
   function render() {
     const list = neighbors || results
@@ -288,9 +291,42 @@ export function mountGraph(container, { memories, open, refresh }) {
     info.hidden = get('.mg-key').hidden = !current
     info.innerHTML = current ? details(current, nodes, neighbors) : ''
     info.scrollTop = 0
+    const key = visible.map((node) => node.id).join('/')
+    if (key !== layout) {
+      layout = key
+      points = positions(visible.length)
+      arrange.hidden = true
+    }
     map.innerHTML = current
-      ? diagram(visible, current, neighbors)
+      ? diagram(visible, current, neighbors, points)
       : tr('<div class="mg-empty"><h2>Nenhum resultado</h2><button type="button" class="secondary" data-reset>Limpar filtros</button></div>', '<div class="mg-empty"><h2>No results</h2><button type="button" class="secondary" data-reset>Clear filters</button></div>')
+    for (const button of map.querySelectorAll('.mg-node')) {
+      const index = Number(button.dataset.index)
+      place(button, points[index])
+      button.onpointerdown = (event) => {
+        if (event.button !== 0 || !event.isPrimary) return
+        drag = { x: event.clientX, y: event.clientY, point: points[index], moved: false }
+        button.setPointerCapture(event.pointerId)
+      }
+      button.onpointermove = (event) => {
+        if (!drag || !button.hasPointerCapture(event.pointerId)) return
+        const dx = event.clientX - drag.x, dy = event.clientY - drag.y
+        if (!drag.moved && Math.hypot(dx, dy) < 5) return
+        drag.moved = true
+        arrange.hidden = false
+        const x = drag.point[0] + 6 * dx / map.clientWidth
+        const y = drag.point[1] + 6 * dy / map.clientHeight
+        points[index] = [Math.max(.8, Math.min(5.2, x)), Math.max(.45, Math.min(5, y))]
+        place(button, points[index])
+        // Keep pointer capture on the original button while moving its edges.
+        get('.mg-map > svg').innerHTML = connections(visible, current, neighbors, points)
+      }
+      button.onpointercancel = () => { drag = null }
+      button.onclick = (event) => {
+        if (drag?.moved && event.detail) event.stopPropagation()
+        drag = null
+      }
+    }
   }
 
   function update() {
