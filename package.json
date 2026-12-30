@@ -22,7 +22,7 @@
     "export:source": "bash scripts/export-source.sh"
   },
   "dependencies": {
-    "@fontsource-variable/inter": "^5.3.2",
+    "@fontsource-variable/inter": "^6.0.0",
     "@fontsource-variable/jetbrains-mono": "^5.3.1",
     "@modelcontextprotocol/sdk": "^1.32.3",
     "lucide": "^1.94.0",
